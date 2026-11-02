@@ -1,8 +1,9 @@
 # Waydroid patch series: plan
 
 Status: started November 1, 2026. W0 is done (negative). W1 is done: our
-unmodified build boots on the phone and passes the replay. W2 and W3 have
-patches built, and their phone check is next.
+unmodified build boots on the phone and passes the replay. W2's launch
+fullscreen (#1) and W3's hidden title bar (#3) pass on the phone, behind
+`persist.waydroid.launch_maximized` and `persist.waydroid.hide_caption`.
 
 Tarot runs Android apps through Waydroid in multi-window mode: one Tarot card
 per Android task (see [WAYDROID.md](WAYDROID.md)). Several problems that remain
@@ -213,8 +214,25 @@ Both properties are `persist.*`, so they live in Android's data, like
 `persist.waydroid.multi_windows`. The phone run sets them with `setprop` inside
 the snapshotted data.
 
+**On the phone with both patches (November 2, 2026): passed.** Our image
+(`eng.tim.20261102.085822`) booted in place of the official one. F-Droid first
+opened as before: freeform, with the title bar (Android's `DecorCaptionView` in
+its view hierarchy). With both properties set, the card was closed and F-Droid
+relaunched from Tarot's catalog. It came back as a new task (#8),
+`mode=fullscreen`, with no `DecorCaptionView`, and the screenshot shows F-Droid's
+own toolbar at the top of the card. Afterwards the official images,
+configuration and original data matched their records, and the normal session,
+the independent audit and collection passed. Evidence:
+`artifacts/m4/session-idle-native/native-ww2-maximized-r85-evidence.tar.gz`
+(the F11 run: `native-ww2-f11-r85-evidence.tar.gz`).
+
+So #1 and #3 are solved in the image. To turn them on for the user, the two
+properties must be set once in Android's data (for example by Tarot's Android
+setup, alongside `persist.waydroid.multi_windows`), and the image must be shipped
+(W1's packaging item).
+
 ## Next step
 
-Boot the image with both patches (`waydroid_windowing='maximized'`). F-Droid,
-relaunched from Tarot with both properties set, must be a fullscreen task with
-no title bar. Then card resizing (#2).
+Card resizing (#2): with a fullscreen task, Android's task follows Android's
+display, so check what happens to the display and the task when a card changes
+size, before touching the composer. Then the keyboard (W4).

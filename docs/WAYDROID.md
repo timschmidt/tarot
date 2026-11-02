@@ -315,5 +315,6 @@ related fixes inside Waydroid are planned as one patch series in
    apps without a title bar need a rebuilt image. W1 is done: an unmodified
    image built from source boots on the phone in place of the official one and
    passes the replay. Android's data is kept, and everything is restored
-   afterwards.
+   afterwards. With two patches of ours (W2, W3), apps relaunched from Tarot
+   open fullscreen in their card without Android's title bar.
 2. Suspend while Android holds a wakelock without playing audio.
