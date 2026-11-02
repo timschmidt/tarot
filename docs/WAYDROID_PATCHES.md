@@ -616,8 +616,10 @@ Owner decision: fork the host tool. Three parts:
   `b12a1e778da7ca93638011837462dd63b5c086c2595e5bc1477c048025403382`, 21
   patches in five projects).
 
-**On the phone.** A test app held a partial wakelock (W11b, test images
-identical to r3's system image):
+**On the phone.** A test app held a partial wakelock. The table is W12b, on
+the installed r3 image and host package; the audit and collection passed
+(`native-ww12-installed-wakelock-r85-evidence.tar.gz`). W11b showed the same
+sequence on test images identical to r3's system image.
 
 | Moment | Android's wake locks | "Waydroid" block |
 | --- | --- | --- |
@@ -652,7 +654,9 @@ replaced.
 
 ## Next step
 
-- Reproduce the phone leaving Wi-Fi (`DEVICE_BASELINE.md`).
+- Wi-Fi after a suspend: reproduced, cause in `DEVICE_BASELINE.md` (the Wi-Fi
+  chip sometimes fails to associate after a resume). A workaround is the
+  owner's decision.
 - **Keep Android ready** (M6A step 6).
 - An end-to-end automatic-sleep test with an Android wakelock, if the owner
   turns automatic sleep on. Card icons need no

@@ -759,6 +759,13 @@ def wakelock_probe(waydroid, socket, capture, cards, apk=None, env=None, forward
     r['install'] = shell('pm', 'install', '-r', '/data/local/tmp/tarot-fields.apk', timeout=180).strip()[-100:]
     shell('rm', '-f', '/data/local/tmp/tarot-fields.apk')
     try:
+        if forward:
+            # The owner's own apps may hold a wakelock while Android settles
+            # (seen at start-up); begin from a host with no Waydroid block.
+            started = time.monotonic()
+            while '"Waydroid"' in inhibitors() and time.monotonic() - started < 90:
+                time.sleep(5)
+            r['settle_seconds'] = round(time.monotonic() - started, 1)
         r['before'] = state()
         shell('am', 'start', '-n', FIELDS + '/.Main', '--ei', 'wakelock', '180', timeout=60)
         time.sleep(8)

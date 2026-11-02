@@ -170,10 +170,26 @@ Revision `tarot-0.1.0-r8` is now installed with verified payload hashes and unch
 
 ## Network findings, November 2, 2026
 
-- **Wi-Fi drops.** Twice during long Waydroid test sessions, the phone left the
-  network after sitting idle in its normal session. Automatic sleep is off on
-  this phone (Tarot `automatic = false`, elogind `IdleAction` unset), so idle
-  sleep did not cause it; the owner reported Wi-Fi failing after a suspend.
+- **Wi-Fi after a suspend: reproduced (W13).** Twice during long Waydroid test
+  sessions the phone left the network, and the owner reported Wi-Fi failing
+  after a suspend. Automatic sleep is off on this phone, so idle sleep was not
+  the cause. The run did three real RTC-woken suspend cycles in the diagnostic
+  session and read the network before each suspend and 5, 20 and 60 s after
+  each wake. Cycles 1 and 3 came back connected. **After cycle 2 the Wi-Fi chip
+  could not associate:** NetworkManager reported "association took too long"
+  (25 s) and looped `config → need-auth → prepare → config`, which `nmcli`
+  shows as "connecting (configuring)". There was no default route for at least
+  60 s, and it was still failing minutes later at the next cycle. The wake after
+  the following suspend reinitialised the supplicant; the phone then associated
+  in 3 s and had its DHCP lease at once. So the PinePhone Pro's Broadcom Wi-Fi
+  (`brcmfmac`) sometimes fails to associate after a resume; it is not DHCP and
+  not Tarot. Evidence: `artifacts/m4/session-idle-native/native-ww13-network-suspend-r85-evidence.tar.gz`
+  and the NetworkManager excerpt `native-ww13-networkmanager-wlan0.log`. (Two
+  of the run's probes were flawed: BusyBox `ip` has no `-br`, so the address was
+  not recorded, and the by-IP fetch was redirected to a hostname, so it failed
+  on DNS whenever the link was up.) A possible workaround is an elogind
+  system-sleep hook that resets Wi-Fi when association has not finished shortly
+  after a wake, next to Tarot's USB-gadget hook. Not built; owner's decision.
   The host's neighbour table showed its address as unresolved, and no host on
   10.2.0.0/16 had its SSH key. The owner saw Wi-Fi reported as connected while
   Firefox could not open a site, and rebooted. After the reboot it came back at

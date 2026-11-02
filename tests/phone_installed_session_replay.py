@@ -201,6 +201,25 @@ def run(args, password):
                 assert rotated['lock']['unprotected_presentations']==ordinary_frames
                 assert any_request(socket,'capture',path=str(args.output/('denied-'+orientation+'.png'))) == {'ok':False,'error':'Session is locked'}
         screen = Touchscreen(guard)
+        def network_state():
+            # Read-only: Wi-Fi device, address, route, gateway, a DNS lookup
+            # through the phone's resolver, and HTTP by IP (no DNS needed).
+            def run(*command, timeout=15):
+                try:
+                    out = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+                    return dict(rc=out.returncode, out=(out.stdout + out.stderr).strip()[-300:])
+                except subprocess.TimeoutExpired:
+                    return dict(rc='timeout', out='')
+            route = run('ip', '-4', 'route', 'show', 'default')
+            gateway = route['out'].split()[2] if route['out'].startswith('default via') else None
+            return dict(at=clocks()['monotonic'],
+                        device=run('nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device'),
+                        address=run('ip', '-4', '-br', 'addr', 'show', 'wlan0'),
+                        route=route,
+                        gateway=run('ping', '-c', '1', '-W', '3', gateway) if gateway else None,
+                        dns=run('nslookup', 'dl-cdn.alpinelinux.org', timeout=20),
+                        http_by_ip=run('wget', '-q', '-O', '/dev/null', '-T', '10', 'http://1.1.1.1/', timeout=20))
+
         def suspend_cycle(index, wake_after=15):
             # One real lock/suspend/wake/unlock cycle. The session must come
             # back with the cards and view it had when this cycle began.
@@ -227,6 +246,8 @@ def run(args, password):
             mark('cycle-awake', cycle=index)
             assert not (RTC/'wakealarm').read_text().strip()
             cycle = {'number': index, 'before_clocks': clocks(), 'before_stats': stats(), 'before': request(socket, 'status')}
+            if getattr(args, 'network_after_suspend', False):
+                cycle['network_before'] = network_state()
             records['cycles'].append(cycle)
             folder = args.output/f'cycle-{index:02}'
             folder.mkdir(mode=0o700)
@@ -246,6 +267,14 @@ def run(args, password):
             cycle['suspended_seconds'] = after['boottime']-cycle['before_clocks']['boottime']-(after['monotonic']-cycle['before_clocks']['monotonic'])
             assert cycle['suspended_seconds'] >= 3 and cycle['after_stats']['success'] == cycle['before_stats']['success']+1 and cycle['after_stats']['fail'] == cycle['before_stats']['fail']
             clear_alarm()
+            if getattr(args, 'network_after_suspend', False):
+                # Owner report: Wi-Fi "connected" but unusable after a suspend.
+                cycle['network_after'] = []
+                woke = clocks()['monotonic']
+                for delay in (5, 20, 60):
+                    time.sleep(max(0, woke + delay - clocks()['monotonic']))
+                    cycle['network_after'].append(dict(after_seconds=delay, **network_state()))
+                save()
             resumed = protected(f'cycle-{index:02}-resume')
             assert resumed['lock']['sleep']['gate']['epoch'] == cycle['before']['lock']['sleep']['gate']['epoch']
             restored = authenticate(f'cycle-{index:02}')
@@ -599,6 +628,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--cycles', type=int, default=1)
+    parser.add_argument('--network-after-suspend', action='store_true')
     parser.add_argument('--swipe-unlock', action='store_true',
                         help='Open password entry with an upward swipe instead of a tap')
     parser.add_argument('--crash', action='store_true')
