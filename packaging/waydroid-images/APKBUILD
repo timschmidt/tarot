@@ -1,0 +1,35 @@
+# Waydroid's LineageOS 20 image built with Tarot's patch series
+# (docs/WAYDROID_PATCHES.md). Local recipe: the images are built separately
+# (lineage_waydroid_arm64-userdebug, Waydroid's test keys) and placed next to
+# this file with the series' patches and the pinned source manifest.
+pkgname=tarot-waydroid-images
+pkgver=20.20261102
+pkgrel=0
+pkgdesc="Waydroid Android images with Tarot's windowing and keyboard patches (development preview)"
+url="https://github.com/timschmidt/tarot"
+arch="aarch64"
+license="Apache-2.0 AND GPL-2.0-only AND MIT AND custom"
+depends="waydroid"
+options="!check !strip !tracedeps"
+source="system.img
+	vendor.img
+	manifest.xml
+	patches.tar
+	README.tarot-waydroid-images
+	"
+
+package() {
+	install -Dm644 "$srcdir"/system.img "$pkgdir"/usr/share/waydroid-extra/images/system.img
+	install -Dm644 "$srcdir"/vendor.img "$pkgdir"/usr/share/waydroid-extra/images/vendor.img
+	local doc="$pkgdir"/usr/share/doc/$pkgname
+	install -Dm644 "$srcdir"/README.tarot-waydroid-images "$doc"/README
+	install -Dm644 "$srcdir"/manifest.xml "$doc"/manifest.xml
+	install -Dm644 "$srcdir"/patches.tar "$doc"/patches.tar
+}
+sha512sums="
+d84402870ce0f211ebb373c624d322b511ac9fd62e6db312892a1bc7a1656694ed29befc0b755b5d58d3f80f5b6443a77bf5569c671d8717658a33d90d44f77d  system.img
+cc09fc28215667247b23c6fbd6c5107c873aca0219f902bca34f817a04e5104a01df0e5228d9bec214c034346ae884d6188df04b596fee679bcedd58436d8ae4  vendor.img
+6f4cfe8b71f9fc2addc6799290662ceeea197fcefcb25c17fdd4d5244dba52b2e57a0336d1be992c0e4983a1e3a3bdb1e124d6b3544e43f4c47d4ccb8fa6a1cd  manifest.xml
+86439493b78be892c176b3fddf06c958159225607e8ed23a42c800a95c19e92d6b13b3b610ae28933f526a73ee8ceb6699ed6b7d5bfac4db53eedea7c7aaa761  patches.tar
+244a8a5fb94515921dc1e8c2d1e928598b0380d1678bce51de3973342bc7de80a6c993237062e3192b01c41459cb20138b0d075487800a84c8c4da81294ea468  README.tarot-waydroid-images
+"

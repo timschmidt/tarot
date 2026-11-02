@@ -335,30 +335,21 @@ def launch_maximized_probe(waydroid, socket, capture, cards, rotate=False):
     return r
 
 
-def android_keyboard_probe(waydroid, socket, capture, cards, directory=None):
-    """Plan stage W4 (#4a) with our patched image. After the W2/W3 relaunch
-    (fullscreen, no title bar), F-Droid's search field is focused twice: first
-    as Waydroid ships, where Android's keyboard gets a window (a card) of its
-    own, then with `persist.waydroid.ime_in_task`, where the composer draws it
-    inside the focused task's window. Taps are Android's own (`input tap` on
-    bounds from `uiautomator`); Android's data is snapshotted as for W2."""
-    # The rotation step (#2) runs first, so one run covers W2 to W4.
-    r = launch_maximized_probe(waydroid, socket, capture, cards, rotate=True)
+def android_ui(waydroid, socket, capture, cards, directory, record):
+    """Android taps for the keyboard probes: find an element, tap it, focus
+    F-Droid's search field and report where Android's keyboard went. Elements
+    come from uiautomator's dump, or else from OCR of Tarot's screenshot
+    (uiautomator is killed on the phone); misses are kept in `record`."""
     shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
 
     def node(label, match, word, vertical, alternatives=()):
-        """Android coordinates of an element: from uiautomator's dump, or else
-        from the word read off Tarot's screenshot (as text_input does)."""
-        out = ''
-        for _ in range(1):
-            out = shell('sh', '-c', 'uiautomator dump /data/local/tmp/tarot-ui.xml 2>&1; '
-                        'cat /data/local/tmp/tarot-ui.xml', timeout=60)
-            for element in re.findall(r'<node [^>]*>', out):
-                if match(element):
-                    x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', element).groups())
-                    return dict(source='uiautomator', element=element[:300], point=((x1 + x2) // 2, (y1 + y2) // 2))
-            time.sleep(2)
-        keyboard.setdefault('dump_misses', []).append(dict(label=label, head=out[:300], tail=out[-300:]))
+        out = shell('sh', '-c', 'uiautomator dump /data/local/tmp/tarot-ui.xml 2>&1; '
+                    'cat /data/local/tmp/tarot-ui.xml', timeout=60)
+        for element in re.findall(r'<node [^>]*>', out):
+            if match(element):
+                x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', element).groups())
+                return dict(source='uiautomator', element=element[:300], point=((x1 + x2) // 2, (y1 + y2) // 2))
+        record.setdefault('dump_misses', []).append(dict(label=label, head=out[:300], tail=out[-300:]))
         capture(label)
         target = locate(directory / (label + '.png'), word, vertical=vertical, scale=1, alternatives=alternatives)
         # Screenshot pixels to Android's display: the card sits at the app
@@ -370,6 +361,12 @@ def android_keyboard_probe(waydroid, socket, capture, cards, directory=None):
     def tap(point):
         shell('input', 'tap', str(point[0]), str(point[1]), timeout=30)
         time.sleep(3)
+
+    def open_search():
+        tab = node('search-tab-find', lambda e: 'text="Search"' in e or 'content-desc="Search"' in e,
+                   'Search', (.75, .97))
+        record['tab'] = dict(source=tab['source'], point=tab['point'])
+        tap(tab['point'])
 
     def focus_field(label, known=None):
         # The second time the field is focused, its cursor sits against the
@@ -385,26 +382,67 @@ def android_keyboard_probe(waydroid, socket, capture, cards, directory=None):
         out['ime_card'] = any('InputMethod' in str(c) for c in out['all_cards'])
         return out
 
-    keyboard = r['keyboard'] = {}
-    try:
-        tab = node('search-tab-find', lambda e: 'text="Search"' in e or 'content-desc="Search"' in e,
-                   'Search', (.75, .97))
-        keyboard['tab'] = dict(source=tab['source'], point=tab['point'])
-        tap(tab['point'])
-        keyboard['separate'] = focus_field('ime-separate')
+    def hide_keyboard():
         shell('input', 'keyevent', 'KEYCODE_BACK', timeout=30)
         time.sleep(3)
+
+    return shell, open_search, focus_field, hide_keyboard
+
+
+def android_keyboard_probe(waydroid, socket, capture, cards, directory=None):
+    """Plan stage W4 (#4a) with our patched image. After the W2/W3 relaunch
+    (fullscreen, no title bar), F-Droid's search field is focused twice: first
+    as Waydroid ships, where Android's keyboard gets a window (a card) of its
+    own, then with `persist.waydroid.ime_in_task`, where the composer draws it
+    inside the focused task's window. Android's data is snapshotted as for W2."""
+    # The rotation step (#2) runs first, so one run covers W2 to W4.
+    r = launch_maximized_probe(waydroid, socket, capture, cards, rotate=True)
+    keyboard = r['keyboard'] = {}
+    shell, open_search, focus_field, hide_keyboard = android_ui(waydroid, socket, capture, cards, directory, keyboard)
+    try:
+        open_search()
+        keyboard['separate'] = focus_field('ime-separate')
+        hide_keyboard()
         shell('setprop', 'persist.waydroid.ime_in_task', 'true', timeout=30)
         keyboard['property'] = shell('getprop', 'persist.waydroid.ime_in_task', timeout=30).strip()
         keyboard['in_task'] = focus_field('ime-in-task', known=keyboard['separate']['field'])
-        shell('input', 'keyevent', 'KEYCODE_BACK', timeout=30)
-        time.sleep(3)
+        hide_keyboard()
         keyboard['after'] = dict(cards=[(c.get('title'), c.get('app_id')) for c in request(socket, 'status')['cards']])
         keyboard['passed'] = (keyboard['in_task']['ime_shown'] and not keyboard['in_task']['ime_card']
                               and keyboard['property'] == 'true')
     except Exception as error:
         keyboard['error'] = '%s: %s' % (type(error).__name__, str(error)[:300])
         keyboard['passed'] = False
+    return r
+
+
+PROPERTIES = ['persist.waydroid.launch_maximized', 'persist.waydroid.hide_caption', 'persist.waydroid.ime_in_task']
+
+
+def image_defaults_probe(waydroid, socket, capture, cards, directory=None):
+    """The image as packaged for Tarot: the three properties are on by default
+    in its build, so with nothing set by the test, F-Droid's first launch from
+    Tarot (at the start of the replay) is fullscreen without a title bar, even
+    though the user's data remembers it freeform, and focusing a field keeps
+    Android's keyboard inside F-Droid's card."""
+    shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
+    r = dict(display=shell('wm', 'size', timeout=30).strip(),
+             properties={name: shell('getprop', name, timeout=30).strip() for name in PROPERTIES})
+    r['first'] = observe('defaults-first')
+    r['first']['caption'] = 'DecorCaptionView' in shell('dumpsys', 'activity', 'top', timeout=60)
+    r['fullscreen'] = any(PACKAGE in line and 'mode=fullscreen' in line for line in r['first']['android'])
+    keyboard = r['keyboard'] = {}
+    shell, open_search, focus_field, hide_keyboard = android_ui(waydroid, socket, capture, cards, directory, keyboard)
+    try:
+        open_search()
+        keyboard['in_task'] = focus_field('defaults-ime')
+        hide_keyboard()
+        keyboard['passed'] = keyboard['in_task']['ime_shown'] and not keyboard['in_task']['ime_card']
+    except Exception as error:
+        keyboard['error'] = '%s: %s' % (type(error).__name__, str(error)[:300])
+        keyboard['passed'] = False
+    r['passed'] = (set(r['properties'].values()) == {'true'} and r['fullscreen']
+                   and not r['first']['caption'] and keyboard['passed'])
     return r
 
 
@@ -516,6 +554,7 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
             probe = dict(key=fullscreen_key_probe, maximized=launch_maximized_probe,
                          resize=lambda *a: launch_maximized_probe(*a, rotate=True),
                          keyboard=lambda *a: android_keyboard_probe(*a, directory=directory),
+                         defaults=lambda *a: image_defaults_probe(*a, directory=directory),
                          ).get(windowing, windowing_probe)
             # The longer probes outlast Tarot's idle lock (120 s by default), and a
             # locked session hides its cards; hold the lock off until the

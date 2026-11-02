@@ -1,0 +1,27 @@
+tarot-waydroid-images
+=====================
+
+Waydroid's LineageOS 20 image (lineage_waydroid_arm64-userdebug, signed with
+the AOSP test keys like Waydroid's official images) with Tarot's patch series:
+
+  frameworks/base    TaskLaunchParamsModifier: persist.waydroid.launch_maximized
+                     opens new tasks fullscreen on a freeform display.
+  frameworks/base    DecorView: persist.waydroid.hide_caption hides Android's
+                     title bar.
+  hardware/waydroid  hwcomposer: persist.waydroid.ime_in_task draws Android's
+                     keyboard inside the focused task's window.
+  vendor/extra       Turns the three properties on by default.
+
+Each patch is off by default without the last one. patches.tar holds them.
+manifest.xml pins every project of the source tree as built. Projects that
+Waydroid's own patch script changes (vendor/extra/waydroid-patches, applied
+once after `repo sync`) and the three above carry local commits there:
+reproduce them by applying Waydroid's patches, then patches.tar.
+
+Waydroid finds these images at /usr/share/waydroid-extra/images. A new
+installation picks them up with `waydroid init`. An existing installation keeps
+its own images until `images_path` in /var/lib/waydroid/waydroid.cfg points
+here and the waydroid-container service restarts; Android's data carries over,
+because the signing keys are the same.
+
+See docs/WAYDROID_PATCHES.md in the Tarot repository for the phone checks.

@@ -3,8 +3,10 @@
 Status: started November 1, 2026. W0 is done (negative). W1 is done: our
 unmodified build boots on the phone and passes the replay. On the phone, #1,
 #2, #3 and #4a now pass (see [Where the series stands](#where-the-series-stands)),
-each behind its own `persist.waydroid.*` property. #4b, #5 and #6 remain, and the
-images are not packaged yet.
+each behind its own `persist.waydroid.*` property. The image is packaged with
+those properties on and passed on the phone, but is not installed. Keyboard
+plan revised: Tarot's trusted keyboard becomes Android's only keyboard (#4b).
+#5 and #6 remain.
 
 Tarot runs Android apps through Waydroid in multi-window mode: one Tarot card
 per Android task (see [WAYDROID.md](WAYDROID.md)). Several problems that remain
@@ -30,8 +32,8 @@ and each patch is offered upstream.
 | 1 | Apps open small, in a floating window in the middle of their card | `lineage-sdk` patch, `PlatformService.launchApp` (plain `startActivity`, no launch options) | Launch fullscreen when `persist.waydroid.launch_maximized` is set |
 | 2 | An app does not follow its card's size when the card is resized | Composer ([`wayland-hwc.cpp`](https://github.com/waydroid/android_hardware_waydroid/blob/HEAD/hwcomposer/wayland-hwc.cpp)); the task interface has no resize call | Add `resizeTask(id, w, h)` to the platform service, and call it when the window's size change is acknowledged |
 | 3 | Android's title bar (back, minimise, maximise, close) duplicates Tarot's own controls | `frameworks/base`, the title bar drawn on floating windows | Likely solved by #1, since fullscreen tasks have no title bar. If not, skip drawing it when `persist.waydroid.hide_caption` is set |
-| 4a | Android's keyboard opens as a separate card ("InputMethod"), away from the field being typed into | Composer ([`multi-window.cpp`](https://github.com/waydroid/android_hardware_waydroid/blob/HEAD/hwcomposer/modes/multi-window.cpp)) | Make the keyboard window a child of the focused task's window, so it stays inside that app's card |
-| 4b | Tarot's own keyboard cannot follow Android's text focus; it is opened by hand and limited to the US layout | The composer supports no Wayland text-input protocol | Add the standard text-input protocol to the composer, plus a small Waydroid input method in Android that commits the text it receives |
+| 4a | Android's keyboard opens as a separate card ("InputMethod"), away from the field being typed into | Composer ([`multi-window.cpp`](https://github.com/waydroid/android_hardware_waydroid/blob/HEAD/hwcomposer/modes/multi-window.cpp)) | Draw the input method's window inside the focused task's window, so it never becomes a card of its own |
+| 4b | Tarot's own keyboard cannot follow Android's text focus; it is opened by hand and sends US key events only | The composer supports no Wayland text-input protocol | **Tarot's trusted keyboard is the only keyboard** for Android: an input method in the image reports Android's text focus to the composer, which speaks the standard text-input protocol to Tarot (see W4) |
 | 5 | Cards show no Android app icon | Composer and platform service | Send each app's icon over the Wayland toplevel-icon protocol; Tarot must support that protocol too |
 | 6 | Android's wakelocks (without audio) do not keep the phone awake | Waydroid's container manager (untested) | Measure first; if needed, map Android wakelocks to a sleep block on the phone |
 
@@ -76,12 +78,11 @@ restart the activity; no title bar appears.
 
 **W3: Hide the title bar (#3)**, only if W2 leaves it showing.
 
-**W4: Keyboard (#4a, then #4b).** For #4a, the check is that Android's keyboard
-appears inside the app's card with the field still visible. #4b is the largest
-item: the composer side of the text-input protocol, an input method in Android,
-and a link between them through the platform service. Its check is that
-tapping an Android field shows Tarot's keyboard on its own, text and
-backspace reach the field, and the keyboard hides when focus leaves.
+**W4: Tarot's trusted keyboard for Android text (#4a, #4b).** Owner decision,
+November 2, 2026: with Waydroid forked, Android apps always use Tarot's trusted
+keyboard, never Android's own. The design is set out under
+[W4 revised](#w4-revised-tarots-trusted-keyboard-is-the-only-keyboard).
+#4a (done) keeps the Android input method's window out of the card list.
 
 **W5: Icons and wakelocks (#5, #6).**
 
@@ -293,16 +294,122 @@ Getting there needed three fixes to the test itself:
 | 1 Launch size | Done: `persist.waydroid.launch_maximized` (frameworks/base) |
 | 2 Follow the card's size | Done without a patch, once tasks are fullscreen |
 | 3 Title bar | Done: `persist.waydroid.hide_caption` (frameworks/base) |
-| 4a Keyboard placement | Done: `persist.waydroid.ime_in_task` (hardware/waydroid) |
-| 4b Tarot's keyboard following Android's focus | Not started |
+| 4a Keyboard window stays in the task | Done: `persist.waydroid.ime_in_task` (hardware/waydroid); now plumbing for 4b |
+| 4b Tarot's trusted keyboard as Android's only keyboard | Designed (below), not built |
 | 5 Icons | Not started |
 | 6 Wakelocks | Not measured |
 
 The patches are exported as files under `waydroid-build/patches/` on the build
-drive. None of this reaches the user yet: the images still have to be packaged
-for postmarketOS, and the properties set once in Android's data.
+drive.
+
+## Packaged image (November 2, 2026)
+
+A fourth change (local branch `tarot` of `vendor/extra`) turns the three
+properties on by default in Tarot's image, so no setting has to be written into
+Android's data. The patches themselves stay off by default, as they would be
+upstream. [`packaging/waydroid-images`](../packaging/waydroid-images/APKBUILD)
+packages the images as `tarot-waydroid-images-20.20261102-r0` (aarch64,
+975 MB, 2.3 GB installed). It was built in the same Alpine builder as Tarot and
+signed with the same development key. It installs the images where Waydroid looks
+for preinstalled ones (`/usr/share/waydroid-extra/images`), with the series'
+patches and the pinned source manifest under `/usr/share/doc`. The images in
+the package are byte-identical to the ones checked on the phone:
+
+| Image | SHA-256 |
+| --- | --- |
+| `system.img` | `a0699f9f133ab094efa963180462cfd330a5468421492f18031a375fbc000f19` |
+| `vendor.img` | `cbb4e4384083735794fcac69b98fa7459c98f8e0a9ab5c5f910e10b260b3dadb` |
+
+**On the phone: passed.** With nothing set by the test, the three properties
+read `true`. F-Droid's first launch from Tarot was a fullscreen task without a
+title bar, even though the user's data remembers F-Droid as freeform. Focusing
+its search field kept Android's keyboard inside F-Droid's card. Official images,
+configuration and data were restored and matched their records. The audit and
+collection passed. Evidence:
+`artifacts/m4/session-idle-native/native-ww-packaged-r85-evidence.tar.gz`.
+
+The package is **not installed** on the phone. Switching the user's Waydroid to
+it permanently is the owner's call: install the package, point `images_path` at
+`/usr/share/waydroid-extra/images` and restart `waydroid-container`. Android's
+data carries over, because the signing keys match.
+
+## W4 revised: Tarot's trusted keyboard is the only keyboard
+
+Owner decision (November 2, 2026). Android never draws a keyboard. When an
+Android text field takes focus, Tarot's trusted keyboard opens for it. Tarot
+already serves `text-input-v3`, with its keyboard as the `input-method-v2`
+client, and the keyboard already has number, phone, PIN, password and terminal
+layouts and a secure mode for passwords. Android's apps only ever receive
+committed text, never touches on keys.
+
+**Signalling, Android → Tarot.** Three parts, each behind
+`persist.waydroid.host_keyboard`:
+
+1. **An input method in the image** (a small system app). It is Android's only
+   enabled input method and its default. A frameworks patch keeps it that way,
+   so apps and settings cannot switch to another keyboard while the property is
+   set. Android's own keyboard stays in the image but is never enabled. The input
+   method draws nothing. It reports:
+   - focus entering a field (`onStartInputView`) and leaving it (`onFinishInput`);
+   - the field's kind, from `EditorInfo.inputType` and `imeOptions`, mapped to
+     text-input-v3 purposes and hints. Password variations become `password`
+     with `sensitive_data` and `hidden_text`, and number passwords become `pin`.
+     Number, phone, email, URL, date and time map to their own purposes. "No
+     suggestions" turns off completion and spell check, and the capitalisation
+     flags map to capitalisation hints;
+   - the text around the cursor and the selection (`onUpdateSelection`);
+   - the cursor's rectangle (`onUpdateCursorAnchorInfo`), in the task window's
+     coordinates.
+2. **A vendor interface between that input method and the composer**: a stable
+   AIDL service in the composer process, with its SELinux rules, following
+   the channel Waydroid's frameworks patches already use to send pointer capture
+   and idle-inhibit status to the composer. It carries `enable` (with the above),
+   `update` and `disable` one way, and Tarot's edits back.
+3. **The composer as a `text-input-v3` client.** It binds
+   `zwp_text_input_manager_v3` and enables text input on the focused task's
+   surface (the task with Wayland keyboard focus, already tracked for #4a). It
+   sends content type, surrounding text and cursor rectangle, and commits.
+
+**Signalling, Tarot → Android.** The composer turns each `done` from Tarot
+into input-connection calls: `commit_string` → `commitText`, `preedit_string` →
+`setComposingText`, `delete_surrounding_text` → `deleteSurroundingText`
+(converted from the protocol's UTF-8 byte counts to UTF-16 units). A committed
+newline in a single-line field becomes the field's editor action (search, go,
+send, done).
+
+**Room for the keyboard.** Today Tarot lays its keyboard over Android apps,
+because shrinking the card resized Android's whole display and restarted the
+app (revision 75). With an input method of our own, Android can make room the
+way it does for any on-screen keyboard. The input method's (empty, transparent)
+view takes the keyboard's height, and apps pan or resize inside Android, with
+no display change and no restart. Two ways to learn the height, to be tried in
+order:
+(a) Tarot shrinks the card's configure while text input is enabled, as for
+native apps. The composer passes the difference to the input method instead of
+resizing Android's display. (b) A fixed height per orientation, set as a
+property. With `ime_in_task` (#4a), that transparent window stays inside the
+card and never becomes a card of its own.
+
+**Trust.** Only Tarot draws keys. For password and PIN purposes Tarot's
+keyboard uses its secure mode (no previews, no learning). Android sees committed
+text only, as any app does from a hardware keyboard. The key-event fallback
+(the Keyboard button, US layout) stays for the official image.
+
+**Phone checks** (each in a data snapshot, as before):
+
+- Tapping F-Droid's search field opens Tarot's keyboard on its own, owned by
+  F-Droid's card, with no InputMethod card and no Android keyboard drawn.
+- Typing "fdroid" on Tarot's keyboard by touch puts it in the field; backspace
+  removes a character, and Enter runs the search.
+- A password field opens Tarot's keyboard in its secure mode.
+- The keyboard hides when the field loses focus (Back) and when the card closes.
+- While the keyboard is up, the field stays visible above it. `wm_relaunch`
+  does not move and Android's display size does not change.
+
+**Order:** (1) the composer's text-input client, driven at first by a test
+command in place of the input method; (2) the input method and its
+default-only enablement; (3) room for the keyboard; (4) the phone checks above.
 
 ## Next step
 
-Package the images (W1's last item) so the user's phone can run them, then #6
-(measure first), #5 and #4b.
+W4 revised, step (1). #6 (measure first) and #5 follow.
