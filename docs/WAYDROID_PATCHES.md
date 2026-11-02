@@ -1,7 +1,8 @@
 # Waydroid patch series: plan
 
 Status: started November 1, 2026. W0 is done (negative). W1 is done: our
-unmodified build boots on the phone and passes the replay. W2 is next.
+unmodified build boots on the phone and passes the replay. W2 and W3 have
+patches built, and their phone check is next.
 
 Tarot runs Android apps through Waydroid in multi-window mode: one Tarot card
 per Android task (see [WAYDROID.md](WAYDROID.md)). Several problems that remain
@@ -168,9 +169,52 @@ Two earlier attempts changed nothing that needed fixing on the phone:
   them after it is back, so the greeter is up for only a moment, as in other
   runs. The brightness was set back to 17.
 
+## W2: first findings (November 2, 2026)
+
+**F11 on the official image** (`waydroid_windowing='key'` in the replay; Android's
+data snapshotted with `ImageSwitch()` and restored afterwards, so nothing the
+probe changed stayed). The run passed and restored the session.
+
+| Step | Android's task | Card |
+| --- | --- | --- |
+| F-Droid as opened | #7 `mode=freeform`, bounds 720×1304 (the whole display) | 360×652, title bar shown |
+| F11 injected | #7 `mode=fullscreen` | unchanged, **title bar still shown** |
+| Card closed, relaunched from Tarot | new #8, `mode=fullscreen` | unchanged, title bar shown |
+| F11 again | #8 `mode=freeform` | unchanged |
+
+What this shows:
+
+- **Why W0's launch option was ignored.** Android's `LaunchParamsPersister`
+  remembers each app's last windowing mode on a freeform display, and
+  `TaskLaunchParamsModifier` lets that remembered mode override the mode asked
+  for at launch. After F11, the relaunch came back fullscreen with no option at
+  all.
+- **The title bar is not tied to freeform.** In Android 13,
+  `WindowConfiguration.hasWindowDecorCaption()` is true for every standard app
+  window while the *display* is freeform. Fullscreen tasks keep it too, so #3
+  needs its own change (W3), whatever W2 does.
+- **F-Droid already fills its card.** Since revision 70, Android's display is
+  sized from the card, and F-Droid's remembered freeform bounds cover the whole
+  display. Apps without remembered bounds still get Android's default smaller
+  freeform window, so the launch property is still needed.
+
+**Patches** (local branch `tarot` of `frameworks/base` in the build tree; no
+hosted fork yet):
+
+1. `TaskLaunchParamsModifier`: with `persist.waydroid.launch_maximized`, new
+   standard tasks on a freeform display open fullscreen, also over a remembered
+   freeform mode. An explicit freeform mode or launch bounds in the options
+   still win.
+2. `DecorView`: with `persist.waydroid.hide_caption`, no title bar. Only the two
+   `DecorView` checks change. The window manager's size-compatibility test, which
+   uses the same method, is left alone.
+
+Both properties are `persist.*`, so they live in Android's data, like
+`persist.waydroid.multi_windows`. The phone run sets them with `setprop` inside
+the snapshotted data.
+
 ## Next step
 
-W2. The patches are kept as local branches in the build tree's
-`vendor/waydroid` and `hardware/waydroid` until the series is stable (no hosted
-fork yet). The first change: `PlatformService.launchApp` and the task display
-area's windowing mode, behind `persist.waydroid.launch_maximized`.
+Boot the image with both patches (`waydroid_windowing='maximized'`). F-Droid,
+relaunched from Tarot with both properties set, must be a fullscreen task with
+no title bar. Then card resizing (#2).

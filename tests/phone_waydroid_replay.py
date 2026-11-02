@@ -231,7 +231,9 @@ def stop_android_audio(waydroid):
     return MUSIC not in shell('pm', 'list', 'packages', MUSIC)
 
 
-def windowing_probe(waydroid, socket, capture, cards):
+def window_observer(waydroid, socket, capture, cards):
+    """Helpers for the windowing probes: an Android shell, the app task's
+    windowing mode and bounds, and a full observation (cards, geometry, screenshot)."""
     shell = lambda *c, **k: waydroid('shell', '--', *c, user=False, **k)
 
     def modes():
@@ -249,6 +251,74 @@ def windowing_probe(waydroid, socket, capture, cards):
                     geometry=[g for g in status['native_geometry'] if g['id'] in [c['id'] for c in new]],
                     android=modes())
 
+    def close_app_cards():
+        for card in [c for c in request(socket, 'status')['cards'] if c['id'] not in cards]:
+            request(socket, 'close', id=card['id'])
+        time.sleep(8)
+        return dict(android=modes())
+
+    return shell, modes, observe, close_app_cards
+
+
+def fullscreen_key_probe(waydroid, socket, capture, cards):
+    """Plan stage W2, first try without a rebuilt image: one of Waydroid's own
+    patches makes F11 toggle the focused app between freeform and fullscreen.
+    Does a fullscreen task fill its card without a title bar, and does Android
+    remember the mode for the app's next launch from Tarot? Run with Android's
+    data snapshotted (phone_waydroid_image.ImageSwitch without images), since a
+    remembered mode would otherwise stay with the user's F-Droid."""
+    shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
+    r = dict(display=shell('wm', 'size', timeout=30).strip(), freeform=observe('freeform'))
+    for label in ['f11', 'removed', 'relaunch', 'f11-again']:
+        try:
+            if label.startswith('f11'):
+                shell('input', 'keyevent', 'KEYCODE_F11', timeout=30)
+                r[label] = observe(label)
+            elif label == 'removed':
+                r[label] = close_app_cards()
+            else:
+                # The same path a person uses: Tarot's catalog entry.
+                request(socket, 'launch', id=ENTRY)
+                r[label] = observe(label)
+        except Exception as error:
+            r[label] = dict(error='%s: %s' % (type(error).__name__, str(error)[:200]))
+            break
+    return r
+
+
+def launch_maximized_probe(waydroid, socket, capture, cards):
+    """Plan stages W2 and W3 with our patched image. `persist.waydroid.launch_maximized`
+    makes new tasks open fullscreen, also over a freeform mode Android remembers
+    from earlier launches; `persist.waydroid.hide_caption` drops Android's title
+    bar, which Android 13 otherwise draws on every app window of a freeform
+    display, fullscreen ones included. F-Droid as first opened, then closed and
+    relaunched from Tarot's catalog with both properties set. Run with Android's
+    data snapshotted (phone_waydroid_image.ImageSwitch), so the properties and
+    the remembered mode are thrown away afterwards."""
+    shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
+
+    def caption():
+        # The title bar is a DecorCaptionView in the app's view hierarchy.
+        return 'DecorCaptionView' in shell('dumpsys', 'activity', 'top', timeout=60)
+
+    r = dict(display=shell('wm', 'size', timeout=30).strip(), before=observe('before'))
+    r['before']['caption'] = caption()
+    r['properties'] = {}
+    for name in ['persist.waydroid.launch_maximized', 'persist.waydroid.hide_caption']:
+        shell('setprop', name, 'true', timeout=30)
+        r['properties'][name] = shell('getprop', name, timeout=30).strip()
+    r['removed'] = close_app_cards()
+    request(socket, 'launch', id=ENTRY)
+    r['maximized'] = observe('maximized')
+    r['maximized']['caption'] = caption()
+    r['fullscreen'] = any(PACKAGE in line and 'mode=fullscreen' in line for line in r['maximized']['android'])
+    r['passed'] = (r['fullscreen'] and r['before']['caption'] and not r['maximized']['caption']
+                   and set(r['properties'].values()) == {'true'})
+    return r
+
+
+def windowing_probe(waydroid, socket, capture, cards):
+    shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
     r = dict(freeform=dict(android=modes()))
     component = shell('cmd', 'package', 'resolve-activity', '--brief', PACKAGE).strip().splitlines()[-1]
     r['component'] = component
@@ -263,10 +333,7 @@ def windowing_probe(waydroid, socket, capture, cards):
     # a task created fullscreen: close the card (Android removes the task),
     # then start the app with the same option.
     try:
-        for card in [c for c in request(socket, 'status')['cards'] if c['id'] not in cards]:
-            request(socket, 'close', id=card['id'])
-        time.sleep(8)
-        r['removed'] = dict(android=modes())
+        r['removed'] = close_app_cards()
         r['fresh-task'] = dict(start=shell('am', 'start', '--windowingMode', '1', '-n', component,
                                            timeout=60).strip()[-200:])
         r['fresh-task'].update(observe('fresh-task'))
@@ -351,11 +418,12 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
         r['native_geometry'] = [g for g in current['native_geometry'] if g['id'] in [c['id'] for c in new]]
         r['android_bounds'] = bounds()
         if windowing:
-            # Plan stage W0 (docs/WAYDROID_PATCHES.md): does asking Android for
-            # fullscreen at launch fill the card and drop the title bar,
-            # without a rebuilt image?
-            r['windowing'] = windowing_probe(waydroid, socket, capture, cards)
-            # The probe closes and reopens the app; its card may be new.
+            # Plan stages W0 and W2 (docs/WAYDROID_PATCHES.md): can Android's
+            # app fill its card without a title bar? W0 asks at launch; 'key'
+            # toggles with F11; 'maximized' uses our image's launch property.
+            probe = dict(key=fullscreen_key_probe, maximized=launch_maximized_probe).get(windowing, windowing_probe)
+            r['windowing'] = probe(waydroid, socket, capture, cards)
+            # The probes close and reopen the app; its card may be new.
             current = request(socket, 'status')
             new = [c for c in current['cards'] if c['id'] not in cards]
         if tap is not None:

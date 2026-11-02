@@ -13,6 +13,10 @@ the Waydroid session stopped. `switch()` does, in order:
 their original bytes back, the container manager restarts, the copy Android
 used is deleted, the original data is renamed back and compared with its
 manifest from before the run, and IMAGES is removed.
+
+With no `source`, only step 2 runs: Waydroid keeps its own images, and the
+run's changes to Android's data (settings, remembered window modes) are thrown
+away afterwards.
 """
 import hashlib, os, shutil, stat, subprocess, time
 from pathlib import Path
@@ -130,9 +134,11 @@ def mounted(path):
 
 
 class ImageSwitch:
-    def __init__(self, source, expected):
-        """`source` holds system.img and vendor.img; `expected` maps each to its SHA-256."""
-        self.source, self.expected, self.r = Path(source), expected, {}
+    def __init__(self, source=None, expected=None):
+        """`source` holds system.img and vendor.img; `expected` maps each to its SHA-256.
+        Without them only Android's data is set aside (a snapshot)."""
+        self.source = Path(source) if source is not None else None
+        self.expected, self.r = expected, {}
         self.config = self.properties = None
         self.data_moved = self.images_copied = self.config_changed = False
 
@@ -147,6 +153,10 @@ class ImageSwitch:
         hits = [i for i, line in enumerate(lines) if line.strip() == 'images_path = %s' % OFFICIAL]
         assert len(hits) == 1, 'images_path is not the official directory'
         r['official_images'] = {n: digest(OFFICIAL / n) for n in NAMES}
+        if self.source is None:
+            self.move_data()
+            r['snapshot'] = True
+            return r
         # 1. Our images.
         os.mkdir(IMAGES, 0o755)
         self.images_copied = True
@@ -157,7 +167,18 @@ class ImageSwitch:
             os.chmod(IMAGES / n, 0o644)
             assert digest(IMAGES / n) == self.expected[n], n
         r['images'] = dict(self.expected)
-        # 2. Android's data: original aside, a copy in its place.
+        self.move_data()
+        # 3. Waydroid reads our images from now on.
+        lines[hits[0]] = 'images_path = %s\n' % IMAGES
+        replace(CONFIG, ''.join(lines).encode(), self.config_stat)
+        self.config_changed = True
+        manager_restart(r, 'manager_restart_switch')
+        r['switched'] = True
+        return r
+
+    def move_data(self):
+        """2. Android's data: original aside, a copy in its place."""
+        r = self.r
         started = time.monotonic()
         self.manifest = tree(DATA)
         r['data_entries'] = len(self.manifest)
@@ -168,13 +189,6 @@ class ImageSwitch:
         copy_tree(ORIGINAL, DATA)
         assert tree(DATA) == self.manifest, 'working copy differs from the original'
         r['data_copy_seconds'] = round(time.monotonic() - started, 1)
-        # 3. Waydroid reads our images from now on.
-        lines[hits[0]] = 'images_path = %s\n' % IMAGES
-        replace(CONFIG, ''.join(lines).encode(), self.config_stat)
-        self.config_changed = True
-        manager_restart(r, 'manager_restart_switch')
-        r['switched'] = True
-        return r
 
     def restore(self):
         """Safe to call after a partial switch; undoes only what was done."""
@@ -193,6 +207,10 @@ class ImageSwitch:
             replace(CONFIG, self.config, self.config_stat)
             replace(PROPERTIES, self.properties, self.properties_stat)
             manager_restart(r, 'manager_restart_restore')
+        elif PROPERTIES.read_bytes() != self.properties:
+            # Waydroid regenerates its properties when a session starts.
+            replace(PROPERTIES, self.properties, self.properties_stat)
+            r['properties_rewritten_by_waydroid'] = True
         r['config_restored'] = CONFIG.read_bytes() == self.config
         assert not mounted(IMAGES), 'our images are still mounted'
         if self.data_moved:
