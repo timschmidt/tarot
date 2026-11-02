@@ -150,13 +150,16 @@ class ImageSwitch:
         self.config, self.properties = CONFIG.read_bytes(), PROPERTIES.read_bytes()
         self.config_stat, self.properties_stat = CONFIG.stat(), PROPERTIES.stat()
         lines = self.config.decode().splitlines(keepends=True)
-        hits = [i for i, line in enumerate(lines) if line.strip() == 'images_path = %s' % OFFICIAL]
-        assert len(hits) == 1, 'images_path is not the official directory'
         r['official_images'] = {n: digest(OFFICIAL / n) for n in NAMES}
         if self.source is None:
+            # A snapshot works with whichever images Waydroid uses (the
+            # official ones, or Tarot's package once installed).
+            r['images_path'] = [line.strip() for line in lines if line.strip().startswith('images_path')]
             self.move_data()
             r['snapshot'] = True
             return r
+        hits = [i for i, line in enumerate(lines) if line.strip() == 'images_path = %s' % OFFICIAL]
+        assert len(hits) == 1, 'images_path is not the official directory'
         # 1. Our images.
         os.mkdir(IMAGES, 0o755)
         self.images_copied = True

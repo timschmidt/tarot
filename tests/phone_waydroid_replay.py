@@ -723,6 +723,60 @@ def host_well_probe(waydroid, socket, capture, cards, directory=None, env=None):
     return r
 
 
+def wakelock_probe(waydroid, socket, capture, cards, apk=None):
+    """Plan item #6, measured: an Android app holds a partial wakelock (no
+    audio). Does the host see any sleep block (logind inhibitors), and what
+    does Waydroid's container do, with the app's window open, after its card
+    closes, and after the app stops? Nothing here suspends the phone."""
+    shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
+
+    def inhibitors():
+        out = subprocess.run(['busctl', 'call', 'org.freedesktop.login1', '/org/freedesktop/login1',
+                              'org.freedesktop.login1.Manager', 'ListInhibitors'],
+                             capture_output=True, text=True, timeout=30)
+        return (out.stdout.strip() or out.stderr.strip())[:800]
+
+    def container():
+        out = subprocess.run(['lxc-info', '-P', '/var/lib/waydroid/lxc', '-n', 'waydroid', '-s'],
+                             capture_output=True, text=True, timeout=30).stdout
+        return out.split(':', 1)[-1].strip()
+
+    def held():
+        waydroid('container', 'unfreeze', user=False, timeout=20)
+        out = shell('dumpsys', 'power', timeout=30)
+        return [line.strip()[:160] for line in out.splitlines() if 'tarot:test' in line][:3]
+
+    def state():
+        return dict(held=held(), inhibitors=inhibitors(), container=container(),
+                    open_windows=shell('getprop', 'waydroid.open_windows', timeout=30).strip())
+
+    r = dict(automatic_sleep=subprocess.run(['apk', 'info', '-e', 'tarot-automatic-sleep'],
+                                            capture_output=True, text=True, timeout=30).stdout.strip())
+    copied = subprocess.run(['waydroid', 'shell', '--', 'sh', '-c', 'cat > /data/local/tmp/tarot-fields.apk'],
+                            input=Path(apk).read_bytes(), capture_output=True, timeout=120)
+    r['install'] = shell('pm', 'install', '-r', '/data/local/tmp/tarot-fields.apk', timeout=180).strip()[-100:]
+    shell('rm', '-f', '/data/local/tmp/tarot-fields.apk')
+    try:
+        r['before'] = state()
+        shell('am', 'start', '-n', FIELDS + '/.Main', '--ei', 'wakelock', '180', timeout=60)
+        time.sleep(8)
+        r['with_window'] = state()
+        for card in [c for c in request(socket, 'status')['cards'] if c['app_id'] == 'waydroid.' + FIELDS]:
+            request(socket, 'close', id=card['id'])
+        time.sleep(15)
+        r['card_closed'] = state()
+        shell('am', 'force-stop', FIELDS, timeout=60)
+        time.sleep(15)
+        r['app_stopped'] = state()
+    except Exception as error:
+        r['error'] = '%s: %s' % (type(error).__name__, str(error)[:300])
+    finally:
+        r['uninstall'] = shell('pm', 'uninstall', FIELDS, timeout=120).strip()
+    # A measurement: it passes when it ran; the findings are in the record.
+    r['passed'] = 'error' not in r and r.get('uninstall') == 'Success' and bool(r.get('with_window', {}).get('held'))
+    return r
+
+
 def windowing_probe(waydroid, socket, capture, cards):
     shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
     r = dict(freeform=dict(android=modes()))
@@ -834,6 +888,10 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
                          defaults=lambda *a: image_defaults_probe(*a, directory=directory),
                          host_keyboard=lambda *a: host_keyboard_probe(*a, directory=directory, tap=tap),
                          host_well=lambda *a: host_well_probe(*a, directory=directory, env=env),
+                         installed=lambda *a: (lambda keyboard_, power_: dict(
+                             keyboard=keyboard_, power=power_, passed=bool(keyboard_['passed'] and power_['passed'])))(
+                             host_keyboard_probe(*a, directory=directory, tap=tap),
+                             wakelock_probe(*a, apk=Path(directory).parent.parent / 'textfields.apk')),
                          host_all=lambda *a: (lambda cards_, well_: dict(
                              cards=cards_, well=well_, passed=bool(cards_['passed'] and well_['passed'])))(
                              host_keyboard_cards_probe(*a, directory=directory, tap=tap,
@@ -856,7 +914,7 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
             # The probes close and reopen the app; its card may be new.
             current = request(socket, 'status')
             new = [c for c in current['cards'] if c['id'] not in cards]
-        if tap is not None and windowing not in ('host_keyboard', 'host_keyboard_cards', 'host_well', 'host_all'):
+        if tap is not None and windowing not in ('host_keyboard', 'host_keyboard_cards', 'host_well', 'host_all', 'installed'):
             try:
                 text_input(r, socket, tap, capture, directory, waydroid, screen)
             except Exception as error:
