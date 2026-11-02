@@ -3,10 +3,10 @@
 Status: started November 1, 2026. W0 is done (negative). W1 is done: our
 unmodified build boots on the phone and passes the replay. On the phone, #1,
 #2, #3 and #4a now pass (see [Where the series stands](#where-the-series-stands)),
-each behind its own `persist.waydroid.*` property. The image is packaged with
-those properties on and passed on the phone, but is not installed. Keyboard
-plan revised: Tarot's trusted keyboard becomes Android's only keyboard (#4b).
-#5 and #6 remain.
+each behind its own `persist.waydroid.*` property. #4b, revised at the owner's
+request so that Tarot's trusted keyboard is Android's only keyboard, passed on
+the phone. The image is packaged with all four properties on, but is not
+installed. #5 and #6 remain.
 
 Tarot runs Android apps through Waydroid in multi-window mode: one Tarot card
 per Android task (see [WAYDROID.md](WAYDROID.md)). Several problems that remain
@@ -294,8 +294,8 @@ Getting there needed three fixes to the test itself:
 | 1 Launch size | Done: `persist.waydroid.launch_maximized` (frameworks/base) |
 | 2 Follow the card's size | Done without a patch, once tasks are fullscreen |
 | 3 Title bar | Done: `persist.waydroid.hide_caption` (frameworks/base) |
-| 4a Keyboard window stays in the task | Done: `persist.waydroid.ime_in_task` (hardware/waydroid); now plumbing for 4b |
-| 4b Tarot's trusted keyboard as Android's only keyboard | Designed (below), not built |
+| 4a Keyboard window stays in the task | Done: `persist.waydroid.ime_in_task` (hardware/waydroid) |
+| 4b Tarot's trusted keyboard as Android's only keyboard | Done: `persist.waydroid.host_keyboard` (hardware/waydroid, device/waydroid, vendor/extra) |
 | 5 Icons | Not started |
 | 6 Wakelocks | Not measured |
 
@@ -308,8 +308,10 @@ A fourth change (local branch `tarot` of `vendor/extra`) turns the three
 properties on by default in Tarot's image, so no setting has to be written into
 Android's data. The patches themselves stay off by default, as they would be
 upstream. [`packaging/waydroid-images`](../packaging/waydroid-images/APKBUILD)
-packages the images as `tarot-waydroid-images-20.20261102-r0` (aarch64,
-975 MB, 2.3 GB installed). It was built in the same Alpine builder as Tarot and
+packaged the images as `tarot-waydroid-images-20.20261102-r0` (aarch64,
+975 MB, 2.3 GB installed). Revision r1 replaces them with the images from
+the host-keyboard run below (system `168b4cf3…`, vendor `8806b1cc…`).
+Package SHA-256 `f0ca95d3fd832fb96b7e2d8018215b506f056bf7a4028c2aa6ad16c3fda9c5f5`. It was built in the same Alpine builder as Tarot and
 signed with the same development key. It installs the images where Waydroid looks
 for preinstalled ones (`/usr/share/waydroid-extra/images`), with the series'
 patches and the pinned source manifest under `/usr/share/doc`. The images in
@@ -410,6 +412,62 @@ text only, as any app does from a hardware keyboard. The key-event fallback
 command in place of the input method; (2) the input method and its
 default-only enablement; (3) room for the keyboard; (4) the phone checks above.
 
+## W4 revised on the phone: passed (November 2, 2026)
+
+What was built (local `tarot` branches; patches under `waydroid-build/patches/`):
+
+- `hardware/waydroid`: `IWaydroidWindow@1.3` (`enableTextInput`,
+  `updateTextInput`, `disableTextInput`) and `IWaydroidTextInputCallback`
+  (`done` with delete, commit and preedit, `left`, `keyboardInset`). The composer
+  is a `zwp_text_input_v3` client (`text-input.cpp`) on the focused task's
+  surface. While a field has text input, a configure that keeps the width but
+  shortens the window is room for Tarot's keyboard. The window geometry follows
+  it, Android's display keeps its size, and the input method gets the inset.
+- `device/waydroid`: the VINTF manifest declares `window@1.3`.
+- `vendor/extra`: `WaydroidHostInput`, a platform-signed system app. It draws no
+  keys. It maps `EditorInfo` to text-input purposes and hints, sends the text
+  around the cursor (never for hidden fields), the cursor rectangle and updates,
+  and applies Tarot's edits. Byte counts become UTF-16 lengths, and deletes in
+  hidden fields become Backspace keys. Its only view is an empty strip as tall as
+  the inset. At boot it makes itself the only enabled input method and the
+  default, and allows itself with Waydroid's hardware-keyboard configuration.
+  It logs only the lengths of the text around the cursor, never the text.
+  `persist.waydroid.host_keyboard` is on by default in Tarot's image.
+
+Tarot needed no change: it already serves `text-input-v3`, and its keyboard
+sends text with `commit_string`, Backspace as `delete_surrounding_text` (or a key
+when the text is unknown) and Enter as a key.
+
+**Phone run** (`waydroid_windowing='host_keyboard'`, real touch through the
+replay; Android's data snapshotted and restored):
+
+| Check | Result |
+| --- | --- |
+| Android's input methods | only `org.waydroid.hostinput/.HostInputMethodService`, also the default |
+| F-Droid's search field tapped | Tarot's keyboard opened, owned by F-Droid's card; no InputMethod card; Android reports our input method shown |
+| Room for the keyboard | card 360×604 → 360×364; Android's display stayed 720×1208; F-Droid resized its content above the keyboard |
+| "fdroid" typed by touch | in the field (OCR); 6 characters before the cursor |
+| Backspace | 5 characters |
+| Enter | ran F-Droid's search; Android and Tarot both hid the keyboard |
+| Back | keyboard stayed hidden |
+| Restarts | `wm_relaunch` 2 before and after; display size unchanged |
+
+Official images, configuration and data were restored and matched their records.
+The normal session, the independent audit and collection passed. Evidence:
+`artifacts/m4/session-idle-native/native-ww4-host-keyboard-r85-evidence.tar.gz`.
+
+The first attempt found a mistake. Tarot's notification strip appeared below
+F-Droid's card after its first size and shortened it, and the composer took that
+for the keyboard. Android's display kept its old height, and the strip covered
+F-Droid's bottom bar. A shorter window now means keyboard room only while a
+field has text input; any other shortening resizes the display as before.
+
+Not covered yet: a password field (secure mode), the keyboard following focus
+between cards, and keeping another input method from being enabled after boot.
+The boot receiver sets the defaults again at every boot, but nothing stops a
+change made in Android's settings until the next one.
+
 ## Next step
 
-W4 revised, step (1). #6 (measure first) and #5 follow.
+#6 (measure Android wakelocks without audio) and #5 (icons). Then the
+remaining keyboard checks above.

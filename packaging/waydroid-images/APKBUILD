@@ -4,8 +4,8 @@
 # this file with the series' patches and the pinned source manifest.
 pkgname=tarot-waydroid-images
 pkgver=20.20261102
-pkgrel=0
-pkgdesc="Waydroid Android images with Tarot's windowing and keyboard patches (development preview)"
+pkgrel=1
+pkgdesc="Waydroid Android images with Tarot's windowing patches and host keyboard (development preview)"
 url="https://github.com/timschmidt/tarot"
 arch="aarch64"
 license="Apache-2.0 AND GPL-2.0-only AND MIT AND custom"
@@ -27,9 +27,9 @@ package() {
 	install -Dm644 "$srcdir"/patches.tar "$doc"/patches.tar
 }
 sha512sums="
-d84402870ce0f211ebb373c624d322b511ac9fd62e6db312892a1bc7a1656694ed29befc0b755b5d58d3f80f5b6443a77bf5569c671d8717658a33d90d44f77d  system.img
-cc09fc28215667247b23c6fbd6c5107c873aca0219f902bca34f817a04e5104a01df0e5228d9bec214c034346ae884d6188df04b596fee679bcedd58436d8ae4  vendor.img
-6f4cfe8b71f9fc2addc6799290662ceeea197fcefcb25c17fdd4d5244dba52b2e57a0336d1be992c0e4983a1e3a3bdb1e124d6b3544e43f4c47d4ccb8fa6a1cd  manifest.xml
-86439493b78be892c176b3fddf06c958159225607e8ed23a42c800a95c19e92d6b13b3b610ae28933f526a73ee8ceb6699ed6b7d5bfac4db53eedea7c7aaa761  patches.tar
-244a8a5fb94515921dc1e8c2d1e928598b0380d1678bce51de3973342bc7de80a6c993237062e3192b01c41459cb20138b0d075487800a84c8c4da81294ea468  README.tarot-waydroid-images
+4b8afb7097f19c987eea8fd050548447ffa313b6606fa0a4bb18da2b9d1a80d033bc4c3364044a4b72bbc8ae751a4d061a67861c96116ab8e3eace08ced7f377  system.img
+c5cbbfa65dec8232c5ed8b6c5bf23aa8a7f84d60428c1275ee1dd4ef114d6fbd0c236a1b54a2ad32f5dc678562ee42e709a74d46a665121d155d82f0f0113eae  vendor.img
+1cd21e7046a970dd09bb8f0a3b530ce6eca70241c70094361e563fd5d437a5be883c16d8591bc5212980fe2ccfa35312e73eff1e5619026f8ec5ec5cb3bbf817  manifest.xml
+d3c2ca7ce6455edbd653b598e378dd2a48b2c041bddea79211ae8cf706147a31d6917f3605b2550d3fcd2dde7f9753d33ff0a2d9292d114ec56a2525f75a6f66  patches.tar
+469c1ba4616616bb6230b67635be9cff195557ebab9a738f6737ec086d04e6bb56b184ed8d9c30febec402d69777099a39c03bea3bb2f233667745ee2598f814  README.tarot-waydroid-images
 "

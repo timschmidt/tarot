@@ -446,6 +446,87 @@ def image_defaults_probe(waydroid, socket, capture, cards, directory=None):
     return r
 
 
+def host_keyboard_probe(waydroid, socket, capture, cards, directory=None, tap=None):
+    """W4 revised: Tarot's trusted keyboard is Android's only keyboard. With the
+    image's host-keyboard input method, tapping F-Droid's search field must open
+    Tarot's keyboard for F-Droid's card (no InputMethod card, no Android keys),
+    text typed on it by touch must reach the field, Backspace must delete,
+    and Back must hide it, all without restarting F-Droid or resizing
+    Android's display. The input method logs only lengths of the text around
+    the cursor (never the text), which is how the field's content is checked."""
+    shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
+
+    def relaunches():
+        out = shell('logcat', '-b', 'events', '-d', timeout=60)
+        return sum(1 for line in out.splitlines() if 'wm_relaunch' in line and PACKAGE in line)
+
+    def android_ime():
+        out = shell('dumpsys', 'input_method', timeout=30)
+        method = re.search(r'mCurMethodId=(\S+)', out)
+        return dict(method=method.group(1) if method else None, shown='mInputShown=true' in out)
+
+    def lengths():
+        out = shell('logcat', '-d', '-s', 'WaydroidHostInput:*', timeout=60)
+        found = re.findall(r'surrounding (\d+) (\d+) (\d+)', out)
+        return [int(n) for n in found[-1]] if found else None
+
+    def tarot():
+        status = request(socket, 'status')
+        return dict(visible=status['keyboard_visible'], owner=status['keyboard_owner'],
+                    view=status['view'], cards=[(c.get('title'), c.get('app_id')) for c in status['cards']])
+
+    r = dict(display=shell('wm', 'size', timeout=30).strip(),
+             property=shell('getprop', 'persist.waydroid.host_keyboard', timeout=30).strip(),
+             enabled=[l.strip() for l in shell('ime', 'list', '-s', timeout=30).splitlines() if l.strip()],
+             default=shell('settings', 'get', 'secure', 'default_input_method', timeout=30).strip())
+    r['relaunches_before'] = relaunches()
+    keyboard = r['keyboard'] = {}
+    shell, open_search, focus_field, hide_keyboard = android_ui(waydroid, socket, capture, cards, directory, keyboard)
+    try:
+        open_search()
+        keyboard['focused'] = focus_field('host-focused')
+        keyboard['focused']['android_ime'] = android_ime()
+        keyboard['focused']['tarot'] = await_value(tarot, lambda t: t['visible'], seconds=10)
+        keyboard['focused']['display'] = shell('wm', 'size', timeout=30).strip()
+        capture('host-keyboard-open')
+        Keyboard(tap).type_ascii('fdroid')
+        time.sleep(2)
+        keyboard['typed_lengths'] = lengths()
+        capture('host-typed')
+        try:
+            locate(directory / 'host-typed.png', 'fdroid', vertical=(.05, .4), scale=1)
+            keyboard['typed_visible'] = True
+        except AssertionError:
+            keyboard['typed_visible'] = False
+        Keyboard(tap).backspace()
+        time.sleep(2)
+        keyboard['backspace_lengths'] = lengths()
+        Keyboard(tap).enter()
+        time.sleep(4)
+        capture('host-entered')
+        keyboard['after_enter'] = dict(android_ime=android_ime(), tarot=tarot())
+        hide_keyboard()
+        keyboard['after_back'] = dict(android_ime=android_ime(),
+                                      tarot=await_value(tarot, lambda t: not t['visible'], seconds=10))
+        capture('host-hidden')
+    except Exception as error:
+        keyboard['error'] = '%s: %s' % (type(error).__name__, str(error)[:300])
+    r['relaunches_after'] = relaunches()
+    r['display_after'] = shell('wm', 'size', timeout=30).strip()
+    ours = 'org.waydroid.hostinput/.HostInputMethodService'
+    focused = keyboard.get('focused', {})
+    r['passed'] = bool(
+        r['property'] == 'true' and r['enabled'] == [ours] and r['default'] == ours
+        and focused.get('android_ime', {}).get('method') == ours and focused.get('android_ime', {}).get('shown')
+        and not focused.get('ime_card') and focused.get('tarot', {}).get('visible')
+        and keyboard.get('typed_visible') and (keyboard.get('typed_lengths') or [0])[0] == 6
+        and (keyboard.get('backspace_lengths') or [0])[0] == 5
+        and not keyboard.get('after_back', {}).get('tarot', {}).get('visible', True)
+        and r['relaunches_after'] == r['relaunches_before']
+        and r['display_after'] == r['display'] and focused.get('display') == r['display'])
+    return r
+
+
 def windowing_probe(waydroid, socket, capture, cards):
     shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
     r = dict(freeform=dict(android=modes()))
@@ -555,6 +636,7 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
                          resize=lambda *a: launch_maximized_probe(*a, rotate=True),
                          keyboard=lambda *a: android_keyboard_probe(*a, directory=directory),
                          defaults=lambda *a: image_defaults_probe(*a, directory=directory),
+                         host_keyboard=lambda *a: host_keyboard_probe(*a, directory=directory, tap=tap),
                          ).get(windowing, windowing_probe)
             # The longer probes outlast Tarot's idle lock (120 s by default), and a
             # locked session hides its cards; hold the lock off until the
@@ -570,7 +652,7 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
             # The probes close and reopen the app; its card may be new.
             current = request(socket, 'status')
             new = [c for c in current['cards'] if c['id'] not in cards]
-        if tap is not None:
+        if tap is not None and windowing != 'host_keyboard':
             try:
                 text_input(r, socket, tap, capture, directory, waydroid, screen)
             except Exception as error:

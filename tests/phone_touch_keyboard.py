@@ -14,6 +14,12 @@ class Keyboard:
         self.tap=tap
         self.page=0
 
+    def backspace(self):
+        self.tap(333,609)
+
+    def enter(self):
+        self.tap(248,663)
+
     def letters(self):
         if self.page:
             self.tap(30,663)

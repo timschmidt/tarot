@@ -317,6 +317,7 @@ related fixes inside Waydroid are planned as one patch series in
    passes the replay. Android's data is kept, and everything is restored
    afterwards. With three patches of ours (W2 to W4), apps relaunched from
    Tarot open fullscreen in their card without Android's title bar, follow the
-   card when it changes size, and show Android's keyboard inside their own card
-   instead of as a separate one.
+   card when it changes size, and type with Tarot's own trusted keyboard: it
+   opens when an Android field is tapped and makes room inside the app, and
+   Android's keyboard is never used.
 2. Suspend while Android holds a wakelock without playing audio.

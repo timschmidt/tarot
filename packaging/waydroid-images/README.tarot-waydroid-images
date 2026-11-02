@@ -8,11 +8,18 @@ the AOSP test keys like Waydroid's official images) with Tarot's patch series:
                      opens new tasks fullscreen on a freeform display.
   frameworks/base    DecorView: persist.waydroid.hide_caption hides Android's
                      title bar.
-  hardware/waydroid  hwcomposer: persist.waydroid.ime_in_task draws Android's
-                     keyboard inside the focused task's window.
-  vendor/extra       Turns the three properties on by default.
+  hardware/waydroid  hwcomposer: persist.waydroid.ime_in_task keeps the input
+                     method's window inside the focused task.
+  hardware/waydroid  hwcomposer: text input through the host's keyboard
+                     (IWaydroidWindow@1.3, zwp_text_input_v3); with
+                     persist.waydroid.host_keyboard, room for that keyboard
+                     is made inside Android instead of resizing its display.
+  device/waydroid    VINTF manifest: vendor.waydroid.window@1.3.
+  vendor/extra       WaydroidHostInput, an input method that draws no keys
+                     and hands Android's text fields to the host's keyboard;
+                     the four properties on by default.
 
-Each patch is off by default without the last one. patches.tar holds them.
+Each change is off by default without the vendor/extra defaults. patches.tar holds them.
 manifest.xml pins every project of the source tree as built. Projects that
 Waydroid's own patch script changes (vendor/extra/waydroid-patches, applied
 once after `repo sync`) and the three above carry local commits there:

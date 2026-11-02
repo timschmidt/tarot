@@ -7,6 +7,8 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+Android apps now type with Tarot's own trusted keyboard. Tapping a text field in an Android app opens Tarot's keyboard for that card; the app makes room above it without restarting, and Android's own keyboard is never shown. On the phone, "fdroid" typed by touch reached F-Droid's search, and Backspace, Enter and hiding the keyboard all worked. This needs Tarot's Waydroid image, which is packaged but not installed yet. [Details](WAYDROID_PATCHES.md#w4-revised-on-the-phone-passed-november-2-2026).
+
 Waydroid's image with Tarot's patches is now packaged (`tarot-waydroid-images`, signed like Tarot), with its settings on by default. On the phone, Android apps opened fullscreen without a title bar from their very first launch. It is not installed yet. The keyboard plan changes at the owner's request: Android apps will always use Tarot's trusted keyboard, never Android's own. [Plan](WAYDROID_PATCHES.md#w4-revised-tarots-trusted-keyboard-is-the-only-keyboard).
 
 Android's keyboard now opens inside the app's own card instead of as a separate "InputMethod" card covering the app, with a third patch to Waydroid's image. On the phone, F-Droid's search field stayed visible above the keyboard. Rotating the phone also resizes fullscreen Android apps with their card, with no patch needed. [Details](WAYDROID_PATCHES.md#w4-androids-keyboard-inside-the-apps-card-4a-passed-november-2-2026).
