@@ -338,6 +338,11 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
         capture('waydroid-boot')
         await_value(tasks, lambda t: t != 'timeout' and any(row[2] == PACKAGE for row in t), seconds=180)
         r['app_task_seconds'] = round(time.monotonic() - started, 1)
+        # Which Android image booted: the official one, or one of our own
+        # builds (docs/WAYDROID_PATCHES.md).
+        r['android_build'] = {name: waydroid('shell', '--', 'getprop', name, user=False, timeout=30).strip()
+                              for name in ['ro.build.fingerprint', 'ro.build.display.id',
+                                           'ro.vendor.build.fingerprint', 'ro.build.date.utc']}
         # Let windows settle; any extra window would appear here.
         time.sleep(10)
         current = request(socket, 'status')

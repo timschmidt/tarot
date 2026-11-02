@@ -312,5 +312,8 @@ related fixes inside Waydroid are planned as one patch series in
 
 1. That plan's first stage (W0) is done: Android ignores
    `am start --windowingMode 1` and keeps every task freeform, so fullscreen
-   apps without a title bar need a rebuilt image (stage W1 onward).
+   apps without a title bar need a rebuilt image. W1 is done: an unmodified
+   image built from source boots on the phone in place of the official one and
+   passes the replay. Android's data is kept, and everything is restored
+   afterwards.
 2. Suspend while Android holds a wakelock without playing audio.

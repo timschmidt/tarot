@@ -1,6 +1,7 @@
 # Waydroid patch series: plan
 
-Status: planning, started November 1, 2026. Nothing here is built or tested yet.
+Status: started November 1, 2026. W0 is done (negative). W1 is done: our
+unmodified build boots on the phone and passes the replay. W2 is next.
 
 Tarot runs Android apps through Waydroid in multi-window mode: one Tarot card
 per Android task (see [WAYDROID.md](WAYDROID.md)). Several problems that remain
@@ -61,8 +62,6 @@ Tarot's card stayed one "F-Droid" card at 360×652 throughout.
 - Rebuild the stock LineageOS 20 Waydroid image unchanged, following Waydroid's
   build guide, and confirm it boots on the phone and passes the existing replay
   before adding any patch.
-- This development host cannot do the build: its disk is full, and a LineageOS
-  build needs about 300 GB of disk and plenty of RAM. A build machine is needed.
 - Install on the phone as custom images (Waydroid's `waydroid-extra/images`
   directory, or our own update channel through `waydroid init` with system and
   vendor channel URLs), packaged for postmarketOS the same way Tarot itself is.
@@ -98,10 +97,80 @@ The phone runs Waydroid's official `waydroid_arm64` VANILLA image (LineageOS 20
 system, MAINLINE vendor), which corresponds to the build target
 `lineage_waydroid_arm64-userdebug`.
 
+## W1 build notes (November 1–2, 2026)
+
+The unmodified image builds. The source is the LineageOS 20 tree with Waydroid's
+manifests, from Waydroid's build guide. The manifest script was read before it
+ran, and the `repo` launcher's signature was checked against its maintainers'
+key. The sync is 110 GB.
+
+The build runs in a podman Ubuntu 22.04 container (`waydroid-build/dl/` on the
+build drive: `Containerfile`, `build.sh`, `build-inner.sh`). `lunch
+lineage_waydroid_arm64-userdebug`, then `make systemimage` (2 h 54 min cold on
+16 cores) and `make vendorimage`. Problems met on the way:
+
+- **An interrupted sync left broken checkouts.** The first sync stopped with a
+  network error. Eight projects were left half checked out, with most files
+  deleted from the index (`external/clang`, `external/autotest` and others), and
+  the Chromium WebView prebuilts lacked their LFS file. The symptom was Soong
+  failing on an undefined `libclangLibclang`. Fix: `git reset --hard` in each
+  dirty project (`repo forall -c 'git status --porcelain'` lists them).
+- **Waydroid's patch script is safe to run only once.** It decides "already
+  applied" from `repo info`'s *Current revision*, which is the checked-out commit,
+  so a second run re-applies patches and leaves duplicate commits. It also needs
+  `repo` on `PATH`. Patches are applied once after a sync (to re-apply, first
+  reset every patched project to `refs/remotes/m/lineage-20.0`). `build-inner.sh`
+  does not run the script.
+- **Waydroid's Mesa (26.0.8) needs newer host tools than Ubuntu 22.04 has:**
+  Meson ≥ 1.4 (installed from pip), glslang ≥ 12.2 for the AMD and software
+  Vulkan drivers (built from tag 15.1.0, with CMake from pip), and Python's
+  `pycparser`, `yaml` and `packaging`. Mesa's makefile puts `/usr/bin` first on
+  `PATH`, so Ubuntu's own `meson` and `glslang-tools` are left out of the image.
+
+The result (`system.img` 1.99 GB, `vendor.img` 423 MB) is signed with the same
+AOSP test keys as Waydroid's official image: the certificates in
+`plat_mac_permissions.xml` are byte-identical. The Android build ID
+(TQ3A.230901.001), the build type and the set of Mesa drivers also match the
+official September 27 build the phone runs.
+
+**Trying an image on the phone** (`tests/phone_waydroid_image.py`): with the
+Waydroid container stopped, the images are copied into
+`/var/lib/waydroid/images-tarot` and checked against their hashes. Android's data
+is renamed aside, and Android gets a full copy (owners, modes, times, extended
+attributes, hard links). `images_path` in `waydroid.cfg` is switched, and the
+container manager restarts. Afterwards, the configuration and properties files
+get their original bytes back. The copy is deleted, and the untouched original
+is renamed back and compared with its manifest from before the run. The
+replay records `ro.build.display.id`, `ro.build.date.utc` and
+`ro.vendor.build.fingerprint`, which prove which image booted.
+
+**On the phone (November 2, 2026): passed.** Revision 85 with our images
+passed the replay: Waydroid booted, F-Droid opened as one card, and closing the
+card ended its task. Android reported our build (`ro.build.display.id`
+`lineage_waydroid_arm64-userdebug 13 TQ3A.230901.001 eng.tim.20261102.052016
+test-keys`). Android's existing data (2,948 entries, 228 MB, 222 with extended
+attributes) worked unchanged under the new image, since the keys match, and
+copying it took 8 s. The restore matched its records: configuration,
+properties, the original data (compared with its manifest) and the official
+images. The normal session came back, and the independent normal audit passed.
+Evidence: `artifacts/m4/session-idle-native/native-ww1-r85-evidence.tar.gz`.
+
+Two earlier attempts changed nothing that needed fixing on the phone:
+
+- The first refused to start. `waydroid status` prints no container line while
+  the session is stopped, so the stopped check now asks LXC.
+- The second booted the image and passed the replay, but the screen
+  brightness came back as 15 instead of the user's 17. The switch then ran
+  while the greeter was on screen. Copying 2.4 GB of images kept the greeter up
+  for about two minutes, and it dims the screen while idle. Waydroid's lights
+  service and a manager restart did not change brightness when tried alone. The
+  controller now switches images before the user's session ends and restores
+  them after it is back, so the greeter is up for only a moment, as in other
+  runs. The brightness was set back to 17.
+
 ## Next step
 
-W1 is under way: the LineageOS 20 tree with Waydroid's manifests (from Waydroid's
-build guide; the manifest script was read before it ran, and the `repo`
-launcher's signature was checked against its maintainers' key) is syncing.
-Next, build the unmodified image, ideally in an Ubuntu container to match
-LineageOS's supported build environment, and boot it on the phone.
+W2. The patches are kept as local branches in the build tree's
+`vendor/waydroid` and `hardware/waydroid` until the series is stable (no hosted
+fork yet). The first change: `PlatformService.launchApp` and the task display
+area's windowing mode, behind `persist.waydroid.launch_maximized`.

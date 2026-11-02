@@ -7,6 +7,8 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+Android images built from source: Waydroid's LineageOS 20 image now builds on the development host. On the phone, the unmodified build replaced the official one for a test run. Android kept its data, F-Droid opened as one card, and the official image, Android's data and the normal session were all restored afterwards. This is the base for patching Waydroid's launch size, title bar and keyboard. [Details](WAYDROID_PATCHES.md#w1-build-notes-november-12-2026).
+
 While Android plays sound, Tarot keeps the phone awake: a sleep request during playback is refused, and once playback stops the phone sleeps and wakes normally with Android still open. Verified on the phone with VLC. [Details](WAYDROID.md).
 
 Measured on battery: with the screen off, a running Android adds only about 5% to the phone's draw. The phone itself draws about half an amp while awake, so automatic sleep, not Android, decides battery life. [Measurements](WAYDROID.md#battery-cost).
