@@ -32,7 +32,9 @@ once after `repo sync`) and the three above carry local commits there:
 reproduce them by applying Waydroid's patches, then patches.tar.
 
 Waydroid finds these images at /usr/share/waydroid-extra/images. A new
-installation picks them up with `waydroid init`. An existing installation keeps
+installation picks them up with `waydroid init`. Note that the waydroid
+package's trigger runs `waydroid init -f` whenever this directory changes,
+which rewrites /var/lib/waydroid/waydroid.cfg; keep a copy first. An existing installation keeps
 its own images until `images_path` in /var/lib/waydroid/waydroid.cfg points
 here and the waydroid-container service restarts; Android's data carries over,
 because the signing keys are the same.

@@ -723,7 +723,7 @@ def host_well_probe(waydroid, socket, capture, cards, directory=None, env=None):
     return r
 
 
-def wakelock_probe(waydroid, socket, capture, cards, apk=None):
+def wakelock_probe(waydroid, socket, capture, cards, apk=None, env=None, forward=False):
     """Plan item #6, measured: an Android app holds a partial wakelock (no
     audio). Does the host see any sleep block (logind inhibitors), and what
     does Waydroid's container do, with the app's window open, after its card
@@ -767,6 +767,16 @@ def wakelock_probe(waydroid, socket, capture, cards, apk=None):
             request(socket, 'close', id=card['id'])
         time.sleep(15)
         r['card_closed'] = state()
+        if forward:
+            # A real sleep request as the session's user while the block is
+            # held must be refused. An RTC alarm first, so the phone wakes by
+            # itself if it were not.
+            subprocess.run(['rtcwake', '-m', 'no', '-s', '40'], capture_output=True, timeout=30)
+            request_ = subprocess.run(['loginctl', 'suspend'], capture_output=True, text=True, timeout=60,
+                                      user=10000, group=10000, env=env)
+            r['sleep_request'] = dict(returncode=request_.returncode,
+                                      output=(request_.stdout + request_.stderr).strip()[:300])
+            subprocess.run(['rtcwake', '-m', 'disable'], capture_output=True, timeout=30)
         shell('am', 'force-stop', FIELDS, timeout=60)
         time.sleep(15)
         r['app_stopped'] = state()
@@ -776,6 +786,14 @@ def wakelock_probe(waydroid, socket, capture, cards, apk=None):
         r['uninstall'] = shell('pm', 'uninstall', FIELDS, timeout=120).strip()
     # A measurement: it passes when it ran; the findings are in the record.
     r['passed'] = 'error' not in r and r.get('uninstall') == 'Success' and bool(r.get('with_window', {}).get('held'))
+    if forward:
+        # With our image and the patched host tool, the wakelock becomes a
+        # logind sleep block named Waydroid, and goes away with the app.
+        blocked = lambda step: '"Waydroid"' in r.get(step, {}).get('inhibitors', '')
+        r['blocked'] = {step: blocked(step) for step in ('before', 'with_window', 'card_closed', 'app_stopped')}
+        r['passed'] = bool(r['passed'] and not r['blocked']['before'] and r['blocked']['with_window']
+                           and r['blocked']['card_closed'] and not r['blocked']['app_stopped']
+                           and r.get('sleep_request', {}).get('returncode', 0) != 0)
     return r
 
 
@@ -891,6 +909,8 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
                          host_keyboard=lambda *a: host_keyboard_probe(*a, directory=directory, tap=tap),
                          host_well=lambda *a: host_well_probe(*a, directory=directory, env=env),
                          wakelock=lambda *a: wakelock_probe(*a, apk=Path(directory).parent.parent / 'textfields.apk'),
+                         wakelock_forward=lambda *a: wakelock_probe(
+                             *a, apk=Path(directory).parent.parent / 'textfields.apk', env=env, forward=True),
                          installed=lambda *a: (lambda keyboard_, power_: dict(
                              keyboard=keyboard_, power=power_, passed=bool(keyboard_['passed'] and power_['passed'])))(
                              host_keyboard_probe(*a, directory=directory, tap=tap),

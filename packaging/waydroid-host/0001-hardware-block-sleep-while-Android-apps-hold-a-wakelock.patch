@@ -1,0 +1,88 @@
+From Tarot: forward Android app wakelocks as a logind sleep block
+(IHardware.setWakeLock, transaction 8).
+
+diff -ruN a/tools/interfaces/IHardware.py b/tools/interfaces/IHardware.py
+--- a/tools/interfaces/IHardware.py	2026-11-02 17:19:43.720424109 -0500
++++ b/tools/interfaces/IHardware.py	2026-11-02 17:19:43.743989536 -0500
+@@ -13,8 +13,10 @@
+ TRANSACTION_reboot = 4
+ TRANSACTION_upgrade = 5
+ TRANSACTION_upgrade2 = 6
++TRANSACTION_shutdownRequest = 7
++TRANSACTION_setWakeLock = 8
+ 
+-def add_service(args, enableNFC, enableBluetooth, suspend, reboot, upgrade):
++def add_service(args, enableNFC, enableBluetooth, suspend, reboot, upgrade, setWakeLock=None):
+     helpers.drivers.loadBinderNodes(args)
+     try:
+         serviceManager = gbinder.ServiceManager("/dev/" + args.BINDER_DRIVER, args.SERVICE_MANAGER_PROTOCOL, args.BINDER_PROTOCOL)
+@@ -56,6 +58,11 @@
+             status, arg4 = reader.read_int64()
+             upgrade(arg1, arg2, arg3, arg4)
+             local_response.append_int32(0)
++        elif code == TRANSACTION_setWakeLock and setWakeLock is not None:
++            # Android apps hold (1) or no longer hold (0) a partial wakelock.
++            status, arg1 = reader.read_int32()
++            setWakeLock(arg1 != 0)
++            local_response.append_int32(0)
+         else:
+             return local_response, -99999 # Some error unknown to binder to force a RemoteException
+ 
+Binary files a/tools/interfaces/__pycache__/IHardware.cpython-314.pyc and b/tools/interfaces/__pycache__/IHardware.cpython-314.pyc differ
+diff -ruN a/tools/services/hardware_manager.py b/tools/services/hardware_manager.py
+--- a/tools/services/hardware_manager.py	2026-11-02 17:19:43.720634765 -0500
++++ b/tools/services/hardware_manager.py	2026-11-02 17:20:01.724067412 -0500
+@@ -3,6 +3,7 @@
+ import logging
+ import threading
+ import os
++import dbus
+ import tools.actions.container_manager
+ import tools.actions.session_manager
+ import tools.config
+@@ -10,6 +11,26 @@
+ from tools.interfaces import IHardware
+ 
+ stopping = False
++# A logind sleep block held while Android apps hold a partial wakelock.
++wakelock_fd = None
++wakelock_mutex = threading.Lock()
++
++def set_wakelock(held):
++    global wakelock_fd
++    with wakelock_mutex:
++        if held and wakelock_fd is None:
++            try:
++                login1 = dbus.SystemBus().get_object("org.freedesktop.login1", "/org/freedesktop/login1")
++                manager = dbus.Interface(login1, "org.freedesktop.login1.Manager")
++                fd = manager.Inhibit("sleep:idle", "Waydroid", "An Android app is working", "block")
++                wakelock_fd = fd.take()
++                logging.info("Android apps hold a wakelock: sleep blocked")
++            except dbus.exceptions.DBusException as e:
++                logging.error("Failed to block sleep for an Android wakelock: {}".format(e))
++        elif not held and wakelock_fd is not None:
++            os.close(wakelock_fd)
++            wakelock_fd = None
++            logging.info("Android apps released their wakelocks: sleep allowed")
+ 
+ def start(args):
+     def enableNFC(enable):
+@@ -42,7 +63,7 @@
+     def service_thread():
+         while not stopping:
+             IHardware.add_service(
+-                args, enableNFC, enableBluetooth, suspend, reboot, upgrade)
++                args, enableNFC, enableBluetooth, suspend, reboot, upgrade, set_wakelock)
+ 
+     global stopping
+     stopping = False
+@@ -52,6 +73,8 @@
+ def stop(args):
+     global stopping
+     stopping = True
++    # Android is going away; it can no longer release its wakelocks.
++    set_wakelock(False)
+     try:
+         if args.hardwareLoop:
+             args.hardwareLoop.quit()
+Binary files a/tools/services/__pycache__/hardware_manager.cpython-314.pyc and b/tools/services/__pycache__/hardware_manager.cpython-314.pyc differ

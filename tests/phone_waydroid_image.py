@@ -158,8 +158,11 @@ class ImageSwitch:
             self.move_data()
             r['snapshot'] = True
             return r
-        hits = [i for i, line in enumerate(lines) if line.strip() == 'images_path = %s' % OFFICIAL]
-        assert len(hits) == 1, 'images_path is not the official directory'
+        # Whichever images Waydroid uses now (the official ones, or an installed
+        # package's); the original configuration bytes come back on restore.
+        hits = [i for i, line in enumerate(lines) if line.strip().startswith('images_path')]
+        assert len(hits) == 1, 'no single images_path line'
+        r['images_path_before'] = lines[hits[0]].strip()
         # 1. Our images.
         os.mkdir(IMAGES, 0o755)
         self.images_copied = True
