@@ -286,7 +286,7 @@ def fullscreen_key_probe(waydroid, socket, capture, cards):
     return r
 
 
-def launch_maximized_probe(waydroid, socket, capture, cards):
+def launch_maximized_probe(waydroid, socket, capture, cards, rotate=False):
     """Plan stages W2 and W3 with our patched image. `persist.waydroid.launch_maximized`
     makes new tasks open fullscreen, also over a freeform mode Android remembers
     from earlier launches; `persist.waydroid.hide_caption` drops Android's title
@@ -314,6 +314,97 @@ def launch_maximized_probe(waydroid, socket, capture, cards):
     r['fullscreen'] = any(PACKAGE in line and 'mode=fullscreen' in line for line in r['maximized']['android'])
     r['passed'] = (r['fullscreen'] and r['before']['caption'] and not r['maximized']['caption']
                    and set(r['properties'].values()) == {'true'})
+    if rotate:
+        # Problem #2: the card changes size (here by rotating the phone). Does
+        # Android's fullscreen task follow it, and is the activity restarted
+        # (Android logs wm_relaunch_activity for a configuration restart)?
+        def relaunches():
+            out = shell('logcat', '-b', 'events', '-d', timeout=60)
+            return sum(1 for line in out.splitlines() if 'wm_relaunch' in line and PACKAGE in line)
+
+        r['relaunches_before'] = relaunches()
+        try:
+            for pose in ['left-up', 'normal']:
+                request(socket, 'rotate', orientation=pose)
+                r['rotated-' + pose] = observe('rotated-' + pose)
+                r['rotated-' + pose].update(display=shell('wm', 'size', timeout=30).strip(),
+                                            relaunches=relaunches(), caption=caption())
+        except Exception as error:
+            r['rotate_error'] = '%s: %s' % (type(error).__name__, str(error)[:200])
+            request(socket, 'rotate', orientation='normal')
+    return r
+
+
+def android_keyboard_probe(waydroid, socket, capture, cards, directory=None):
+    """Plan stage W4 (#4a) with our patched image. After the W2/W3 relaunch
+    (fullscreen, no title bar), F-Droid's search field is focused twice: first
+    as Waydroid ships, where Android's keyboard gets a window (a card) of its
+    own, then with `persist.waydroid.ime_in_task`, where the composer draws it
+    inside the focused task's window. Taps are Android's own (`input tap` on
+    bounds from `uiautomator`); Android's data is snapshotted as for W2."""
+    # The rotation step (#2) runs first, so one run covers W2 to W4.
+    r = launch_maximized_probe(waydroid, socket, capture, cards, rotate=True)
+    shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
+
+    def node(label, match, word, vertical, alternatives=()):
+        """Android coordinates of an element: from uiautomator's dump, or else
+        from the word read off Tarot's screenshot (as text_input does)."""
+        out = ''
+        for _ in range(1):
+            out = shell('sh', '-c', 'uiautomator dump /data/local/tmp/tarot-ui.xml 2>&1; '
+                        'cat /data/local/tmp/tarot-ui.xml', timeout=60)
+            for element in re.findall(r'<node [^>]*>', out):
+                if match(element):
+                    x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', element).groups())
+                    return dict(source='uiautomator', element=element[:300], point=((x1 + x2) // 2, (y1 + y2) // 2))
+            time.sleep(2)
+        keyboard.setdefault('dump_misses', []).append(dict(label=label, head=out[:300], tail=out[-300:]))
+        capture(label)
+        target = locate(directory / (label + '.png'), word, vertical=vertical, scale=1, alternatives=alternatives)
+        # Screenshot pixels to Android's display: the card sits at the app
+        # area's origin, and the phone's scale is 2.
+        area = request(socket, 'status')['app_area']
+        point = (int(target['point'][0] - area['x'] * 2), int(target['point'][1] - area['y'] * 2))
+        return dict(source='ocr', element=target['word'], point=point)
+
+    def tap(point):
+        shell('input', 'tap', str(point[0]), str(point[1]), timeout=30)
+        time.sleep(3)
+
+    def focus_field(label, known=None):
+        # The second time the field is focused, its cursor sits against the
+        # placeholder and OCR no longer reads it; the field has not moved.
+        field = known or node(label + '-find', lambda e: 'EditText' in e, 'Search...', (.08, .3),
+                              alternatives=('Search…', 'Search..', 'Search'))
+        tap(field['point'])
+        out = observe(label)
+        out['field'] = dict(source=field['source'], element=field['element'], point=field['point'])
+        out['ime_shown'] = any('mInputShown=true' in line
+                               for line in shell('dumpsys', 'input_method', timeout=30).splitlines())
+        out['all_cards'] = [(c.get('title'), c.get('app_id')) for c in request(socket, 'status')['cards']]
+        out['ime_card'] = any('InputMethod' in str(c) for c in out['all_cards'])
+        return out
+
+    keyboard = r['keyboard'] = {}
+    try:
+        tab = node('search-tab-find', lambda e: 'text="Search"' in e or 'content-desc="Search"' in e,
+                   'Search', (.75, .97))
+        keyboard['tab'] = dict(source=tab['source'], point=tab['point'])
+        tap(tab['point'])
+        keyboard['separate'] = focus_field('ime-separate')
+        shell('input', 'keyevent', 'KEYCODE_BACK', timeout=30)
+        time.sleep(3)
+        shell('setprop', 'persist.waydroid.ime_in_task', 'true', timeout=30)
+        keyboard['property'] = shell('getprop', 'persist.waydroid.ime_in_task', timeout=30).strip()
+        keyboard['in_task'] = focus_field('ime-in-task', known=keyboard['separate']['field'])
+        shell('input', 'keyevent', 'KEYCODE_BACK', timeout=30)
+        time.sleep(3)
+        keyboard['after'] = dict(cards=[(c.get('title'), c.get('app_id')) for c in request(socket, 'status')['cards']])
+        keyboard['passed'] = (keyboard['in_task']['ime_shown'] and not keyboard['in_task']['ime_card']
+                              and keyboard['property'] == 'true')
+    except Exception as error:
+        keyboard['error'] = '%s: %s' % (type(error).__name__, str(error)[:300])
+        keyboard['passed'] = False
     return r
 
 
@@ -348,6 +439,7 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
     if audio is not None and len(audio) > 2:
         MUSIC = audio[2]
     r = dict(passed=False, entry=ENTRY)
+    idle_restore = None
     environ = dict(f.decode().split('=', 1) for f in Path('/proc', str(before['pid']), 'environ').read_bytes().split(b'\0') if b'=' in f)
     env = dict(PATH='/usr/bin:/bin', HOME='/home/user', USER='user', LOGNAME='user',
                XDG_RUNTIME_DIR='/run/user/10000', DBUS_SESSION_BUS_ADDRESS=environ['DBUS_SESSION_BUS_ADDRESS'])
@@ -421,7 +513,20 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
             # Plan stages W0 and W2 (docs/WAYDROID_PATCHES.md): can Android's
             # app fill its card without a title bar? W0 asks at launch; 'key'
             # toggles with F11; 'maximized' uses our image's launch property.
-            probe = dict(key=fullscreen_key_probe, maximized=launch_maximized_probe).get(windowing, windowing_probe)
+            probe = dict(key=fullscreen_key_probe, maximized=launch_maximized_probe,
+                         resize=lambda *a: launch_maximized_probe(*a, rotate=True),
+                         keyboard=lambda *a: android_keyboard_probe(*a, directory=directory),
+                         ).get(windowing, windowing_probe)
+            # The longer probes outlast Tarot's idle lock (120 s by default), and a
+            # locked session hides its cards; hold the lock off until the
+            # replay's last status read (putting 120 s back earlier, after more
+            # than 120 s without input, locks at once).
+            display = request(socket, 'status')['display_settings']
+            r['idle_settings'] = dict(display['idle'], configurable=display['idle_configurable'])
+            if display['idle_configurable']:
+                request(socket, 'idle_timeouts', settings=dict(
+                    display['idle'], lock_after_seconds=1800, off_after_seconds=1800))
+                idle_restore = display['idle']
             r['windowing'] = probe(waydroid, socket, capture, cards)
             # The probes close and reopen the app; its card may be new.
             current = request(socket, 'status')
@@ -488,5 +593,20 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
         except AssertionError:
             r['network_after'] = network()
             r['passed'] = False
-        r['cards_after'] = [c for c in request(socket, 'status')['cards'] if c['id'] not in {c['id'] for c in before['cards']}]
+        after = request(socket, 'status')
+        if 'cards' not in after:
+            # A locked session reports only its lock state. A long run can reach
+            # the idle lock while Waydroid and its network stop; the app's task
+            # was already checked closed above.
+            r['locked_at_end'] = 'lock' in after
+            r['status_after_keys'] = sorted(after)[:20]
+            if not r['locked_at_end']:
+                r['passed'] = False
+        r['cards_after'] = [c for c in after.get('cards', []) if c['id'] not in {c['id'] for c in before['cards']}]
+        if idle_restore is not None:
+            try:
+                request(socket, 'idle_timeouts', settings=idle_restore)
+                r['idle_restored'] = True
+            except Exception as error:
+                r['idle_restored'] = '%s: %s' % (type(error).__name__, str(error)[:200])
         (directory / 'waydroid-result.json').write_text(json.dumps(r, indent=2) + '\n')

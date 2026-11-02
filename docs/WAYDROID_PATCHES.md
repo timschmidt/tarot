@@ -1,9 +1,10 @@
 # Waydroid patch series: plan
 
 Status: started November 1, 2026. W0 is done (negative). W1 is done: our
-unmodified build boots on the phone and passes the replay. W2's launch
-fullscreen (#1) and W3's hidden title bar (#3) pass on the phone, behind
-`persist.waydroid.launch_maximized` and `persist.waydroid.hide_caption`.
+unmodified build boots on the phone and passes the replay. On the phone, #1,
+#2, #3 and #4a now pass (see [Where the series stands](#where-the-series-stands)),
+each behind its own `persist.waydroid.*` property. #4b, #5 and #6 remain, and the
+images are not packaged yet.
 
 Tarot runs Android apps through Waydroid in multi-window mode: one Tarot card
 per Android task (see [WAYDROID.md](WAYDROID.md)). Several problems that remain
@@ -231,8 +232,77 @@ properties must be set once in Android's data (for example by Tarot's Android
 setup, alongside `persist.waydroid.multi_windows`), and the image must be shipped
 (W1's packaging item).
 
+**Card resizing (#2) needs no patch once tasks are fullscreen.** The same
+image, with F-Droid fullscreen, rotated through Tarot's control socket
+(November 2, 2026). Waydroid already resizes Android's whole display when its
+window's size changes, and a fullscreen task follows the display:
+
+| Card | Android display | F-Droid's task | `wm_relaunch` events |
+| --- | --- | --- | --- |
+| 360×604 portrait | | fullscreen | 4 |
+| 720×244 landscape | 1440×488 | fullscreen | 5 |
+| 360×604 portrait again | 720×1208 | fullscreen | 6 |
+
+F-Droid redrew in its landscape layout and back. Each change restarts the
+activity, as rotating an ordinary Android phone does for apps that do not handle
+the change themselves. The `resizeTask` plan in the table is not needed. The
+first rotation run lost its record: the phone idle-locked while Waydroid
+stopped, and a locked session's status has no card list. The replay now records
+that instead of failing.
+
+## W4: Android's keyboard inside the app's card (#4a): passed (November 2, 2026)
+
+A composer patch (local branch `tarot` of `hardware/waydroid`, in the vendor
+image) puts Android's keyboard in the window of the task that last had Wayland
+keyboard focus, behind `persist.waydroid.ime_in_task`. Layers are placed at
+their display position inside each task's window, so this fits tasks that fill
+the display (`launch_maximized`). The vendor image's build properties do not
+change with the patch, so the run identifies the image by its hash.
+
+One phone run on our image (system with both framework patches, vendor with
+the composer patch) did W2 to W4 in turn. F-Droid's search field was focused by
+Android taps; the tap points come from OCR of Tarot's screenshot, because
+`uiautomator` is killed on this phone.
+
+| Step | Cards | Android's keyboard |
+| --- | --- | --- |
+| Field focused, as Waydroid ships | F-Droid and **InputMethod** (the keyboard's own card, covering F-Droid) | shown |
+| Back, property set, field focused again | F-Droid only | shown, inside F-Droid's card under its search field |
+
+The run also repeated the rotation (display 1440×488 in landscape and 720×1208
+in portrait again, task fullscreen). Afterwards the official images, configuration
+and original data matched their records, and the normal session, the
+independent audit and collection passed. Evidence:
+`artifacts/m4/session-idle-native/native-ww4-keyboard-r85-evidence.tar.gz`.
+
+Getting there needed three fixes to the test itself:
+
+- The probe runs longer than Tarot's two-minute idle lock, and a locked session
+  hides its cards. The replay now raises both delays to 30 minutes while it
+  probes. It puts them back only after its last status read, because setting
+  120 s again after more than 120 s without input locks at once.
+- After Back, the cursor sits against the field's placeholder text and OCR no
+  longer reads it. The second focus reuses the first tap point.
+- A locked status at the very end is recorded as `locked_at_end` and does not
+  fail the run.
+
+## Where the series stands
+
+| # | Status |
+| --- | --- |
+| 1 Launch size | Done: `persist.waydroid.launch_maximized` (frameworks/base) |
+| 2 Follow the card's size | Done without a patch, once tasks are fullscreen |
+| 3 Title bar | Done: `persist.waydroid.hide_caption` (frameworks/base) |
+| 4a Keyboard placement | Done: `persist.waydroid.ime_in_task` (hardware/waydroid) |
+| 4b Tarot's keyboard following Android's focus | Not started |
+| 5 Icons | Not started |
+| 6 Wakelocks | Not measured |
+
+The patches are exported as files under `waydroid-build/patches/` on the build
+drive. None of this reaches the user yet: the images still have to be packaged
+for postmarketOS, and the properties set once in Android's data.
+
 ## Next step
 
-Card resizing (#2): with a fullscreen task, Android's task follows Android's
-display, so check what happens to the display and the task when a card changes
-size, before touching the composer. Then the keyboard (W4).
+Package the images (W1's last item) so the user's phone can run them, then #6
+(measure first), #5 and #4b.

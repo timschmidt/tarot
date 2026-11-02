@@ -7,6 +7,8 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+Android's keyboard now opens inside the app's own card instead of as a separate "InputMethod" card covering the app, with a third patch to Waydroid's image. On the phone, F-Droid's search field stayed visible above the keyboard. Rotating the phone also resizes fullscreen Android apps with their card, with no patch needed. [Details](WAYDROID_PATCHES.md#w4-androids-keyboard-inside-the-apps-card-4a-passed-november-2-2026).
+
 Android apps without Android's title bar: two small patches to Waydroid's Android image make apps open fullscreen in their card, with no title bar repeating Tarot's own controls. Each patch is turned on by an Android setting. On the phone, F-Droid relaunched from Tarot came back fullscreen without the title bar, and the official image, Android's data and the normal session were restored afterwards. The images are not shipped yet. [Details](WAYDROID_PATCHES.md#w2-first-findings-november-2-2026).
 
 Android images built from source: Waydroid's LineageOS 20 image now builds on the development host. On the phone, the unmodified build replaced the official one for a test run. Android kept its data, F-Droid opened as one card, and the official image, Android's data and the normal session were all restored afterwards. This is the base for patching Waydroid's launch size, title bar and keyboard. [Details](WAYDROID_PATCHES.md#w1-build-notes-november-12-2026).
