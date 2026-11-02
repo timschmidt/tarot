@@ -167,3 +167,24 @@ Phosh is restored through its visible picker, with a reviewed settled launcher c
 ## Persistent-policy installed follow-up
 
 Revision `tarot-0.1.0-r8` is now installed with verified payload hashes and unchanged greetd/PAM policies. Actual touch controls, settings migration/restart, saved panel-off timing, protected landscape startup and touch-keyboard/PAM authentication in every orientation pass. Fresh ten-login and twenty-cycle actual RTC deep-suspend runs pass on these binaries: kernel successes 131→151, failures zero, 10.089–10.659 seconds asleep each cycle. Forced-crash teardown and independent authenticated Phosh recovery pass; fourteen old login cgroups are empty, temporary resources/alarms are absent, and network/services/brightness 15 are restored. The reviewed final capture shows the normal Phosh lock view. Battery is 35%. These checks do not establish physical power/volume-key behavior or sustained energy budgets. [Exact evidence](IMPLEMENTATION_STATUS.md#persistent-display-policy-checkpoint)
+
+## Network findings, November 2, 2026
+
+- **Wi-Fi after the phone sleeps while idle.** Twice during long Waydroid test
+  sessions, the phone left the network after sitting idle in its normal session.
+  The host's neighbour table showed its address as unresolved, and no host on
+  10.2.0.0/16 had its SSH key. The owner saw Wi-Fi reported as connected while
+  Firefox could not open a site, and rebooted. After the reboot it came back at
+  its usual address. Not yet reproduced on purpose: the next step is a bounded
+  suspend/resume run that checks the Wi-Fi link, address, route and a DNS lookup
+  after each wake.
+- **DNS on this network.** The router (10.2.0.1), the DNS server DHCP hands out,
+  answers DNS over TCP but not over UDP (`dig +notcp @10.2.0.1` times out, `dig
+  +tcp` answers). The development host does not notice, because
+  `systemd-resolved` retries over TCP. The phone's NetworkManager `dnsmasq` uses
+  UDP, so every name lookup on the phone fails, even with Wi-Fi connected (seen
+  right after a clean boot as `apk` mirror lookups failing). This is the
+  router's fault, not the phone's, and may also explain Firefox failing above.
+- **Mistaken device.** The host's USB link (172.16.42.1) reaches a different
+  postmarketOS device, not this phone (its host key differs). Phone access now
+  checks the phone's host key first.

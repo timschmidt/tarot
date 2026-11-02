@@ -543,10 +543,30 @@ Package `tarot-waydroid-images-20.20261102-r2` holds these images (SHA-256
 16 patches (`waydroid-build/patches-w8/`) and the pinned manifest. It is not
 installed on the phone.
 
+## Installed on the phone (November 2, 2026)
+
+At the owner's request, `tarot-waydroid-images-20.20261102-r2` is installed on
+the phone and Waydroid uses it. `install-waydroid-images-r2.py`
+(`artifacts/m4/session-idle-native/`, run as root once, while Android was
+stopped) did the following:
+
+- checked the package's SHA-256;
+- installed it with `apk add --allow-untrusted` (development key, as for Tarot);
+- checked the installed images against the tested hashes;
+- kept the previous configuration as `/var/lib/waydroid/waydroid.cfg.tarot-before-images`;
+- set `images_path = /usr/share/waydroid-extra/images`;
+- restarted `waydroid-container`.
+
+The official images remain in `/var/lib/waydroid/images`. **Rollback:** put
+`images_path = /var/lib/waydroid/images` back and restart `waydroid-container`.
+Android's data carries over in both directions, because the keys match.
+
 ## Next step
 
-#6: measure Android wakelocks without audio. Mapping them to a host sleep block
-needs the host `waydroid` tool, which is the owner's call. Installing the
-package permanently on the phone is also the owner's call. Card icons need no
+Check the installed image on the phone (`waydroid_windowing='installed'`, with a
+snapshot of Android's data): Tarot's keyboard in F-Droid's search. In the same
+run, measure #6: a test app holds a partial Android wakelock, and the run records
+logind's inhibitors and the container's state. Forking the host `waydroid` tool
+to pass wakelocks on waits for that measurement (owner's decision). Card icons need no
 Waydroid patch: Android card app IDs (`waydroid.<package>`) match Waydroid's
 desktop entries, so icons are a Tarot feature for all cards.
