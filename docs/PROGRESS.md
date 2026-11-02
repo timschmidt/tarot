@@ -7,6 +7,8 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+Android apps work side by side: a second Android app no longer takes the first one's card, Tarot's keyboard follows when switching between them, and number and password fields work with Tarot's numeric pad and private-entry letters. Tarot's notification band no longer restarts Android apps when it comes and goes; apps move their content above it instead. Verified on the phone with Tarot's Waydroid image (packaged, not installed). [Details](WAYDROID_PATCHES.md#two-android-apps-at-once-november-2-2026).
+
 Android apps now type with Tarot's own trusted keyboard. Tapping a text field in an Android app opens Tarot's keyboard for that card; the app makes room above it without restarting, and Android's own keyboard is never shown. On the phone, "fdroid" typed by touch reached F-Droid's search, and Backspace, Enter and hiding the keyboard all worked. This needs Tarot's Waydroid image, which is packaged but not installed yet. [Details](WAYDROID_PATCHES.md#w4-revised-on-the-phone-passed-november-2-2026).
 
 Waydroid's image with Tarot's patches is now packaged (`tarot-waydroid-images`, signed like Tarot), with its settings on by default. On the phone, Android apps opened fullscreen without a title bar from their very first launch. It is not installed yet. The keyboard plan changes at the owner's request: Android apps will always use Tarot's trusted keyboard, never Android's own. [Plan](WAYDROID_PATCHES.md#w4-revised-tarots-trusted-keyboard-is-the-only-keyboard).

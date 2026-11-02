@@ -592,14 +592,25 @@ def host_keyboard_cards_probe(waydroid, socket, capture, cards, directory=None, 
         time.sleep(1)
         r['just_back'] = dict(tarot=tarot(), windows=windows(), display=shell('wm', 'size', timeout=30).strip())
         # Android does not show the keyboard again by itself when its task comes
-        # back; a person taps the still-focused field (the first field, at the top).
-        shell('input', 'tap', '360', '50', timeout=30)
+        # back; a person taps the still-focused field (the first field, below
+        # the app's action bar), through Tarot as a finger would.
+        area = request(socket, 'status')['app_area']
+        tap(180, area['y'] + 86)
+        time.sleep(2)
+        r['after_tap'] = dict(
+            focus=[l.strip()[:160] for l in shell('dumpsys', 'window', timeout=30).splitlines()
+                   if 'mCurrentFocus' in l or 'mFocusedApp' in l][:3],
+            ime=[l.strip()[:160] for l in shell('dumpsys', 'input_method', timeout=30).splitlines()
+                 if 'mInputShown' in l or 'mCurFocusedWindow=' in l or 'mServedView' in l][:4])
         r['back'] = dict(tarot=await_value(tarot, lambda t: t['visible'], seconds=10), composer=composer())
         capture('cards-back')
         Keyboard(tap).type_ascii('c')
         time.sleep(2)
         r['back']['length'] = field_length('plain')
-        start('number')
+        # Move to the other fields as a person would: tap them through Tarot
+        # (plain, password and number lie 50 points apart below the action bar).
+        tap(180, area['y'] + 190)
+        time.sleep(3)
         r['number'] = dict(tarot=await_value(tarot, lambda t: t['visible'], seconds=10), composer=composer())
         capture('cards-number')
         # Tarot's numeric pad: 1 2 3 on the top row; Hide 0 Bksp Enter at the bottom.
@@ -610,7 +621,8 @@ def host_keyboard_cards_probe(waydroid, socket, capture, cards, directory=None, 
         tap(224, 663)
         time.sleep(2)
         r['number']['after_backspace'] = field_length('number')
-        start('password')
+        tap(180, area['y'] + 139)
+        time.sleep(3)
         r['password'] = dict(tarot=await_value(tarot, lambda t: t['visible'], seconds=10), composer=composer())
         capture('cards-password')
         Keyboard(tap).type_ascii('secret')

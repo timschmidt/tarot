@@ -5,8 +5,9 @@ unmodified build boots on the phone and passes the replay. On the phone, #1,
 #2, #3 and #4a now pass (see [Where the series stands](#where-the-series-stands)),
 each behind its own `persist.waydroid.*` property. #4b, revised at the owner's
 request so that Tarot's trusted keyboard is Android's only keyboard, passed on
-the phone. The image is packaged with all four properties on, but is not
-installed. #5 and #6 remain.
+the phone, including number and password fields and two apps at once. Tarot's
+notification well no longer restarts Android apps (host insets). The image is
+packaged with all its properties on, but is not installed. #6 remains.
 
 Tarot runs Android apps through Waydroid in multi-window mode: one Tarot card
 per Android task (see [WAYDROID.md](WAYDROID.md)). Several problems that remain
@@ -298,7 +299,7 @@ Getting there needed three fixes to the test itself:
 | 4b Tarot's trusted keyboard as Android's only keyboard | Done: `persist.waydroid.host_keyboard` (hardware/waydroid, device/waydroid, vendor/extra) |
 | 5 Icons | No Waydroid patch needed: card app IDs match Waydroid's desktop entries; card icons are a Tarot feature for all apps |
 | 6 Wakelocks | Not measured; Waydroid passes no wakelock to the host (needs the host tool) |
-| Two apps at once | Fixed in the image (occlusion, display kept on height changes, host insets); phone run pending |
+| Two apps at once | Done: every app keeps its card; height changes (keyboard, notification well) are insets, never display resizes or restarts |
 
 The patches are exported as files under `waydroid-build/patches/` on the build
 drive.
@@ -509,17 +510,43 @@ show. Both are fixed in the image; their combined phone run is still pending.
 Also learned: Android does not show the keyboard again by itself when a task
 with a focused field comes back; a person taps the field. The probe now does.
 
-**Pending phone run** (`waydroid_windowing='host_all'`, images built November 2,
-`eng.tim.20261102.185052`): cards and fields (plain, number, password, Backspace,
-switching cards) and the well (clear, post, clear: display size, `wm_relaunch`,
-cards and F-Droid's bottom bar unchanged; band height follows the well). It did
-not start: the phone dropped off Wi-Fi during the image copy and rejected the
-known password over USB. Waiting for the owner.
+**On the phone: passed (November 2, 2026).** Images `eng.tim.20261102.202906`
+(system `1d27b9e6…`, vendor `34308df9…`), `waydroid_windowing='host_all'`,
+Android's data snapshotted and restored:
+
+| Check | Result |
+| --- | --- |
+| Second Android app opens | F-Droid's card stays |
+| Switch to F-Droid, then back | keyboard hides; tapping the still-focused field brings it back; "c" appends (3 characters) |
+| Number field (tapped) | composer gets purpose 2; Tarot shows its numeric pad; "12" arrives, Backspace leaves 1 |
+| Password field (tapped) | composer gets purpose 8 with hidden and sensitive hints; Tarot shows its "Private entry" letters; "secret" arrives, Backspace leaves 5 |
+| Back | keyboard hides; test app uninstalled |
+| Notification well cleared, posted, cleared | card area 604 → 652 → 604 → 652; Android's display stays 720×1304; `wm_relaunch` unchanged; cards unchanged; band 96 → 0 → 96 → 0; F-Droid's bottom bar visible above the well |
+
+The normal session, the independent audit and collection passed. Evidence:
+`artifacts/m4/session-idle-native/native-ww8-host-keyboard-insets-r85-evidence.tar.gz`.
+
+Getting there took five runs. The phone first dropped off Wi-Fi mid-copy, and
+the address it was reached on over USB turned out to be another postmarketOS
+device (its host key did not match), so logins now check the phone's host key.
+The other fixes were to the test or to the input method:
+- tap the field after switching back, through Tarot and below the test app's
+  action bar;
+- tap the number and password fields rather than starting the activity again
+  (without `singleTop` that made a new instance whose focus request came too
+  early);
+- the input method now describes a newly focused field from `onStartInput`
+  while the keyboard stays shown, since there is no new `onStartInputView` then.
+
+Package `tarot-waydroid-images-20.20261102-r2` holds these images (SHA-256
+`1c7abaeb1ae37a6d41ba85f70e51df8a3e2ff52f9253d8e4c4901ece90ca042a`), with the
+16 patches (`waydroid-build/patches-w8/`) and the pinned manifest. It is not
+installed on the phone.
 
 ## Next step
 
-The pending run above. Then rebuild the package with those images, #6 (measure
-Android wakelocks without audio; mapping them to a host sleep block needs the
-host `waydroid` tool, which is the owner's call), and #5. Card icons need no
+#6: measure Android wakelocks without audio. Mapping them to a host sleep block
+needs the host `waydroid` tool, which is the owner's call. Installing the
+package permanently on the phone is also the owner's call. Card icons need no
 Waydroid patch: Android card app IDs (`waydroid.<package>`) match Waydroid's
 desktop entries, so icons are a Tarot feature for all cards.

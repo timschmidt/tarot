@@ -8,16 +8,22 @@ the AOSP test keys like Waydroid's official images) with Tarot's patch series:
                      opens new tasks fullscreen on a freeform display.
   frameworks/base    DecorView: persist.waydroid.hide_caption hides Android's
                      title bar.
+  frameworks/base    TaskFragment: with launch_maximized, fullscreen tasks do
+                     not hide each other, so every app keeps its window.
+  frameworks/base    DisplayPolicy: persist.waydroid.host_insets keeps the
+                     host's bottom band out of the display configuration.
   hardware/waydroid  hwcomposer: persist.waydroid.ime_in_task keeps the input
                      method's window inside the focused task.
   hardware/waydroid  hwcomposer: text input through the host's keyboard
-                     (IWaydroidWindow@1.3, zwp_text_input_v3); with
-                     persist.waydroid.host_keyboard, room for that keyboard
-                     is made inside Android instead of resizing its display.
+                     (IWaydroidWindow@1.3, zwp_text_input_v3); a change of
+                     window height alone never resizes Android's display
+                     (keyboard room and the host's bottom band become
+                     insets instead).
   device/waydroid    VINTF manifest: vendor.waydroid.window@1.3.
-  vendor/extra       WaydroidHostInput, an input method that draws no keys
-                     and hands Android's text fields to the host's keyboard;
-                     the four properties on by default.
+  vendor/extra       WaydroidHostInput, an input method that draws no keys,
+                     hands Android's text fields to the host's keyboard and
+                     stands in for the host's bottom band; the five
+                     properties on by default.
 
 Each change is off by default without the vendor/extra defaults. patches.tar holds them.
 manifest.xml pins every project of the source tree as built. Projects that
