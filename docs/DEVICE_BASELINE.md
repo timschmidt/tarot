@@ -170,8 +170,10 @@ Revision `tarot-0.1.0-r8` is now installed with verified payload hashes and unch
 
 ## Network findings, November 2, 2026
 
-- **Wi-Fi after the phone sleeps while idle.** Twice during long Waydroid test
-  sessions, the phone left the network after sitting idle in its normal session.
+- **Wi-Fi drops.** Twice during long Waydroid test sessions, the phone left the
+  network after sitting idle in its normal session. Automatic sleep is off on
+  this phone (Tarot `automatic = false`, elogind `IdleAction` unset), so idle
+  sleep did not cause it; the owner reported Wi-Fi failing after a suspend.
   The host's neighbour table showed its address as unresolved, and no host on
   10.2.0.0/16 had its SSH key. The owner saw Wi-Fi reported as connected while
   Firefox could not open a site, and rebooted. After the reboot it came back at

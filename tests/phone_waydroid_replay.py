@@ -767,16 +767,6 @@ def wakelock_probe(waydroid, socket, capture, cards, apk=None, env=None, forward
             request(socket, 'close', id=card['id'])
         time.sleep(15)
         r['card_closed'] = state()
-        if forward:
-            # A real sleep request as the session's user while the block is
-            # held must be refused. An RTC alarm first, so the phone wakes by
-            # itself if it were not.
-            subprocess.run(['rtcwake', '-m', 'no', '-s', '40'], capture_output=True, timeout=30)
-            request_ = subprocess.run(['loginctl', 'suspend'], capture_output=True, text=True, timeout=60,
-                                      user=10000, group=10000, env=env)
-            r['sleep_request'] = dict(returncode=request_.returncode,
-                                      output=(request_.stdout + request_.stderr).strip()[:300])
-            subprocess.run(['rtcwake', '-m', 'disable'], capture_output=True, timeout=30)
         shell('am', 'force-stop', FIELDS, timeout=60)
         time.sleep(15)
         r['app_stopped'] = state()
@@ -791,9 +781,12 @@ def wakelock_probe(waydroid, socket, capture, cards, apk=None, env=None, forward
         # logind sleep block named Waydroid, and goes away with the app.
         blocked = lambda step: '"Waydroid"' in r.get(step, {}).get('inhibitors', '')
         r['blocked'] = {step: blocked(step) for step in ('before', 'with_window', 'card_closed', 'app_stopped')}
+        # After the card closes, Android may disable a cached app's wakelock;
+        # the block then follows Android and goes, so card_closed is recorded,
+        # not required. (A sleep request from the replay cannot show the block's
+        # effect: polkit refuses a caller outside the active session first.)
         r['passed'] = bool(r['passed'] and not r['blocked']['before'] and r['blocked']['with_window']
-                           and r['blocked']['card_closed'] and not r['blocked']['app_stopped']
-                           and r.get('sleep_request', {}).get('returncode', 0) != 0)
+                           and not r['blocked']['app_stopped'])
     return r
 
 

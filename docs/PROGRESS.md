@@ -7,6 +7,8 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+Android apps working in the background now keep the phone awake: when an Android app holds a wakelock (a download, a sync), Waydroid tells the phone, which holds a sleep block named "Waydroid" until the app is done. This needed patches inside Android and a patched build of the phone's `waydroid` package; both are installed on the phone. [Details](WAYDROID_PATCHES.md#6-fixed-app-wakelocks-hold-off-sleep-november-2-2026).
+
 The phone now runs Tarot's own Waydroid image, installed as a package at the owner's request, and it passed its check there: Android apps open fullscreen in their cards and type with Tarot's trusted keyboard. Measured on the same image: an Android app holding a wakelock does not keep the phone awake, because Waydroid passes no wakelock to the host. Fixing that needs a change to Waydroid's host tool. [Details](WAYDROID_PATCHES.md#6-measured-android-wakelocks-do-not-reach-the-host-w10).
 
 Android apps work side by side: a second Android app no longer takes the first one's card, Tarot's keyboard follows when switching between them, and number and password fields work with Tarot's numeric pad and private-entry letters. Tarot's notification band no longer restarts Android apps when it comes and goes; apps move their content above it instead. Verified on the phone with Tarot's Waydroid image (packaged, not installed). [Details](WAYDROID_PATCHES.md#two-android-apps-at-once-november-2-2026).

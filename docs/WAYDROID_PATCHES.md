@@ -298,7 +298,7 @@ Getting there needed three fixes to the test itself:
 | 4a Keyboard window stays in the task | Done: `persist.waydroid.ime_in_task` (hardware/waydroid) |
 | 4b Tarot's trusted keyboard as Android's only keyboard | Done: `persist.waydroid.host_keyboard` (hardware/waydroid, device/waydroid, vendor/extra) |
 | 5 Icons | No Waydroid patch needed: card app IDs match Waydroid's desktop entries; card icons are a Tarot feature for all apps |
-| 6 Wakelocks | Measured: Android's wakelocks never reach the host's sleep inhibitors; a fix needs the host `waydroid` tool (owner's decision) |
+| 6 Wakelocks | Done: app wakelocks become a host sleep block (frameworks, lineage-sdk, patched host `waydroid` package) |
 | Two apps at once | Done: every app keeps its card; height changes (keyboard, notification well) are insets, never display resizes or restarts |
 
 The patches are exported as files under `waydroid-build/patches/` on the build
@@ -592,10 +592,69 @@ visible logind sleep block while Android holds a partial wakelock. Android's
 side can report it through the platform's existing hardware service. That is a
 fork of the host package, so it is the owner's decision.
 
+## #6 fixed: app wakelocks hold off sleep (November 2, 2026)
+
+Owner decision: fork the host tool. Three parts:
+
+- **Android** (`frameworks/base` and `lineage-sdk`, `tarot` branches):
+  `PowerManagerService` watches for partial wakelocks held by apps, owned by an
+  app uid or held for one through its work source (JobScheduler, WorkManager).
+  Disabled wakelocks do not count. System services' short wakelocks are not
+  forwarded. A hold is reported after 3 s and a release at once, through a new
+  `IHardware.setWakeLock(boolean)` (transaction 8, added last). Gated by
+  `persist.waydroid.forward_wakelocks`, on in Tarot's image.
+- **Host** ([`packaging/waydroid-host`](../packaging/waydroid-host/APKBUILD)):
+  Alpine's community `waydroid` 1.6.2 recipe plus one patch, as
+  `waydroid-1.6.2-r101`. Its container manager holds a logind `sleep:idle`
+  **block** inhibitor ("Waydroid: An Android app is working") while apps hold a
+  wakelock, and drops it when they stop or the session ends. (`r100` was built
+  without `coreutils`, Alpine's build dependency, and shipped a broken
+  `/usr/bin/waydroid` link. The link was repaired on the phone and `r101`
+  replaced it.)
+- **Installed:** `waydroid-1.6.2-r101` and `tarot-waydroid-images-20.20261102-r3`
+  (system `20593a00…`, vendor `34308df9…`, package SHA-256
+  `b12a1e778da7ca93638011837462dd63b5c086c2595e5bc1477c048025403382`, 21
+  patches in five projects).
+
+**On the phone.** A test app held a partial wakelock (W11b, test images
+identical to r3's system image):
+
+| Moment | Android's wake locks | "Waydroid" block |
+| --- | --- | --- |
+| Before | none | no |
+| App window open | `tarot:test` | **yes** |
+| App's card closed | `tarot:test` | yes |
+| App stopped | none | no |
+
+The host log shows each hold and release. In the first run (W11), Android
+disabled the wakelock of the now-cached app shortly after its card closed, and
+the block followed Android and went. On the installed r3 (W12), a block was
+already there before the test: one of the owner's apps (in the snapshot of
+their data) held a wakelock as Android finished starting. It stayed while the
+test app held its wakelock and went when that stopped (23:18:23 to 23:20:15).
+That run's "no block before" condition was too strict for real data.
+
+**What the block does here.** Automatic sleep is off on this phone (Tarot
+setting `automatic = false`; elogind's `IdleAction` unset). So the block
+affects an explicit sleep request from the session, as Tarot's audio block
+does. If automatic sleep is turned on, elogind also skips its idle action while
+the block holds. A sleep request from the test replay cannot show the block's
+effect, because polkit refuses a caller outside the active session before
+logind consults inhibitors (`InteractiveAuthorizationRequired` with and
+without the block). That check was dropped. An end-to-end idle-sleep test needs
+automatic sleep on and a window without SSH (an open SSH session counts as
+never idle).
+
+Records: `native-ww11-r85-record.tar.gz`, `native-ww11b-r85-record.tar.gz`,
+`native-ww12-r85-record.tar.gz`. Audits and collection could not run for these,
+because each run's audit compares against the normal session that the next run
+replaced.
+
 ## Next step
 
-Owner decision on #6 (fork the host `waydroid` tool, or accept the
-limitation). Separately: reproduce the phone leaving Wi-Fi after idle sleep
-(`DEVICE_BASELINE.md`). Card icons need no
+- Reproduce the phone leaving Wi-Fi (`DEVICE_BASELINE.md`).
+- **Keep Android ready** (M6A step 6).
+- An end-to-end automatic-sleep test with an Android wakelock, if the owner
+  turns automatic sleep on. Card icons need no
 Waydroid patch: Android card app IDs (`waydroid.<package>`) match Waydroid's
 desktop entries, so icons are a Tarot feature for all cards.

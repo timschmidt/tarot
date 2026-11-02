@@ -20,9 +20,13 @@ the AOSP test keys like Waydroid's official images) with Tarot's patch series:
                      (keyboard room and the host's bottom band become
                      insets instead).
   device/waydroid    VINTF manifest: vendor.waydroid.window@1.3.
+  frameworks/base    PowerManagerService: persist.waydroid.forward_wakelocks
+                     tells the host while apps hold a partial wakelock (needs
+                     the patched waydroid host package, 1.6.2-r101 or later).
+  lineage-sdk        IHardware.setWakeLock, the call that carries it.
   vendor/extra       WaydroidHostInput, an input method that draws no keys,
                      hands Android's text fields to the host's keyboard and
-                     stands in for the host's bottom band; the five
+                     stands in for the host's bottom band; the six
                      properties on by default.
 
 Each change is off by default without the vendor/extra defaults. patches.tar holds them.
