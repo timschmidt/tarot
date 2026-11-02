@@ -700,6 +700,19 @@ container, image and kernel features are standard platform components.
    - start, stop and reset of the container
    - storage use
    - removal of the image and its data, with confirmation
+   - **Keep Android ready** (owner request, November 2, 2026; off by default):
+     start Waydroid silently when the phone boots and keep it resident, so
+     Android apps open quickly instead of waiting for Android to boot (about
+     24 s today). "Silently" means no card, loading screen or notification
+     appears until the user opens an app; Android's boot window must never
+     become a card. Android needs the user's Wayland session, so the earliest
+     start is the Tarot session after boot. The container is then started in
+     the background, before the user opens an app. Resident Android keeps its
+     memory (about 1.4 GB with one app open) and is frozen while no Android
+     window is open, as Waydroid already does. The toggle shows that cost.
+     Measure launch latency, memory and screen-off battery draw with it on and
+     off. Locking, sleep and the rule that Android never blocks automatic sleep
+     without a visible inhibitor apply unchanged.
 
    Survive container crashes and Waydroid service restarts without
    destabilizing the compositor or leaking cards. Keep compositor and lock
@@ -725,7 +738,7 @@ with Android support enabled in Settings:
   shown before authentication.
 - Recover from a forced container crash.
 - Compare idle power, memory and launch latency with the container stopped and
-  running.
+  running, and with **Keep Android ready** on and off.
 
 Report every unsupported behavior with its upstream cause. The application
 matrix records tested Waydroid, image and app versions. Unaccelerated graphics,

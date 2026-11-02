@@ -321,3 +321,7 @@ related fixes inside Waydroid are planned as one patch series in
    opens when an Android field is tapped and makes room inside the app, and
    Android's keyboard is never used.
 2. Suspend while Android holds a wakelock without playing audio.
+3. **Keep Android ready** (owner request, November 2, 2026): an optional
+   setting that starts Waydroid silently at boot and keeps it resident, so
+   Android apps open without waiting for Android to boot. See M6A step 6 in the
+   [development plan](DEVELOPMENT_PLAN.md#m6a-android-applications-as-cards-through-waydroid).

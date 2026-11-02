@@ -392,9 +392,12 @@ resizing Android's display. (b) A fixed height per orientation, set as a
 property. With `ime_in_task` (#4a), that transparent window stays inside the
 card and never becomes a card of its own.
 
-**Trust.** Only Tarot draws keys. For password and PIN purposes Tarot's
-keyboard uses its secure mode (no previews, no learning). Android sees committed
-text only, as any app does from a hardware keyboard. The key-event fallback
+**Trust.** Tarot's keyboard is trusted because it is built from our own
+source. No new keyboard mode is needed. Every kind of field must work with it
+as it is: text, numbers, phone numbers, email, URLs, passwords and PINs, each
+getting the layout Tarot's keyboard already has for that purpose. Android sees
+only committed text, as it would from a hardware keyboard. The text of hidden
+fields is not sent to Tarot, because nothing needs it. The key-event fallback
 (the Keyboard button, US layout) stays for the official image.
 
 **Phone checks** (each in a data snapshot, as before):
@@ -403,7 +406,7 @@ text only, as any app does from a hardware keyboard. The key-event fallback
   F-Droid's card, with no InputMethod card and no Android keyboard drawn.
 - Typing "fdroid" on Tarot's keyboard by touch puts it in the field; backspace
   removes a character, and Enter runs the search.
-- A password field opens Tarot's keyboard in its secure mode.
+- Number and password fields take typed text and Backspace.
 - The keyboard hides when the field loses focus (Back) and when the card closes.
 - While the keyboard is up, the field stays visible above it. `wm_relaunch`
   does not move and Android's display size does not change.
@@ -462,10 +465,11 @@ for the keyboard. Android's display kept its old height, and the strip covered
 F-Droid's bottom bar. A shorter window now means keyboard room only while a
 field has text input; any other shortening resizes the display as before.
 
-Not covered yet: a password field (secure mode), the keyboard following focus
-between cards, and keeping another input method from being enabled after boot.
-The boot receiver sets the defaults again at every boot, but nothing stops a
-change made in Android's settings until the next one.
+Not covered by this run: number and password fields, and the keyboard
+following focus between cards. A second run with a test app covers these (see
+below). Also not covered: keeping another input method from being enabled after
+boot. The boot receiver sets the defaults again at every boot, but nothing
+stops a change made in Android's settings until the next one.
 
 ## Next step
 

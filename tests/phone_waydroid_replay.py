@@ -527,6 +527,111 @@ def host_keyboard_probe(waydroid, socket, capture, cards, directory=None, tap=No
     return r
 
 
+FIELDS = 'org.waydroid.hostinput.textfields'
+
+
+def host_keyboard_cards_probe(waydroid, socket, capture, cards, directory=None, tap=None, apk=None):
+    """W4 revised, focus between cards. A test app with three fields (built in
+    the image tree, installed into the snapshot of Android's data) opens its
+    plain field: Tarot's keyboard must open for its card and typing must reach
+    the field. Activating F-Droid's card (no focused field) must hide the
+    keyboard; activating the test app's card again must bring it back, and
+    typing must continue. Digits typed on the numeric pad must reach the number
+    field, and letters the password field (Tarot sends no text back for hidden
+    fields, so Backspace there is a key). The app logs field lengths, never text."""
+    shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
+
+    def tarot():
+        status = request(socket, 'status')
+        return dict(visible=status['keyboard_visible'], owner=status['keyboard_owner'], view=status['view'])
+
+    def field_length(name):
+        out = shell('logcat', '-d', '-s', 'WaydroidTextFields:*', timeout=60)
+        found = re.findall(r'field %s length (\d+)' % name, out)
+        return int(found[-1]) if found else None
+
+    def composer():
+        out = shell('logcat', '-d', '-s', 'hwcomposer:*', timeout=60)
+        return [line.split('text input: ', 1)[1] for line in out.splitlines() if 'text input: ' in line][-3:]
+
+    def start(field):
+        shell('am', 'start', '-n', FIELDS + '/.Main', '--es', 'field', field, timeout=60)
+        time.sleep(6)
+
+    r = {}
+    copied = subprocess.run(['waydroid', 'shell', '--', 'sh', '-c', 'cat > /data/local/tmp/tarot-fields.apk'],
+                            input=Path(apk).read_bytes(), capture_output=True, timeout=120)
+    r['install'] = shell('pm', 'install', '-r', '/data/local/tmp/tarot-fields.apk', timeout=180).strip()[-100:]
+    shell('rm', '-f', '/data/local/tmp/tarot-fields.apk')
+    try:
+        fdroid = next(c['id'] for c in request(socket, 'status')['cards']
+                      if c['id'] not in cards and c['app_id'] == 'waydroid.' + PACKAGE)
+        start('plain')
+        status = request(socket, 'status')
+        test = next(c['id'] for c in status['cards'] if c['app_id'] == 'waydroid.' + FIELDS)
+        # A second Android app must not take the first app's card away.
+        r['cards'] = dict(fdroid=fdroid, fields=test,
+                          fdroid_kept=any(c['id'] == fdroid for c in status['cards']))
+        r['plain'] = dict(tarot=await_value(tarot, lambda t: t['visible'], seconds=10), composer=composer())
+        capture('cards-plain')
+        Keyboard(tap).type_ascii('ab')
+        time.sleep(2)
+        r['plain']['length'] = field_length('plain')
+        request(socket, 'activate', id=fdroid)
+        r['on_fdroid'] = await_value(tarot, lambda t: not t['visible'], seconds=10)
+        capture('cards-fdroid')
+        request(socket, 'activate', id=test)
+        r['back'] = dict(tarot=await_value(tarot, lambda t: t['visible'], seconds=10), composer=composer())
+        capture('cards-back')
+        Keyboard(tap).type_ascii('c')
+        time.sleep(2)
+        r['back']['length'] = field_length('plain')
+        start('number')
+        r['number'] = dict(tarot=await_value(tarot, lambda t: t['visible'], seconds=10), composer=composer())
+        capture('cards-number')
+        # Tarot's numeric pad: 1 2 3 on the top row; Hide 0 Bksp Enter at the bottom.
+        tap(62, 504)
+        tap(180, 504)
+        time.sleep(2)
+        r['number']['length'] = field_length('number')
+        tap(224, 663)
+        time.sleep(2)
+        r['number']['after_backspace'] = field_length('number')
+        start('password')
+        r['password'] = dict(tarot=await_value(tarot, lambda t: t['visible'], seconds=10), composer=composer())
+        capture('cards-password')
+        Keyboard(tap).type_ascii('secret')
+        time.sleep(2)
+        r['password']['length'] = field_length('password')
+        Keyboard(tap).backspace()
+        time.sleep(2)
+        r['password']['after_backspace'] = field_length('password')
+        shell('input', 'keyevent', 'KEYCODE_BACK', timeout=30)
+        r['hidden'] = await_value(tarot, lambda t: not t['visible'], seconds=10)
+    except Exception as error:
+        r['error'] = '%s: %s' % (type(error).__name__, str(error)[:300])
+    finally:
+        for card in [c for c in request(socket, 'status').get('cards', []) if c['app_id'] == 'waydroid.' + FIELDS]:
+            request(socket, 'close', id=card['id'])
+        time.sleep(3)
+        r['uninstall'] = shell('pm', 'uninstall', FIELDS, timeout=120).strip()
+    test = r.get('cards', {}).get('fields')
+    try:
+        r['passed'] = bool(
+            'Success' in r.get('install', '') and test is not None and r['cards']['fdroid_kept']
+            and r['plain']['tarot']['owner'] == test and r['plain'].get('length') == 2
+            and not r['on_fdroid']['visible']
+            and r['back']['tarot']['visible'] and r['back']['tarot']['owner'] == test and r['back'].get('length') == 3
+            and any('purpose 2,' in line for line in r['number']['composer'])
+            and r['number'].get('length') == 2 and r['number'].get('after_backspace') == 1
+            and any('purpose 8, hint 0xc0' in line for line in r['password']['composer'])
+            and r['password'].get('length') == 6 and r['password'].get('after_backspace') == 5
+            and not r['hidden']['visible'] and r.get('uninstall') == 'Success')
+    except (KeyError, TypeError):
+        r['passed'] = False
+    return r
+
+
 def windowing_probe(waydroid, socket, capture, cards):
     shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
     r = dict(freeform=dict(android=modes()))
@@ -637,6 +742,8 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
                          keyboard=lambda *a: android_keyboard_probe(*a, directory=directory),
                          defaults=lambda *a: image_defaults_probe(*a, directory=directory),
                          host_keyboard=lambda *a: host_keyboard_probe(*a, directory=directory, tap=tap),
+                         host_keyboard_cards=lambda *a: host_keyboard_cards_probe(
+                             *a, directory=directory, tap=tap, apk=Path(directory).parent.parent / 'textfields.apk'),
                          ).get(windowing, windowing_probe)
             # The longer probes outlast Tarot's idle lock (120 s by default), and a
             # locked session hides its cards; hold the lock off until the
@@ -652,7 +759,7 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
             # The probes close and reopen the app; its card may be new.
             current = request(socket, 'status')
             new = [c for c in current['cards'] if c['id'] not in cards]
-        if tap is not None and windowing != 'host_keyboard':
+        if tap is not None and windowing not in ('host_keyboard', 'host_keyboard_cards'):
             try:
                 text_input(r, socket, tap, capture, directory, waydroid, screen)
             except Exception as error:
