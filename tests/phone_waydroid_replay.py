@@ -543,7 +543,14 @@ def host_keyboard_cards_probe(waydroid, socket, capture, cards, directory=None, 
 
     def tarot():
         status = request(socket, 'status')
-        return dict(visible=status['keyboard_visible'], owner=status['keyboard_owner'], view=status['view'])
+        return dict(visible=status['keyboard_visible'], owner=status['keyboard_owner'], view=status['view'],
+                    cards=[(c['id'], c.get('title'), c.get('app_id')) for c in status['cards']])
+
+    def windows():
+        # The composer's window and text-input lines, to explain a card that changes.
+        out = shell('logcat', '-d', '-s', 'hwcomposer:*', timeout=60)
+        return [line[-160:] for line in out.splitlines()
+                if any(k in line for k in ('text input', 'window', 'Window', 'task', 'Task'))][-12:]
 
     def field_length(name):
         out = shell('logcat', '-d', '-s', 'WaydroidTextFields:*', timeout=60)
@@ -580,7 +587,13 @@ def host_keyboard_cards_probe(waydroid, socket, capture, cards, directory=None, 
         request(socket, 'activate', id=fdroid)
         r['on_fdroid'] = await_value(tarot, lambda t: not t['visible'], seconds=10)
         capture('cards-fdroid')
+        r['before_back'] = dict(tarot=tarot(), windows=windows(), display=shell('wm', 'size', timeout=30).strip())
         request(socket, 'activate', id=test)
+        time.sleep(1)
+        r['just_back'] = dict(tarot=tarot(), windows=windows(), display=shell('wm', 'size', timeout=30).strip())
+        # Android does not show the keyboard again by itself when its task comes
+        # back; a person taps the still-focused field (the first field, at the top).
+        shell('input', 'tap', '360', '50', timeout=30)
         r['back'] = dict(tarot=await_value(tarot, lambda t: t['visible'], seconds=10), composer=composer())
         capture('cards-back')
         Keyboard(tap).type_ascii('c')
@@ -610,6 +623,8 @@ def host_keyboard_cards_probe(waydroid, socket, capture, cards, directory=None, 
         r['hidden'] = await_value(tarot, lambda t: not t['visible'], seconds=10)
     except Exception as error:
         r['error'] = '%s: %s' % (type(error).__name__, str(error)[:300])
+        r['at_error'] = dict(tarot=tarot(), composer=composer(), windows=windows())
+        capture('cards-error')
     finally:
         for card in [c for c in request(socket, 'status').get('cards', []) if c['app_id'] == 'waydroid.' + FIELDS]:
             request(socket, 'close', id=card['id'])
@@ -629,6 +644,70 @@ def host_keyboard_cards_probe(waydroid, socket, capture, cards, directory=None, 
             and not r['hidden']['visible'] and r.get('uninstall') == 'Success')
     except (KeyError, TypeError):
         r['passed'] = False
+    return r
+
+
+def host_well_probe(waydroid, socket, capture, cards, directory=None, env=None):
+    """The host's bottom band (Tarot's notification well) with our image's
+    persist.waydroid.host_insets: clearing and posting a notification moves the
+    well, and with it the height of every card. Android's display must keep its
+    size and no app may restart; instead the input method's band window takes
+    the well's height, and F-Droid's bottom bar stays visible above the well."""
+    shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
+
+    def relaunches():
+        out = shell('logcat', '-b', 'events', '-d', timeout=60)
+        return sum(1 for line in out.splitlines() if 'wm_relaunch' in line)
+
+    def band():
+        out = shell('logcat', '-d', '-s', 'WaydroidHostInput:*', timeout=60)
+        found = re.findall(r'host band (\d+)', out)
+        return int(found[-1]) if found else None
+
+    def state(label):
+        time.sleep(4)
+        status = request(socket, 'status')
+        size = shell('wm', 'size', timeout=30).strip()
+        capture('well-' + label)
+        return dict(area=status['app_area']['height'], display=size, band=band(), relaunches=relaunches(),
+                    cards=[(c['id'], c.get('app_id')) for c in status['cards']])
+
+    def notify():
+        out = subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.Notifications',
+                              '--object-path', '/org/freedesktop/Notifications', '--method',
+                              'org.freedesktop.Notifications.Notify', 'Tarot test', '0', '',
+                              'Well test', 'A notification for the band test', '[]', '{}', '0'],
+                             capture_output=True, text=True, timeout=30, user=10000, group=10000, env=env)
+        return out.stdout.strip() or out.stderr.strip()[:200]
+
+    r = dict(property=shell('getprop', 'persist.waydroid.host_insets', timeout=30).strip())
+    r['start'] = state('start')
+    request(socket, 'notification_action', action='Clear')
+    r['cleared'] = state('cleared')
+    r['notify'] = notify()
+    r['posted'] = state('posted')
+    try:
+        locate(directory / 'well-posted.png', 'Discover', vertical=(.7, .95), scale=1)
+        r['bottom_bar_visible'] = True
+    except AssertionError:
+        r['bottom_bar_visible'] = False
+    request(socket, 'notification_action', action='Clear')
+    r['cleared_again'] = state('cleared-again')
+    steps = [r['start'], r['cleared'], r['posted'], r['cleared_again']]
+    height = int(r['start']['display'].split('x')[-1]) / 2
+
+    def expected(step):
+        return int(max(0, height - step['area']) * 2)
+
+    r['expected_bands'] = [expected(step) for step in steps]
+    r['passed'] = bool(
+        r['property'] == 'true'
+        and len({step['display'] for step in steps}) == 1
+        and len({step['relaunches'] for step in steps}) == 1
+        and r['posted']['area'] < r['cleared']['area']
+        and all(step['band'] in (expected(step), None if expected(step) == 0 else -1) for step in steps[1:])
+        and len({tuple(step['cards']) for step in steps}) == 1
+        and r['bottom_bar_visible'])
     return r
 
 
@@ -742,6 +821,12 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
                          keyboard=lambda *a: android_keyboard_probe(*a, directory=directory),
                          defaults=lambda *a: image_defaults_probe(*a, directory=directory),
                          host_keyboard=lambda *a: host_keyboard_probe(*a, directory=directory, tap=tap),
+                         host_well=lambda *a: host_well_probe(*a, directory=directory, env=env),
+                         host_all=lambda *a: (lambda cards_, well_: dict(
+                             cards=cards_, well=well_, passed=bool(cards_['passed'] and well_['passed'])))(
+                             host_keyboard_cards_probe(*a, directory=directory, tap=tap,
+                                                       apk=Path(directory).parent.parent / 'textfields.apk'),
+                             host_well_probe(*a, directory=directory, env=env)),
                          host_keyboard_cards=lambda *a: host_keyboard_cards_probe(
                              *a, directory=directory, tap=tap, apk=Path(directory).parent.parent / 'textfields.apk'),
                          ).get(windowing, windowing_probe)
@@ -759,7 +844,7 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
             # The probes close and reopen the app; its card may be new.
             current = request(socket, 'status')
             new = [c for c in current['cards'] if c['id'] not in cards]
-        if tap is not None and windowing not in ('host_keyboard', 'host_keyboard_cards'):
+        if tap is not None and windowing not in ('host_keyboard', 'host_keyboard_cards', 'host_well', 'host_all'):
             try:
                 text_input(r, socket, tap, capture, directory, waydroid, screen)
             except Exception as error:

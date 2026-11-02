@@ -296,8 +296,9 @@ Getting there needed three fixes to the test itself:
 | 3 Title bar | Done: `persist.waydroid.hide_caption` (frameworks/base) |
 | 4a Keyboard window stays in the task | Done: `persist.waydroid.ime_in_task` (hardware/waydroid) |
 | 4b Tarot's trusted keyboard as Android's only keyboard | Done: `persist.waydroid.host_keyboard` (hardware/waydroid, device/waydroid, vendor/extra) |
-| 5 Icons | Not started |
-| 6 Wakelocks | Not measured |
+| 5 Icons | No Waydroid patch needed: card app IDs match Waydroid's desktop entries; card icons are a Tarot feature for all apps |
+| 6 Wakelocks | Not measured; Waydroid passes no wakelock to the host (needs the host tool) |
+| Two apps at once | Fixed in the image (occlusion, display kept on height changes, host insets); phone run pending |
 
 The patches are exported as files under `waydroid-build/patches/` on the build
 drive.
@@ -471,7 +472,54 @@ below). Also not covered: keeping another input method from being enabled after
 boot. The boot receiver sets the defaults again at every boot, but nothing
 stops a change made in Android's settings until the next one.
 
+## Two Android apps at once (November 2, 2026)
+
+The first run with a second Android app open (a test app with plain, number
+and password fields, built in the tree as `WaydroidHostInputTextFields`,
+installed only into the snapshot) found two problems that one app could not
+show. Both are fixed in the image; their combined phone run is still pending.
+
+1. **Opening a second app took the first app's card away.** A fullscreen task
+   makes every task behind it invisible. An invisible task draws nothing, the
+   composer destroys windows without layers, and Tarot loses the card. Patch
+   (frameworks/base, `TaskFragment`): on a freeform display with
+   `launch_maximized`, a fullscreen root task does not hide other standard root
+   tasks, as freeform tasks never did. They stay visible and paused. On the
+   phone, F-Droid's card then survived the test app opening, and switching to
+   F-Droid hid Tarot's keyboard.
+2. **A card height change recreated every Android window.** Every task window
+   shares Android's one display. Tarot's notification well comes and goes with
+   notifications and changes every card's height by 48 points, and the composer
+   resized the display each time. That restarts every app's activity, and in the
+   run it replaced both Android cards with new ones. Resizing on notifications
+   was considered and rejected for that reason. Fixes:
+   - composer: with `host_keyboard`, a change of height alone never resizes the
+     display. Only a new width (rotation) does. On the phone, the display then
+     stayed 720×1304 and both cards kept their identity while switching.
+   - **host insets** (owner asked whether our fork can make room without
+     restarts; it can). The composer reports a height-only shortening outside
+     text input through `IWaydroidWindow@1.3.setInsetsCallback`. The host-input
+     app keeps an invisible, untouchable bottom window of that height that
+     provides the extra navigation bar inset, so apps fit above the well as
+     above a navigation bar. A frameworks patch (`DisplayPolicy`) leaves that
+     bar out of the decor insets behind `persist.waydroid.host_insets`. Stock
+     Android 13 counts navigation bars toward the display configuration, which
+     would restart every app.
+
+Also learned: Android does not show the keyboard again by itself when a task
+with a focused field comes back; a person taps the field. The probe now does.
+
+**Pending phone run** (`waydroid_windowing='host_all'`, images built November 2,
+`eng.tim.20261102.185052`): cards and fields (plain, number, password, Backspace,
+switching cards) and the well (clear, post, clear: display size, `wm_relaunch`,
+cards and F-Droid's bottom bar unchanged; band height follows the well). It did
+not start: the phone dropped off Wi-Fi during the image copy and rejected the
+known password over USB. Waiting for the owner.
+
 ## Next step
 
-#6 (measure Android wakelocks without audio) and #5 (icons). Then the
-remaining keyboard checks above.
+The pending run above. Then rebuild the package with those images, #6 (measure
+Android wakelocks without audio; mapping them to a host sleep block needs the
+host `waydroid` tool, which is the owner's call), and #5. Card icons need no
+Waydroid patch: Android card app IDs (`waydroid.<package>`) match Waydroid's
+desktop entries, so icons are a Tarot feature for all cards.
