@@ -742,9 +742,11 @@ def wakelock_probe(waydroid, socket, capture, cards, apk=None):
         return out.split(':', 1)[-1].strip()
 
     def held():
+        # The current wake locks (not the history further down the dump).
         waydroid('container', 'unfreeze', user=False, timeout=20)
         out = shell('dumpsys', 'power', timeout=30)
-        return [line.strip()[:160] for line in out.splitlines() if 'tarot:test' in line][:3]
+        current = out.split('Wake Locks:', 1)[-1].split('Suspend Blockers:', 1)[0]
+        return [line.strip()[:160] for line in current.splitlines() if 'tarot:test' in line][:3]
 
     def state():
         return dict(held=held(), inhibitors=inhibitors(), container=container(),
@@ -888,6 +890,7 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
                          defaults=lambda *a: image_defaults_probe(*a, directory=directory),
                          host_keyboard=lambda *a: host_keyboard_probe(*a, directory=directory, tap=tap),
                          host_well=lambda *a: host_well_probe(*a, directory=directory, env=env),
+                         wakelock=lambda *a: wakelock_probe(*a, apk=Path(directory).parent.parent / 'textfields.apk'),
                          installed=lambda *a: (lambda keyboard_, power_: dict(
                              keyboard=keyboard_, power=power_, passed=bool(keyboard_['passed'] and power_['passed'])))(
                              host_keyboard_probe(*a, directory=directory, tap=tap),

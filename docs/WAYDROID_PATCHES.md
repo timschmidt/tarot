@@ -298,7 +298,7 @@ Getting there needed three fixes to the test itself:
 | 4a Keyboard window stays in the task | Done: `persist.waydroid.ime_in_task` (hardware/waydroid) |
 | 4b Tarot's trusted keyboard as Android's only keyboard | Done: `persist.waydroid.host_keyboard` (hardware/waydroid, device/waydroid, vendor/extra) |
 | 5 Icons | No Waydroid patch needed: card app IDs match Waydroid's desktop entries; card icons are a Tarot feature for all apps |
-| 6 Wakelocks | Not measured; Waydroid passes no wakelock to the host (needs the host tool) |
+| 6 Wakelocks | Measured: Android's wakelocks never reach the host's sleep inhibitors; a fix needs the host `waydroid` tool (owner's decision) |
 | Two apps at once | Done: every app keeps its card; height changes (keyboard, notification well) are insets, never display resizes or restarts |
 
 The patches are exported as files under `waydroid-build/patches/` on the build
@@ -561,12 +561,41 @@ The official images remain in `/var/lib/waydroid/images`. **Rollback:** put
 `images_path = /var/lib/waydroid/images` back and restart `waydroid-container`.
 Android's data carries over in both directions, because the keys match.
 
+**Installed image checked (W9, November 2, 2026): passed.** With Android's
+data snapshotted, Android booted the package's build (`eng.tim.20261102.202906`).
+Its only and default input method was the host keyboard. "fdroid" typed by touch
+on Tarot's keyboard reached F-Droid's search (6 characters, Backspace 5), and
+there were no relaunches. The normal session, audit and collection passed.
+Evidence: `native-ww9-installed-r85-evidence.tar.gz`. The run's own audit
+looked for the typed-text flag one level too high; a corrected copy, run beside
+the frozen one, passed.
+
+## #6 measured: Android wakelocks do not reach the host (W10)
+
+On the installed image, a test app held a partial Android wakelock for 180 s.
+Android's data was snapshotted, and nothing suspended the phone. (The first
+attempt, in W9, was invalid: the app let its wakelock be garbage-collected after
+2 s.)
+
+| Moment | Android's wake locks (`dumpsys power`) | logind inhibitors | Container |
+| --- | --- | --- | --- |
+| Before | none | ModemManager, NetworkManager, Tarot, UPower (all `delay`) | running |
+| App window open | `PARTIAL_WAKE_LOCK 'tarot:test'` | the same four | running |
+| App's card closed (held 28 s) | still held | the same four | running |
+| App stopped | none | the same four | running |
+
+Nothing from Android ever appears among the host's inhibitors, so the phone's
+idle sleep would suspend it and pause an Android download or sync in the middle.
+Evidence: `native-ww10-wakelock-r85-evidence.tar.gz`. A fix needs the host side:
+Waydroid's container manager (the `waydroid` Python tool) would have to take a
+visible logind sleep block while Android holds a partial wakelock. Android's
+side can report it through the platform's existing hardware service. That is a
+fork of the host package, so it is the owner's decision.
+
 ## Next step
 
-Check the installed image on the phone (`waydroid_windowing='installed'`, with a
-snapshot of Android's data): Tarot's keyboard in F-Droid's search. In the same
-run, measure #6: a test app holds a partial Android wakelock, and the run records
-logind's inhibitors and the container's state. Forking the host `waydroid` tool
-to pass wakelocks on waits for that measurement (owner's decision). Card icons need no
+Owner decision on #6 (fork the host `waydroid` tool, or accept the
+limitation). Separately: reproduce the phone leaving Wi-Fi after idle sleep
+(`DEVICE_BASELINE.md`). Card icons need no
 Waydroid patch: Android card app IDs (`waydroid.<package>`) match Waydroid's
 desktop entries, so icons are a Tarot feature for all cards.
