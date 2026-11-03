@@ -443,3 +443,165 @@ def automatic_replay(socket, state, before, directory, guard, authenticate, obse
         finally:
             result['idle_block_held_for_caller'] = hold is not None
             (directory/'session-idle-result.json').write_text(json.dumps(result, indent=2)+'\n')
+
+
+def automatic_android_replay(socket, state, before, directory, guard, authenticate, observer, env=None, apk=None):
+    """Automatic sleep with an Android app holding a wakelock (plan item #6).
+
+    As automatic_replay, but Android runs (Waydroid started in the background)
+    and a test app holds a partial wakelock when the gate is released. The
+    patched host tool turns it into a root "Waydroid" block, so the manager's
+    IdleAction must not suspend for 90 s; once the app stops, the block goes and
+    the phone must suspend. An RTC alarm wakes it as before.
+    """
+    from gi.repository import Gio, GLib
+    result = dict(passed=False, mode='automatic_android', suspend_called=False, physical_audio_used=False, actual_pam=False)
+    rtc = Path('/sys/class/rtc/rtc0/wakealarm')
+    hold = None
+
+    def hold_awake():
+        reply, out = observer.bus.call_with_unix_fd_list_sync(observer.owner, ROOT, MANAGER, 'Inhibit',
+            GLib.Variant('(ssss)', ('idle', 'Tarot QA', 'Hold awake after automatic sleep test', 'block')),
+            GLib.VariantType.new('(h)'), Gio.DBusCallFlags.NONE, 5000, None, None)
+        descriptor = out.steal_fds()[0]
+        HELD.append(descriptor)
+        return descriptor
+    original_settings = None
+    try:
+        action = observer.prop(ROOT, MANAGER, 'IdleAction')
+        delay = observer.prop(ROOT, MANAGER, 'IdleActionUSec')
+        assert action == 'suspend' and 5_000_000 <= delay <= 60_000_000, (action, delay)
+        result['manager'] = dict(action=action, delay_usec=delay)
+        baseline = state('automatic-baseline', lambda s: s['lock']['session_idle']['publisher']['available']
+                         and s['lock']['session_idle']['publisher']['manager_action'] == 'suspend'
+                         and s['power']['battery']['available'])
+        assert baseline['power']['battery']['external_power'] is True
+        original_settings = dict(sleep=baseline['display_settings']['sleep'], idle=baseline['display_settings']['idle'])
+        assert not devices('sink-inputs') and not devices('source-outputs')
+        # Keep the manager awake until the RTC alarm is armed: the session may
+        # become idle while SSH sessions are still ending.
+        gate = hold_awake()
+        # Android in the background, and a test app holding a partial wakelock.
+        def waydroid(*args, timeout=60):
+            return subprocess.run(['waydroid', *args], capture_output=True, text=True, timeout=timeout)
+        shell = lambda *c, timeout=60: waydroid('shell', '--', *c, timeout=timeout).stdout
+        if env is None:
+            environ = dict(f.decode().split('=', 1) for f in Path('/proc', str(before['pid']), 'environ').read_bytes().split(b'\0') if b'=' in f)
+            env = dict(PATH='/usr/bin:/bin', HOME='/home/user', USER='user', LOGNAME='user',
+                       XDG_RUNTIME_DIR='/run/user/10000', DBUS_SESSION_BUS_ADDRESS=environ['DBUS_SESSION_BUS_ADDRESS'],
+                       WAYLAND_DISPLAY=request(socket, 'status')['wayland_display'])
+        subprocess.Popen(['waydroid', 'session', 'start'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         user=10000, group=10000, extra_groups=os.getgrouplist('user', 10000), env=env,
+                         start_new_session=True)
+        await_value(lambda: 'RUNNING' in waydroid('status').stdout
+                    and shell('getprop', 'sys.boot_completed').strip() == '1', bool, seconds=240)
+        copied = subprocess.run(['waydroid', 'shell', '--', 'sh', '-c', 'cat > /data/local/tmp/tarot-fields.apk'],
+                                input=Path(apk).read_bytes(), capture_output=True, timeout=120)
+        result['app_install'] = shell('pm', 'install', '-r', '/data/local/tmp/tarot-fields.apk', timeout=180).strip()[-80:]
+        shell('am', 'start', '-n', 'org.waydroid.hostinput.textfields/.Main', '--ei', 'wakelock', '400')
+        wanted = dict(automatic=True, after_off_seconds=0, on_external_power=True)
+        request(socket, 'sleep_settings', settings=wanted)
+        state('automatic-setting-saved', lambda s: s['display_settings']['sleep'] == wanted and s['display_settings']['settings_saved'])
+        request(socket, 'idle_timeouts', settings=dict(lock_after_seconds=15, off_after_seconds=15, screen_off_enabled=True))
+        state('automatic-timeouts-saved', lambda s: s['display_settings']['idle']['off_after_seconds'] == 15)
+
+        def sessions():
+            return [r for r in observer.call(observer.owner, ROOT, MANAGER, 'ListSessions')[0]]
+
+        def blocks():
+            return [r for r in observer.call(observer.owner, ROOT, MANAGER, 'ListInhibitors')[0]
+                    if r[3] == 'block' and any(w in r[0].split(':') for w in ['sleep', 'idle'])
+                    and not (r[1] == 'Tarot QA' and r[4] == 0 and r[5] == os.getpid())]
+        waydroid_block = lambda v: [r for r in v if r[1] == 'Waydroid']
+        # Any other session or block would legitimately prevent the action; the
+        # only other block allowed is Waydroid's, for the test app's wakelock.
+        window = await_value(lambda: dict(sessions=sessions(), blocks=blocks()),
+                             lambda v: [r[4] for r in v['sessions']] == [observer.path]
+                             and len(v['blocks']) == 1 and waydroid_block(v['blocks']), seconds=900)
+        result['sole_session_window'] = dict(sessions=len(window['sessions']), blocks=[list(r[:4]) for r in window['blocks']],
+                                             monotonic=time.monotonic())
+        ready = state('automatic-ready', lambda s: s['lock']['phase'] != 'Unlocked' and s['lock']['idle']['output_off']
+                      and s['lock']['session_idle']['readiness'] == 'Ready'
+                      and s['lock']['session_idle']['publisher']['observed_idle'] is True, seconds=120)
+        assert observer.read()['idle'] is True
+        result['ready_before_release'] = dict(readiness='Ready', off_count=ready['lock']['idle']['off_count'])
+        counters = stats()
+        assert not rtc.read_text().strip()
+        rtc.write_text('+300')
+        clocks = (time.clock_gettime(time.CLOCK_BOOTTIME), time.monotonic())
+        # No input: only releasing the gate lets the manager's own action run.
+        HELD.remove(gate)
+        os.close(gate)
+        gate = None
+        def slept():
+            now = stats()
+            return now['success'] != counters['success'] or now['fail'] != counters['fail']
+        # With Android's wakelock forwarded as a block, the manager must not act.
+        held_until = time.monotonic() + 90
+        while time.monotonic() < held_until:
+            assert not slept(), 'suspended while an Android app held a wakelock'
+            time.sleep(2)
+        result['stayed_awake_with_wakelock'] = dict(seconds=90, blocks=[list(r[:4]) for r in blocks()],
+                                                    readiness=request(socket, 'status')['lock']['session_idle']['readiness'])
+        assert waydroid_block(blocks()), 'the Waydroid block went away early'
+        # The app stops: its wakelock and the block go, and the manager acts.
+        shell('am', 'force-stop', 'org.waydroid.hostinput.textfields')
+        released = time.monotonic()
+        await_value(slept, bool, seconds=100)
+        result['slept_after_release_seconds'] = round(time.monotonic() - released, 1)
+        # Stop a repeated automatic sleep before anything else.
+        hold = hold_awake()
+        after = stats()
+        boot, mono = time.clock_gettime(time.CLOCK_BOOTTIME), time.monotonic()
+        result['kernel'] = dict(before=counters, after=after)
+        result['suspended_seconds'] = (boot - clocks[0]) - (mono - clocks[1])
+        assert int(after['success']) == int(counters['success']) + 1 and after['fail'] == counters['fail'], result['kernel']
+        assert result['suspended_seconds'] >= 5, result['suspended_seconds']
+        resumed = state('automatic-protected-resume', lambda s: s['lock']['phase'] != 'Unlocked'
+                        and s['lock']['sleep']['gate']['protected_resumes'] > baseline['lock']['sleep']['gate']['protected_resumes']
+                        and s['lock']['sleep']['armed'] and not s['lock']['sleep']['rearming'], seconds=45)
+        result['resume'] = dict(phase=resumed['lock']['phase'], gate=resumed['lock']['sleep']['gate'],
+                                unprotected_presentations=resumed['lock']['unprotected_presentations'],
+                                readiness=resumed['lock']['session_idle']['readiness'])
+        # Ordinary frames are expected before the idle lock; none may follow the protected Ready state.
+        assert resumed['lock']['unprotected_presentations'] == ready['lock']['unprotected_presentations']
+        assert resumed['lock']['sleep']['gate']['protected_preparations'] > ready['lock']['sleep']['gate']['protected_preparations']
+        result['hint_events'] = [(e['event'], e.get('value')) for e in observer.recorded()]
+        assert ('hint', True) in result['hint_events']
+        restored = authenticate('automatic-wake')
+        result['actual_pam'] = True
+        assert restored['cards'] == before['cards'] and restored['view'] == before['view']
+        state('automatic-hint-cleared', lambda s: s['lock']['session_idle']['publisher']['observed_idle'] is False)
+        assert observer.read()['idle'] is False
+        result['passed'] = True
+        return result
+    finally:
+        if sys.exc_info()[0] is not None:
+            result['passed'] = False
+        try:
+            if hold is None:
+                try:
+                    hold = hold_awake()
+                except BaseException as error:
+                    result['hold_error'] = type(error).__name__
+            if rtc.read_text().strip():
+                rtc.write_text('0')
+            try:
+                subprocess.run(['waydroid', 'shell', '--', 'pm', 'uninstall', 'org.waydroid.hostinput.textfields'],
+                               capture_output=True, timeout=120)
+                subprocess.run(['waydroid', 'session', 'stop'], capture_output=True, timeout=120,
+                               user=10000, group=10000, env=env)
+                result['android_stopped'] = True
+            except BaseException as error:
+                result['android_stop_error'] = type(error).__name__
+            # Settings change only while unlocked; the controller restores the file otherwise.
+            if original_settings is not None and result['actual_pam']:
+                try:
+                    request(socket, 'sleep_settings', settings=original_settings['sleep'])
+                    request(socket, 'idle_timeouts', settings=original_settings['idle'])
+                    result['settings_restored'] = True
+                except BaseException as error:
+                    result['settings_restore_error'] = type(error).__name__
+        finally:
+            result['idle_block_held_for_caller'] = hold is not None
+            (directory/'session-idle-result.json').write_text(json.dumps(result, indent=2)+'\n')

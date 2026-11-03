@@ -185,7 +185,7 @@ def run(args, password):
     try:
         if idle_mode:
             from phone_session_idle_replay import Observer
-            idle_observer = Observer(pid, 'suspend' if idle_mode == 'automatic' else 'ignore')
+            idle_observer = Observer(pid, 'suspend' if idle_mode in ('automatic', 'automatic_android') else 'ignore')
         initial = protected('startup-protected')
         assert initial['lock']['first_presented_protected'] and initial['lock']['unprotected_presentations'] == 0
         assert not Path('/run/seatd.sock').exists()
@@ -219,6 +219,63 @@ def run(args, password):
                         gateway=run('ping', '-c', '1', '-W', '3', gateway) if gateway else None,
                         dns=run('nslookup', 'dl-cdn.alpinelinux.org', timeout=20),
                         http_by_ip=run('wget', '-q', '-O', '/dev/null', '-T', '10', 'http://1.1.1.1/', timeout=20))
+
+        def wifi_connected():
+            out = subprocess.run(['nmcli', '-t', '-f', 'DEVICE,STATE', 'device'], capture_output=True, text=True, timeout=15).stdout
+            return any(line == 'wlan0:connected' for line in out.splitlines())
+
+        def wifi_diagnosis():
+            # After a wake: how long Wi-Fi takes to come back, and if it does
+            # not, what the driver and NetworkManager say and which recovery
+            # (least drastic first) brings it back. The radio is left on.
+            def sh(command, timeout=20):
+                try:
+                    out = subprocess.run(['sh', '-c', command], capture_output=True, text=True, timeout=timeout)
+                    return (out.stdout + out.stderr).strip()[-1500:]
+                except subprocess.TimeoutExpired:
+                    return 'timeout'
+
+            def wait_connected(seconds):
+                started = clocks()['monotonic']
+                while clocks()['monotonic'] - started < seconds:
+                    if wifi_connected():
+                        return round(clocks()['monotonic'] - started, 1)
+                    time.sleep(2)
+                return None
+
+            woke = clocks()['monotonic']
+            result = dict(connected_after=wait_connected(30))
+            if result['connected_after'] is not None:
+                return result
+            if getattr(args, 'wifi_observe', False):
+                # Observation only: which access points are visible, then how
+                # long the link takes to come back by itself (no recovery).
+                result['access_points'] = sh('nmcli -f BSSID,SSID,CHAN,FREQ,SIGNAL,SECURITY,IN-USE dev wifi list --rescan no')
+                result['networkmanager'] = sh("logread -n 800 | grep NetworkManager | grep -i 'wlan0\\|supplicant\\|bssid\\|reason' | tail -40")
+                later = wait_connected(330)
+                result['connected_after'] = None if later is None else round(30 + later, 1)
+                result['access_points_after'] = sh('nmcli -f BSSID,SSID,CHAN,FREQ,SIGNAL,IN-USE dev wifi list --rescan no')
+                result['seconds_since_wake'] = round(clocks()['monotonic'] - woke, 1)
+                return result
+            result['diagnosis'] = dict(
+                kernel=sh("dmesg | grep -i 'brcmf\\|mmc\\|sdio' | grep -v 'set chanspec' | tail -40"),
+                networkmanager=sh("logread -n 600 | grep NetworkManager | grep -i 'wlan0\\|supplicant' | tail -30"),
+                link=sh('iw dev wlan0 link; iw dev wlan0 info; iw dev wlan0 get power_save'),
+                device=sh('nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device'),
+                rfkill=sh('rfkill list'))
+            result['remedies'] = []
+            for name, command in [('nm_reconnect', 'nmcli device connect wlan0'),
+                                  ('radio_toggle', 'nmcli radio wifi off; sleep 3; nmcli radio wifi on'),
+                                  ('driver_reload', 'modprobe -r brcmfmac; sleep 2; modprobe brcmfmac')]:
+                output = sh(command, timeout=60)
+                after = wait_connected(40)
+                result['remedies'].append(dict(name=name, output=output[-300:], connected_after=after))
+                if after is not None:
+                    result['fixed_by'] = name
+                    break
+            sh('nmcli radio wifi on')
+            result['seconds_since_wake'] = round(clocks()['monotonic'] - woke, 1)
+            return result
 
         def suspend_cycle(index, wake_after=15):
             # One real lock/suspend/wake/unlock cycle. The session must come
@@ -267,6 +324,9 @@ def run(args, password):
             cycle['suspended_seconds'] = after['boottime']-cycle['before_clocks']['boottime']-(after['monotonic']-cycle['before_clocks']['monotonic'])
             assert cycle['suspended_seconds'] >= 3 and cycle['after_stats']['success'] == cycle['before_stats']['success']+1 and cycle['after_stats']['fail'] == cycle['before_stats']['fail']
             clear_alarm()
+            if getattr(args, 'wifi_diagnosis', False):
+                cycle['wifi'] = wifi_diagnosis()
+                save()
             if getattr(args, 'network_after_suspend', False):
                 # Owner report: Wi-Fi "connected" but unusable after a suspend.
                 cycle['network_after'] = []
@@ -494,12 +554,16 @@ def run(args, password):
             if idle_mode == 'automatic':
                 from phone_session_idle_replay import automatic_replay
                 records['session_idle'] = automatic_replay(socket,state,before,args.output,guard,authenticate,idle_observer)
+            elif idle_mode == 'automatic_android':
+                from phone_session_idle_replay import automatic_android_replay
+                records['session_idle'] = automatic_android_replay(socket,state,before,args.output,guard,authenticate,idle_observer,
+                                                                   apk=getattr(args,'android_test_apk',None))
             else:
                 from phone_session_idle_replay import replay as session_idle_replay
                 records['session_idle'] = session_idle_replay(socket,state,before,args.output,guard,authenticate,idle_mode,idle_observer)
         records['before-end'] = request(socket, 'status')
         if idle_observer is not None:
-            idle_observer.before_exit(idle_mode != 'automatic')
+            idle_observer.before_exit(idle_mode not in ('automatic', 'automatic_android'))
         if sensor_monitor is not None:
             records['sensor_claims'] = sensor_monitor.snapshot()
             sensor_monitor.close()
@@ -527,7 +591,7 @@ def run(args, password):
         assert not socket.exists(), 'Supervisor must remove its diagnostic socket before ending the login session'
         if idle_observer is not None:
             try:
-                records['session_idle_observation'] = idle_observer.finish(require_teardown=True, expect_true=idle_mode != 'automatic')
+                records['session_idle_observation'] = idle_observer.finish(require_teardown=True, expect_true=idle_mode not in ('automatic', 'automatic_android'))
             finally:idle_observer=None
         records['validation'] = {'passed': True, 'packaged_greetd_session': True, 'root_seatd_used': False, 'protected_startup_and_actual_pam': True, 'native_app_in_same_login_session': True, 'actual_kernel_suspend_cycles': args.cycles, 'audio_ready_checked':args.require_audio, 'compositor_killed': args.crash, 'returned_to_phrog': True, 'login_cgroup_empty': True, 'diagnostic_socket_removed': True, 'native_panel_off_sensor_release_reclaim':getattr(args,'panel_off',False), 'manual_sensor_tested': False, 'password_logged': False}
         print('PASS: installed unprivileged login/session, native app, real PAM and greeter recovery; actual suspend cycles:', len(records['cycles']), flush=True)
@@ -629,6 +693,8 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--cycles', type=int, default=1)
     parser.add_argument('--network-after-suspend', action='store_true')
+    parser.add_argument('--wifi-diagnosis', action='store_true')
+    parser.add_argument('--wifi-observe', action='store_true')
     parser.add_argument('--swipe-unlock', action='store_true',
                         help='Open password entry with an upward swipe instead of a tap')
     parser.add_argument('--crash', action='store_true')
@@ -681,7 +747,7 @@ def main():
     parser.add_argument('--feedback', action='store_true', help='Feedback profile controls, silent no-output and qualified quiet single-play events, daemon recovery and PAM')
     parser.add_argument('--headphones', action='store_true', help='Owner-assisted JLab Studio test; requires live readiness handoff and independent normal-session audit')
     parser.add_argument('--text-enable-reset', action='store_true')
-    parser.add_argument('--session-idle-test', choices=['battery','external','automatic'], help='Qualify actual GUI idle hints with manager action ignore; no kernel sleep')
+    parser.add_argument('--session-idle-test', choices=['battery','external','automatic','automatic_android'], help='Qualify actual GUI idle hints with manager action ignore; no kernel sleep')
     parser.add_argument('--detach', action='store_true')
     args = parser.parse_args()
     assert bool(args.transient_fixture_binary)==bool(args.transient_fixture_audit)
