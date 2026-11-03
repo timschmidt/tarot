@@ -195,7 +195,57 @@ Revision `tarot-0.1.0-r8` is now installed with verified payload hashes and unch
   Firefox could not open a site, and rebooted. After the reboot it came back at
   its usual address. Not yet reproduced on purpose: the next step is a bounded
   suspend/resume run that checks the Wi-Fi link, address, route and a DNS lookup
-  after each wake.
+  after each wake. (Superseded by the cause found below; no reset hook needed.)
+- **Wi-Fi after a suspend: cause found, power saving (W14, W16 and two
+  reconnect experiments).** W14 (20 RTC suspend cycles, `--wifi-diagnosis`): 11
+  wakes reconnected within 6–21 s, 9 did not within 30 s, and none of the
+  escalating remedies fixed them. Its "driver reload" never reloaded anything:
+  `modprobe -r brcmfmac` fails while `brcmfmac_wcc` holds it. W16 (12 cycles,
+  `--wifi-observe`, kernel `iw event` log and NetworkManager Wi-Fi debug
+  logging): 8 wakes reconnected in 4–7 s, 3 after 45–58 s, and 2 not within
+  6 minutes. Every failure was an authentication timeout (nl80211 status 16,
+  "timeout waiting for next frame"): the access point never answered. The
+  network has a 2.4 GHz access point (`…:84`, about −54 dBm) and a 5 GHz one
+  (`…:85`, about −74 dBm); the phone used the 5 GHz one, and the 2.4 GHz one
+  was often missing from its scans. **Suspend is not the cause:** with no
+  suspend at all, 5 of 10 plain `nmcli device disconnect`/`connect` cycles
+  failed for 120 s. Limiting the profile to 2.4 GHz in memory failed all 10,
+  and the phone stayed off until the owner rebooted it. The owner's other
+  devices use this router without trouble. **With Wi-Fi power saving off**
+  (in-memory profile value `802-11-wireless.powersave=2`), **all 24 reconnects
+  succeeded** in 5–49 s. (That run's firmware-roaming arm did not apply, for
+  the `brcmfmac_wcc` reason above, so power saving was the only change.)
+  NetworkManager has no power-saving setting on this image, so it leaves the
+  driver's default, which is on. The fix is the NetworkManager drop-in
+  `packaging/nura/50-tarot-wifi-powersave.conf` (`wifi.powersave=2`). It is
+  installed on the phone under `/etc/NetworkManager/conf.d/`, and Tarot's
+  package installs it under `/usr/lib/NetworkManager/conf.d/` from r87.
+  **Verified (W18):** 20 real suspend cycles with power saving off, no recovery
+  actions: all 20 wakes reconnected in 6.5–19 s, compared with 9 of 20 failing
+  or slow in W14. Authentication timeouts still happen (22 in the run), but the
+  supplicant's next attempt now succeeds. The phone's firmware is Cypress
+  7.45.234 with the AW-CM256SM NVRAM, which sets no country code (`ccode`) and
+  already has `muxenab=0x10`. Evidence:
+  `native-ww14-wifi-diagnosis-r85-evidence.tar.gz` and
+  `native-ww16-wifi-observe-r85-evidence.tar.gz` in
+  `artifacts/m4/session-idle-native/`; the reconnect experiments'
+  records are in `/home/user/tarot-dev/wifi-arms/` on the phone.
+- **A second failure: connected, but no traffic (open).** On the evening of
+  November 2 (22:47–23:55 local), with power saving already off and no suspend
+  involved, the phone stayed "connected" at its usual address while the host
+  could not reach it (ARP unanswered). The owner saw Wi-Fi connected but no web
+  pages. NetworkManager logged nothing between 22:45 and 23:55 local, so as far
+  as it knew the link was up. The owner's Wi-Fi off/on restored it at once
+  (reconnected in 9 s). This matches the owner's first report. The kernel
+  and system logs from that hour had already rolled out of the phone's
+  in-memory buffers by the time the phone was reachable again; NetworkManager
+  debug logging during long runs fills them quickly. A watchdog
+  (`tests/phone_wifi_watch.py`, run by hand as root, writing to
+  `/home/user/tarot-dev/wifi-watch/`) now pings the gateway every 15 s while
+  NetworkManager says connected. After 45 s without an answer it saves the link,
+  station, ARP, counters, kernel log and system log to disk at once, then
+  tries recoveries from mildest to strongest (wait, flush ARP, reconnect, radio
+  toggle) and records which one restored traffic.
 - **DNS on this network.** The router (10.2.0.1), the DNS server DHCP hands out,
   answers DNS over TCP but not over UDP (`dig +notcp @10.2.0.1` times out, `dig
   +tcp` answers). The development host does not notice, because

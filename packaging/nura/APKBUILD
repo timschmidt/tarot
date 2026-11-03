@@ -1,7 +1,7 @@
 # Local source-snapshot recipe. Keep Phosh installed as a recovery session.
 pkgname=tarot
 pkgver=0.1.0
-pkgrel=86
+pkgrel=87
 pkgdesc="Rust phone shell and Wayland compositor (development preview)"
 url="https://github.com/timschmidt/tarot"
 arch="aarch64"
@@ -45,6 +45,10 @@ package() {
 	# Ends the greeter's leftover services at login; see the file for why.
 	install -Dm644 packaging/nura/40-tarot-greeter-cleanup.conf \
 		"$pkgdir/etc/elogind/logind.conf.d/40-tarot-greeter-cleanup.conf"
+	# Wi-Fi power saving off: with it on, the phone's Wi-Fi often fails to
+	# reconnect (after every suspend); see the file. /etc overrides it.
+	install -Dm644 packaging/nura/50-tarot-wifi-powersave.conf \
+		"$pkgdir/usr/lib/NetworkManager/conf.d/50-tarot-wifi-powersave.conf"
 	install -Dm644 packaging/pam/tarot-lock "$pkgdir/etc/pam.d/tarot-lock"
 	# Boot destination: root helper behind Polkit. It writes its own greetd PAM
 	# service so removing Tarot never leaves greetd without one.
