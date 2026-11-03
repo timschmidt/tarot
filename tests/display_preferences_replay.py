@@ -110,7 +110,7 @@ def main():
         state('interleaved-final',lambda s:s['notifications']['dnd'] and not s['notifications']['hide_previews'] and s['display_settings']['idle']==idle)
         saved('both-sections-saved')
         data = tomllib.loads(config.read_text())
-        assert data['version']==6 and data['notifications']=={'dnd':True,'hide_previews':False}
+        assert data['version']==7 and data['notifications']=={'dnd':True,'hide_previews':False}
         assert data['feedback']=={'notifications':True}
         assert data['display']=={'rotation_locked':True,'locked_orientation':'left-up','idle':idle,'sleep':{'automatic':False,'after_off_seconds':60,'on_external_power':False}}
         assert config.stat().st_mode&0o777==0o600

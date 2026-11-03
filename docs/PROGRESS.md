@@ -7,6 +7,8 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**Keep Android ready** is implemented, at the owner's request: a new switch under **Android apps** in the device menu, off by default and offered only where Waydroid is set up. When it is on, Android starts in the background as soon as you log in, with no card or notification, so Android apps open without waiting about 24 s for Android to boot; it costs about 1.4 GB of memory. Switching it off stops Android unless an Android app is still open. It has not been checked on the phone yet. [Details](WAYDROID.md#keep-android-ready).
+
 Android apps working in the background now keep the phone awake: when an Android app holds a wakelock (a download, a sync), Waydroid tells the phone, which holds a sleep block named "Waydroid" until the app is done. This needed patches inside Android and a patched build of the phone's `waydroid` package; both are installed on the phone. [Details](WAYDROID_PATCHES.md#6-fixed-app-wakelocks-hold-off-sleep-november-2-2026).
 
 The phone now runs Tarot's own Waydroid image, installed as a package at the owner's request, and it passed its check there: Android apps open fullscreen in their cards and type with Tarot's trusted keyboard. Measured on the same image: an Android app holding a wakelock does not keep the phone awake, because Waydroid passes no wakelock to the host. Fixing that needs a change to Waydroid's host tool. [Details](WAYDROID_PATCHES.md#6-measured-android-wakelocks-do-not-reach-the-host-w10).

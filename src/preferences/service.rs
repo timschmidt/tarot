@@ -83,6 +83,9 @@ impl Handle {
     pub fn launcher(&self, settings: tarot_core::launcher::Settings) {
         self.change(|p| p.launcher = Some(settings));
     }
+    pub fn android(&self, settings: tarot_core::android::Settings) {
+        self.change(|p| p.android = settings);
+    }
 }
 
 pub struct Server {
@@ -127,6 +130,9 @@ impl Compositor {
             self.shell.notifications.settings_error = status.error.clone();
             self.shell.favorites_saved = status.saved;
             self.shell.favorites_error = status.error.clone();
+            self.shell.android.settings_available = true;
+            self.shell.android.settings_saved = status.saved;
+            self.shell.android.settings_error = status.error.clone();
             self.shell.launcher.available = true;
             self.shell.launcher.saved = status.saved;
             self.shell.launcher.save_error = status.error;
@@ -223,6 +229,14 @@ mod tests {
         let favorites = server.handle.clone();
         let launcher = server.handle.clone();
         let feedback = server.handle.clone();
+        let android = server.handle.clone();
+        let android_thread = std::thread::spawn(move || {
+            for n in 0..100 {
+                android.android(tarot_core::android::Settings {
+                    keep_ready: n % 2 == 0,
+                });
+            }
+        });
         let feedback_thread = std::thread::spawn(move || {
             for n in 0..100 {
                 feedback.feedback(tarot_core::feedback::Settings {
@@ -278,10 +292,12 @@ mod tests {
         display_thread.join().unwrap();
         favorites_thread.join().unwrap();
         feedback_thread.join().unwrap();
+        android_thread.join().unwrap();
         drop(server);
         let loaded = Store::load(path);
         assert!(loaded.saved && loaded.error.is_none());
         assert!(!loaded.current.feedback.notifications);
+        assert!(!loaded.current.android.keep_ready);
         assert!(loaded.current.notifications.dnd && loaded.current.notifications.hide_previews);
         assert!(loaded.current.display.rotation_locked);
         assert_eq!(

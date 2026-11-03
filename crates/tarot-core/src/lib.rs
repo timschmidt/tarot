@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod android;
 pub mod app_menu;
 pub mod audio;
 pub mod authorization;
@@ -92,6 +93,8 @@ pub enum SystemPage {
     Audio,
     Device,
     Activity,
+    /// Android apps through Waydroid; offered only where Waydroid is set up.
+    Android,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,6 +106,8 @@ pub enum Command {
     /// Allow or stop the system's own sleep when every session is idle.
     SleepPolicy(bool),
     RotationLock(bool),
+    /// Keep Android started in the background (Waydroid).
+    KeepAndroidReady(bool),
     Lock,
     Home,
     Overview,
@@ -175,6 +180,10 @@ pub enum Effect {
     /// Reread system settings changed outside this session.
     RefreshSystemSettings,
     RotationLock(bool),
+    /// Save the Android settings.
+    AndroidSettings(android::Settings),
+    /// Run a `waydroid session` command.
+    AndroidSession(android::Session),
     Lock,
     Focus(Option<WindowId>),
     RequestClose(WindowId),
@@ -231,6 +240,7 @@ pub struct ShellModel {
     pub audio: audio::Snapshot,
     pub audio_inhibition: audio::Inhibition,
     pub feedback: feedback::Snapshot,
+    pub android: android::Snapshot,
     pub media: media::Snapshot,
     pub volume_feedback: Option<audio::KeyFeedback>,
     pub network: network::Snapshot,
@@ -266,6 +276,13 @@ impl ShellModel {
             return vec![Effect::AppBack(id)];
         }
         Vec::new()
+    }
+
+    /// Any card, closing or not, belongs to an Android task.
+    pub fn android_cards_open(&self) -> bool {
+        self.cards
+            .iter()
+            .any(|c| android::is_android_card(&c.app_id))
     }
 
     /// Replace the application catalog after installed desktop entries change.
@@ -984,6 +1001,23 @@ impl ShellModel {
                 self.rotation_locked = locked;
                 return vec![Effect::RotationLock(locked)];
             }
+            Command::KeepAndroidReady(enabled) => {
+                let android = &mut self.android;
+                if !android.available || android.keep_ready == enabled {
+                    return Vec::new();
+                }
+                android.keep_ready = enabled;
+                let mut effects = vec![Effect::AndroidSettings(android::Settings {
+                    keep_ready: enabled,
+                })];
+                // Switching off never closes Android apps the user has open.
+                if enabled {
+                    effects.push(Effect::AndroidSession(android::Session::Start));
+                } else if !self.android_cards_open() {
+                    effects.push(Effect::AndroidSession(android::Session::Stop));
+                }
+                return effects;
+            }
             Command::Audio(action) => return vec![Effect::Audio(action)],
             Command::Network(action) => return vec![Effect::Network(action)],
             Command::Authorization(action) => {
@@ -1537,6 +1571,61 @@ mod tests {
             !model
                 .apply(Command::SystemMenuOpen(true))
                 .contains(&Effect::RefreshSystemSettings)
+        );
+    }
+
+    #[test]
+    fn keep_android_ready_starts_android_and_stops_it_only_without_android_cards() {
+        use android::{Session, Settings};
+        let mut model = ShellModel::default();
+        // Without Waydroid set up nothing is saved or run.
+        assert!(model.apply(Command::KeepAndroidReady(true)).is_empty());
+        assert!(!model.android.keep_ready);
+        model.android.available = true;
+        assert!(model.apply(Command::KeepAndroidReady(false)).is_empty());
+        assert_eq!(
+            model.apply(Command::KeepAndroidReady(true)),
+            [
+                Effect::AndroidSettings(Settings { keep_ready: true }),
+                Effect::AndroidSession(Session::Start)
+            ]
+        );
+        assert!(model.android.keep_ready);
+        assert!(model.apply(Command::KeepAndroidReady(true)).is_empty());
+        assert_eq!(
+            model.apply(Command::KeepAndroidReady(false)),
+            [
+                Effect::AndroidSettings(Settings { keep_ready: false }),
+                Effect::AndroidSession(Session::Stop)
+            ]
+        );
+        // Native cards and Waydroid's own boot window do not keep Android.
+        model.add_window(WindowId(1), "Editor".into(), "editor".into());
+        model.add_window(WindowId(2), "Waydroid".into(), "Waydroid".into());
+        model.apply(Command::KeepAndroidReady(true));
+        assert!(
+            model
+                .apply(Command::KeepAndroidReady(false))
+                .contains(&Effect::AndroidSession(Session::Stop))
+        );
+        // An open Android app keeps the session running, even while closing.
+        model.add_window(
+            WindowId(3),
+            "F-Droid".into(),
+            "waydroid.org.fdroid.fdroid".into(),
+        );
+        model.apply(Command::Close(WindowId(3)));
+        model.apply(Command::KeepAndroidReady(true));
+        assert_eq!(
+            model.apply(Command::KeepAndroidReady(false)),
+            [Effect::AndroidSettings(Settings { keep_ready: false })]
+        );
+        model.remove_window(WindowId(3));
+        model.apply(Command::KeepAndroidReady(true));
+        assert!(
+            model
+                .apply(Command::KeepAndroidReady(false))
+                .contains(&Effect::AndroidSession(Session::Stop))
         );
     }
 

@@ -1,0 +1,114 @@
+//! Android apps through Waydroid: the saved choice to keep Android ready and
+//! the order of the session commands that carry it out.
+use serde::{Deserialize, Serialize};
+
+/// Waydroid names each Android task's window `waydroid.<package>`.
+pub const APP_ID_PREFIX: &str = "waydroid.";
+
+pub fn is_android_card(app_id: &str) -> bool {
+    app_id.starts_with(APP_ID_PREFIX)
+}
+
+/// The `[android]` section of the settings file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Settings {
+    /// Start Android in the background when the session starts, and keep it.
+    pub keep_ready: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Snapshot {
+    /// Waydroid is installed and initialised, and this session manages it.
+    pub available: bool,
+    pub keep_ready: bool,
+    pub settings_available: bool,
+    pub settings_saved: bool,
+    pub settings_error: Option<String>,
+}
+
+/// One `waydroid session` command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Session {
+    /// `waydroid session start`: Android boots with no window until an app
+    /// launches, and the command stays running for the session's lifetime.
+    Start,
+    /// `waydroid session stop`.
+    Stop,
+}
+
+impl Session {
+    pub fn argument(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Stop => "stop",
+        }
+    }
+}
+
+/// Orders session commands. A start stays running while Android does, so a
+/// stop runs right away; a request made while a stop is still running waits
+/// for it, so switching off and on again cannot race the stop.
+#[derive(Debug, Default)]
+pub struct Runner {
+    stopping: bool,
+    queued: Option<Session>,
+}
+
+impl Runner {
+    /// The command to run now, if any.
+    pub fn request(&mut self, session: Session) -> Option<Session> {
+        if self.stopping {
+            self.queued = Some(session);
+            return None;
+        }
+        self.stopping = session == Session::Stop;
+        Some(session)
+    }
+
+    /// A command ended (or failed to start); returns a queued command to run.
+    pub fn finished(&mut self, session: Session) -> Option<Session> {
+        if session != Session::Stop || !self.stopping {
+            return None;
+        }
+        self.stopping = false;
+        let queued = self.queued.take()?;
+        self.request(queued)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_during_a_stop_wait_for_it_and_only_the_latest_runs() {
+        let mut runner = Runner::default();
+        assert_eq!(runner.request(Session::Start), Some(Session::Start));
+        // A running start never holds back a stop.
+        assert_eq!(runner.request(Session::Stop), Some(Session::Stop));
+        assert_eq!(runner.request(Session::Start), None);
+        assert_eq!(runner.request(Session::Stop), None);
+        assert_eq!(runner.request(Session::Start), None);
+        // The start that ended earlier releases nothing.
+        assert_eq!(runner.finished(Session::Start), None);
+        assert_eq!(runner.finished(Session::Stop), Some(Session::Start));
+        assert_eq!(runner.finished(Session::Stop), None);
+        assert_eq!(runner.request(Session::Stop), Some(Session::Stop));
+        assert_eq!(runner.finished(Session::Stop), None);
+        assert_eq!(runner.request(Session::Start), Some(Session::Start));
+    }
+
+    #[test]
+    fn only_waydroid_task_windows_are_android_cards() {
+        assert!(is_android_card("waydroid.org.fdroid.fdroid"));
+        for app_id in [
+            "Waydroid",
+            "waydroid",
+            "InputMethod",
+            "org.example.waydroid.",
+        ] {
+            assert!(!is_android_card(app_id), "{app_id}");
+        }
+    }
+}

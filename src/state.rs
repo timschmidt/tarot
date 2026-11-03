@@ -792,6 +792,17 @@ impl Compositor {
                     }
                     self.persist_display_preferences();
                 }
+                Effect::AndroidSettings(settings) => {
+                    if let Some(server) = &self.preferences {
+                        server.handle.android(settings);
+                        self.refresh_preferences_status();
+                    }
+                }
+                Effect::AndroidSession(session) => {
+                    if let Some(sender) = &self.app_events {
+                        let _ = sender.send(crate::apps::AppEvent::AndroidSession(session));
+                    }
+                }
                 Effect::Lock => {
                     if let Err(error) = self.request_lock() {
                         tracing::warn!(%error,"lock request rejected");

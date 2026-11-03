@@ -1,5 +1,6 @@
 //! Installed applications. XDG precedence is applied before visibility filters.
 
+pub(crate) mod android;
 mod exec;
 pub(crate) mod uri;
 
@@ -18,6 +19,7 @@ use tarot_core::Application;
 #[derive(Clone, Copy)]
 pub enum ChildTag {
     Application(u64),
+    Android(tarot_core::android::Session),
     InputMethod(u64),
     Locker(u64),
 }
@@ -40,6 +42,8 @@ pub enum AppEvent {
         id: String,
         generation: u64,
     },
+    /// Run `waydroid session start|stop` for Keep Android ready.
+    AndroidSession(tarot_core::android::Session),
     Exited {
         tag: ChildTag,
         result: std::result::Result<std::process::ExitStatus, String>,
@@ -99,6 +103,7 @@ pub fn init(
     let uri_requests = uri::start(sender.clone());
     watch_catalog(sender.clone());
     let loop_handle = handle.clone();
+    let mut android_runner = tarot_core::android::Runner::default();
     handle.insert_source(receiver, move |event, _, data| {
         let channel::Event::Msg(event) = event else { return; };
         match event {
@@ -144,6 +149,22 @@ pub fn init(
                 data.state.shell.set_applications(applications);
                 data.state.ui_dirty = true;
                 data.state.redraw = true;
+            }
+            AppEvent::AndroidSession(session) => {
+                let next = android_runner.request(session);
+                run_android(&mut android_runner, next, &data.state.socket_name, &loop_handle, &sender);
+            }
+            AppEvent::Exited { tag: ChildTag::Android(session), result } => {
+                use tarot_core::android::Session;
+                match result {
+                    Ok(status) if status.success() => tracing::info!(?session, "waydroid session command finished"),
+                    // A start also ends this way when Android is already running.
+                    Ok(status) if session == Session::Start => tracing::info!(%status, "waydroid session start ended"),
+                    Ok(status) => tracing::warn!(%status, ?session, "waydroid session command failed"),
+                    Err(error) => tracing::warn!(%error, ?session, "waydroid session command was not reaped cleanly"),
+                }
+                let next = android_runner.finished(session);
+                run_android(&mut android_runner, next, &data.state.socket_name, &loop_handle, &sender);
             }
             AppEvent::Exited { tag: ChildTag::Locker(generation), .. } => {crate::lock::exited(&mut data.state,generation);}
             AppEvent::Exited { tag: ChildTag::InputMethod(generation), result } => {
@@ -212,6 +233,57 @@ fn watch_catalog(sender: smithay::reexports::calloop::channel::Sender<AppEvent>)
     if let Err(error) = spawned {
         tracing::warn!(%error, "could not watch application folders");
     }
+}
+
+/// Spawn Waydroid session commands; a command that cannot start counts as
+/// finished, so a queued one still runs. Failures are logged, never fatal.
+fn run_android(
+    runner: &mut tarot_core::android::Runner,
+    mut next: Option<tarot_core::android::Session>,
+    wayland_display: &OsStr,
+    handle: &smithay::reexports::calloop::LoopHandle<'static, crate::CalloopData>,
+    sender: &smithay::reexports::calloop::channel::Sender<AppEvent>,
+) {
+    while let Some(session) = next {
+        next = match android::command(session, wayland_display).spawn() {
+            Ok(child) => {
+                tracing::info!(?session, "running waydroid session command");
+                monitor_child(
+                    handle.clone(),
+                    child,
+                    ChildTag::Android(session),
+                    sender.clone(),
+                );
+                None
+            }
+            Err(error) => {
+                tracing::warn!(%error, ?session, "could not run waydroid");
+                runner.finished(session)
+            }
+        };
+    }
+}
+
+/// A child of this session: its Wayland display and desktop identity, no
+/// X11 display, no stdin, starting in the home directory.
+fn session_command(program: &OsStr, wayland_display: &OsStr) -> Command {
+    let mut command = Command::new(program);
+    command
+        .env("WAYLAND_DISPLAY", wayland_display)
+        .env("GDK_BACKEND", "wayland")
+        .env("QT_QPA_PLATFORM", "wayland")
+        .env("XDG_SESSION_TYPE", "wayland")
+        .env("XDG_CURRENT_DESKTOP", "Tarot")
+        .env("XDG_SESSION_DESKTOP", "tarot")
+        .env_remove("DISPLAY")
+        .stdin(std::process::Stdio::null());
+    if let Some(home) = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+    {
+        command.current_dir(home);
+    }
+    command
 }
 
 fn launch_failed(state: &mut crate::Compositor, generation: u64, message: String) {
@@ -386,25 +458,11 @@ impl Registry {
             .as_ref()
             .map_err(|reason| anyhow!(reason.clone()))?;
         let (program, args) = spec.argv.split_first().context("empty launch command")?;
-        let mut command = Command::new(program);
-        command
-            .args(args)
-            .env("WAYLAND_DISPLAY", wayland_display)
-            .env("GDK_BACKEND", "wayland")
-            .env("QT_QPA_PLATFORM", "wayland")
-            .env("XDG_SESSION_TYPE", "wayland")
-            .env("XDG_CURRENT_DESKTOP", "Tarot")
-            .env("XDG_SESSION_DESKTOP", "tarot")
-            .env_remove("DISPLAY");
+        let mut command = session_command(OsStr::new(program), wayland_display);
+        command.args(args);
         if let Some(directory) = &spec.directory {
             command.current_dir(directory);
-        } else if let Some(home) = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-        {
-            command.current_dir(home);
         }
-        command.stdin(std::process::Stdio::null());
         command.spawn().context("starting application")
     }
 }

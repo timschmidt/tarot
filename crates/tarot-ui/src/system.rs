@@ -121,6 +121,7 @@ pub fn show(ctx: &egui::Context, model: &ShellModel, layout: Layout, commands: &
                 SystemPage::Authorization => "Authentication",
                 SystemPage::Bluetooth => "Bluetooth",
                 SystemPage::Audio => "Sound",
+                SystemPage::Android => "Android apps",
                 _ => "Power & display",
             };
             ui.add_sized(
@@ -144,6 +145,7 @@ pub fn show(ctx: &egui::Context, model: &ShellModel, layout: Layout, commands: &
             SystemPage::Authorization => super::authorization::show(ui, model, commands),
             SystemPage::Audio => super::audio::show(ui, model, layout, commands),
             SystemPage::Bluetooth => super::bluetooth::show(ui, model, commands),
+            SystemPage::Android => android_controls(ui, model, commands),
             SystemPage::Wifi => {
                 if model.network_input.is_some() {
                     egui::ScrollArea::vertical()
@@ -293,6 +295,45 @@ fn power_controls(
                         "Settings could not be saved. Changes apply until logout.",
                     );
                 } else if !model.display.settings_saved {
+                    ui.label("Saving settings…");
+                }
+            }
+        });
+}
+
+/// Android apps through Waydroid. The page is offered only where Waydroid is
+/// installed and initialised; the switch shows the saved choice.
+fn android_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) {
+    let android = &model.android;
+    egui::ScrollArea::vertical()
+        .id_salt("android_controls")
+        .max_height(ui.available_height().max(1.0))
+        .show(ui, |ui| {
+            if !android.available {
+                ui.label("Android apps are not set up on this phone.");
+                return;
+            }
+            let mut keep_ready = android.keep_ready;
+            ui.scope(|ui| {
+                ui.spacing_mut().interact_size.y = 44.0;
+                if ui.switch(&mut keep_ready, "Keep Android ready").changed() {
+                    commands.push(Command::KeepAndroidReady(keep_ready));
+                }
+            });
+            ui.label(
+                egui::RichText::new(
+                    "Starts Android in the background after you log in, so Android apps \
+                     open quickly. Uses about 1.4 GB of memory.",
+                )
+                .color(crate::theme::SECONDARY),
+            );
+            if android.settings_available {
+                if android.settings_error.is_some() {
+                    ui.colored_label(
+                        crate::theme::ERROR_ON_DARK,
+                        "Settings could not be saved. Changes apply until logout.",
+                    );
+                } else if !android.settings_saved {
                     ui.label("Saving settings…");
                 }
             }

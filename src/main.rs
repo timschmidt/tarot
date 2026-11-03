@@ -304,6 +304,7 @@ fn main() -> Result<()> {
         }
         data.state.shell.display.idle = display.idle;
         data.state.shell.display.sleep = display.sleep;
+        data.state.shell.android.keep_ready = server.initial.android.keep_ready;
         data.state.shell.display.idle_configurable =
             options.idle_preferences && options.idle_lock_ms.is_none();
         if data.state.shell.display.idle_configurable {
@@ -335,6 +336,11 @@ fn main() -> Result<()> {
         apps::publish_activation_environment(&data.state.socket_name)?;
     }
     apps::init(event_loop.handle(), &mut data.state)?;
+    // Android is managed only by a session with the real system services;
+    // diagnostic fixtures on a private platform bus never start it.
+    if options.system_services && options.platform_bus.is_none() {
+        apps::android::init(&mut data.state);
+    }
     icons::start(event_loop.handle(), &mut data.state)?;
     clock::start(event_loop.handle(), &mut data.state)?;
     data.state.protection.verify_blank = options.verify_lock_blank;

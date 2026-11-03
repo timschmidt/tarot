@@ -34,17 +34,20 @@ pub struct Preferences {
     pub launcher: Option<tarot_core::launcher::Settings>,
     #[serde(default)]
     pub feedback: tarot_core::feedback::Settings,
+    #[serde(default)]
+    pub android: tarot_core::android::Settings,
 }
 
 impl Default for Preferences {
     fn default() -> Self {
         Self {
-            version: 6,
+            version: 7,
             notifications: Notifications::default(),
             display: tarot_core::display::Preferences::default(),
             quick_launch: None,
             launcher: None,
             feedback: tarot_core::feedback::Settings::default(),
+            android: tarot_core::android::Settings::default(),
         }
     }
 }
@@ -138,23 +141,26 @@ fn read(path: &Path) -> Result<Option<Preferences>> {
     let mut preferences: Preferences = toml::from_str(&text)
         .map_err(|_| anyhow::anyhow!("invalid or unsupported settings schema"))?;
     ensure!(
-        (1..=6).contains(&preferences.version),
+        (1..=7).contains(&preferences.version),
         "unsupported settings version"
     );
-    if preferences.version < 6 {
+    if preferences.version < 7 {
         // Old schemas must not smuggle a later section into a migration.
         let old: toml::Value = toml::from_str(&text)?;
         ensure!(
-            old.get("display")
-                .and_then(|display| display.get("sleep"))
-                .is_none()
+            old.get("android").is_none()
+                && (preferences.version >= 6
+                    || old
+                        .get("display")
+                        .and_then(|display| display.get("sleep"))
+                        .is_none())
                 && (preferences.version >= 5 || old.get("feedback").is_none())
                 && (preferences.version >= 4 || old.get("launcher").is_none())
                 && (preferences.version >= 3 || old.get("quick_launch").is_none())
                 && (preferences.version != 1 || old.get("display").is_none()),
             "invalid mixed settings version"
         );
-        preferences.version = 6;
+        preferences.version = 7;
     }
     ensure!(preferences.display.idle.valid(), "invalid display timeouts");
     ensure!(preferences.display.sleep.valid(), "invalid sleep settings");
@@ -171,7 +177,7 @@ fn read(path: &Path) -> Result<Option<Preferences>> {
 
 fn write(path: &Path, preferences: &Preferences) -> Result<()> {
     ensure!(
-        preferences.version == 6
+        preferences.version == 7
             && preferences.display.idle.valid()
             && preferences.display.sleep.valid()
             && preferences.quick_launch.as_ref().is_none_or(|f| f.valid())
@@ -292,7 +298,7 @@ mod tests {
         );
         let saved = fs::read_to_string(&path).unwrap();
         for invalid in [
-            saved.replacen("version = 6", "version = 3", 1),
+            saved.replacen("version = 7", "version = 3", 1),
             saved.replacen("inbox = 1", "inbox = 999", 1),
         ] {
             assert_ne!(invalid, saved);
@@ -334,11 +340,11 @@ mod tests {
         store.replace(next.clone());
         assert!(store.saved, "{:?}", store.error);
         let saved = fs::read_to_string(&path).unwrap();
-        assert!(saved.starts_with("version = 6\n") && saved.contains("[display.sleep]"));
+        assert!(saved.starts_with("version = 7\n") && saved.contains("[display.sleep]"));
         assert_eq!(Store::load(path.clone()).current, next);
         for invalid in [
             // An older schema cannot carry the newer section into a migration.
-            saved.replacen("version = 6", "version = 5", 1),
+            saved.replacen("version = 7", "version = 5", 1),
             saved.replacen("after_off_seconds = 300", "after_off_seconds = 3601", 1),
             saved.replacen("automatic = true", "suspend = true", 1),
         ] {
@@ -349,6 +355,46 @@ mod tests {
             bad.update(Notifications::default());
             assert_eq!(fs::read_to_string(&path).unwrap(), invalid);
         }
+    }
+
+    #[test]
+    fn android_settings_need_schema_seven_and_older_files_migrate_lazily() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        let original = "version = 6\n[display.sleep]\nautomatic = true\n";
+        fs::write(&path, original).unwrap();
+        let mut store = Store::load(path.clone());
+        assert!(store.saved && store.error.is_none());
+        assert_eq!(store.current.version, 7);
+        assert!(!store.current.android.keep_ready && store.current.display.sleep.automatic);
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        let mut next = store.current.clone();
+        next.android.keep_ready = true;
+        store.replace(next.clone());
+        assert!(store.saved, "{:?}", store.error);
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(saved.starts_with("version = 7\n"));
+        assert!(saved.contains("[android]\nkeep_ready = true\n"), "{saved}");
+        let loaded = Store::load(path.clone());
+        assert_eq!(loaded.current, next);
+        assert!(loaded.current.display.sleep.automatic);
+        for invalid in [
+            // An older schema cannot carry the newer section into a migration.
+            saved.replacen("version = 7", "version = 6", 1),
+            saved.replacen("version = 7", "version = 2", 1),
+            saved.replacen("keep_ready = true", "keep_ready = \"yes\"", 1),
+            saved.replacen("keep_ready = true", "start = true", 1),
+        ] {
+            assert_ne!(invalid, saved);
+            fs::write(&path, &invalid).unwrap();
+            let mut bad = Store::load(path.clone());
+            assert!(bad.error.is_some());
+            bad.update(Notifications::default());
+            assert_eq!(fs::read_to_string(&path).unwrap(), invalid);
+        }
+        // A version 7 file without the section keeps Android off.
+        fs::write(&path, "version = 7\n").unwrap();
+        assert_eq!(Store::load(path).current, Preferences::default());
     }
 
     #[test]
@@ -407,7 +453,7 @@ mod tests {
         fs::write(&path, original).unwrap();
         let mut store = Store::load(path.clone());
         assert!(store.saved && store.current.notifications.dnd);
-        assert_eq!(store.current.version, 6);
+        assert_eq!(store.current.version, 7);
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
         let mut next = store.current.clone();
         next.display.rotation_locked = true;
@@ -459,8 +505,11 @@ mod tests {
         let path = directory.path().join("settings.toml");
         for text in [
             "broken TOML".to_string(),
-            "version = 7\n".into(),
+            "version = 8\n".into(),
             "version = 5\n[display.sleep]\nautomatic = true\n".into(),
+            "version = 6\n[android]\nkeep_ready = true\n".into(),
+            "version = 1\n[android]\n".into(),
+            "version = 7\n[android]\nkeep_ready = 1\n".into(),
             "version = 1\nunknown = true\n".into(),
             "version = 1\n[display]\nrotation_locked = true\n".into(),
             "version = 2\n[display.idle]\nlock_after_seconds = 0\n".into(),

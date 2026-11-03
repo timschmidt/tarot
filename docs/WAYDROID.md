@@ -303,6 +303,42 @@ dominates: awake with the screen off it draws about 0.5 A, and the battery fell
 from 99% to 85% in 36 minutes. Automatic sleep, not Android, decides battery
 life. Raw samples: `artifacts/m6a/battery/battery.jsonl`.
 
+## Keep Android ready
+
+Implemented November 2, 2026 at the owner's request; not yet verified on the
+phone. **Keep Android ready** is a switch on the **Android apps** page of the
+device menu, off by default. Its secondary text says what it costs: "Starts
+Android in the background after you log in, so Android apps open quickly. Uses
+about 1.4 GB of memory." It is saved in `~/.config/tarot/settings.toml`
+(settings schema version 7; older files migrate on the next save):
+
+```toml
+[android]
+keep_ready = true
+```
+
+- The page and switch appear only when `/usr/bin/waydroid` exists and Waydroid
+  has been initialised (`/var/lib/waydroid/waydroid.cfg` exists), checked at
+  login, and only in a session with the real system services. Without
+  Waydroid, or with the switch off, Tarot runs nothing.
+- When the switch is on at login, or is turned on later, Tarot runs
+  `waydroid session start` as the session user, with the session's Wayland
+  environment and no shell. Waydroid 1.6.2 starts Android with no window
+  until an app is launched, so no card, loading screen or notification
+  appears. The command stays running while Android does; Tarot reaps it when
+  it exits and logs failures. If a session is already running it exits with a
+  harmless error. `waydroid app launch` then reuses the running session.
+- Turning the switch off runs `waydroid session stop`, but only if no Android
+  card is open (no card whose app_id starts with `waydroid.`). With an Android
+  app open, Tarot leaves the session running, just like a session started by
+  launching an app: closing the app later does not stop it, and Waydroid
+  freezes the container once no Android window is open.
+- Locking, sleep and the compositor behave exactly as without it; Waydroid
+  freezes the container by itself while no Android window is open.
+- The development control socket reports it as `android` in `status`
+  (`available`, `keep_ready` and the save state) and sets it with
+  `{"command":"keep_android_ready","enabled":true}`.
+
 ## Next
 
 Android's title bar stays for now: the owner chose to treat it as an upstream
@@ -325,3 +361,5 @@ related fixes inside Waydroid are planned as one patch series in
    setting that starts Waydroid silently at boot and keeps it resident, so
    Android apps open without waiting for Android to boot. See M6A step 6 in the
    [development plan](DEVELOPMENT_PLAN.md#m6a-android-applications-as-cards-through-waydroid).
+   Implemented ([above](#keep-android-ready)); launch latency, memory and
+   battery with it on and off remain to be measured on the phone.

@@ -184,7 +184,8 @@ fn row(ui: &mut egui::Ui, model: &ShellModel, item: Item, commands: &mut Vec<Com
     } else {
         None
     };
-    let inset = if glyph.is_some() {
+    // Device rows keep one label column, with or without a packet glyph.
+    let inset = if glyph.is_some() || model.system_page == SystemPage::Device {
         42.0
     } else if item.checked {
         30.0
@@ -918,6 +919,62 @@ mod tests {
             &settle(&ctx, &model, size),
             "Not changed: authorization was not given",
         );
+    }
+
+    #[test]
+    fn keep_android_ready_is_offered_only_with_waydroid_and_emits_one_change_per_touch() {
+        let ctx = egui::Context::default();
+        let mut model = ShellModel::default();
+        let size = Vec2::new(360.0, 720.0);
+        let painted = |output: &egui::FullOutput, label: &str| {
+            output
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text == label))
+        };
+        let tap = |model: &ShellModel, label: &str| {
+            let target = position(&settle(&ctx, model, size), label);
+            let mut commands = render(&ctx, model, size, vec![Event::PointerMoved(target)]).0;
+            commands.extend(render(&ctx, model, size, vec![button(target, true)]).0);
+            commands.extend(render(&ctx, model, size, vec![button(target, false)]).0);
+            commands
+        };
+        model.apply(Command::Menu(Action::ToggleDevice));
+        assert!(!painted(&settle(&ctx, &model, size), "Android apps"));
+        model.android.available = true;
+        model.menus.invalidate();
+        for command in tap(&model, "Android apps") {
+            model.apply(command);
+        }
+        assert_eq!(model.system_page, SystemPage::Android);
+        let output = settle(&ctx, &model, size);
+        position(
+            &output,
+            "Starts Android in the background after you log in, so Android apps open \
+             quickly. Uses about 1.4 GB of memory.",
+        );
+        let commands = tap(&model, "Keep Android ready");
+        assert_eq!(commands, [Command::KeepAndroidReady(true)]);
+        // The UI cannot invent the saved state: repaint before it applies is quiet.
+        assert!(render(&ctx, &model, size, vec![]).0.is_empty());
+        for command in commands {
+            model.apply(command);
+        }
+        assert!(model.android.keep_ready);
+        assert_eq!(
+            tap(&model, "Keep Android ready"),
+            [Command::KeepAndroidReady(false)]
+        );
+        model.android.settings_available = true;
+        model.android.settings_error = Some("disk full".into());
+        position(
+            &settle(&ctx, &model, size),
+            "Settings could not be saved. Changes apply until logout.",
+        );
+        // Back returns to the device menu, which still offers the page.
+        model.apply(Command::Menu(Action::Back));
+        assert_eq!(model.system_page, SystemPage::Device);
+        position(&settle(&ctx, &model, size), "Android apps");
     }
 
     #[test]

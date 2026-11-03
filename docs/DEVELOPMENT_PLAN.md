@@ -713,6 +713,10 @@ container, image and kernel features are standard platform components.
      Measure launch latency, memory and screen-off battery draw with it on and
      off. Locking, sleep and the rule that Android never blocks automatic sleep
      without a visible inhibitor apply unchanged.
+     *Implemented November 2, 2026, not yet verified on the phone:* the
+     `[android] keep_ready` setting (schema version 7) and its switch on a new
+     **Android apps** page of the device menu, shown only where Waydroid is
+     installed and initialised. [How it behaves](WAYDROID.md#keep-android-ready).
 
    Survive container crashes and Waydroid service restarts without
    destabilizing the compositor or leaking cards. Keep compositor and lock

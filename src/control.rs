@@ -35,6 +35,9 @@ enum Request {
     RotationLock {
         locked: bool,
     },
+    KeepAndroidReady {
+        enabled: bool,
+    },
     Rotate {
         orientation: tarot_core::orientation::Orientation,
     },
@@ -165,6 +168,13 @@ pub fn start(path: &Path, handle: &LoopHandle<'_, CalloopData>) -> Result<Contro
                         return;
                     }
                     state.apply_command(Command::SleepSettings(settings));
+                },
+                Request::KeepAndroidReady { enabled } => {
+                    if !state.shell.android.available {
+                        let _ = message.response.send(json!({"ok":false,"error":"Android is not set up in this session"}));
+                        return;
+                    }
+                    state.apply_command(Command::KeepAndroidReady(enabled));
                 },
                 Request::Lock => {let response=match state.request_lock() {Ok(())=>json!({"ok":true}),Err(error)=>json!({"ok":false,"error":error.to_string()})};let _=message.response.send(response);return;},
                 Request::Status | Request::Applications => {}
@@ -324,6 +334,7 @@ pub fn start(path: &Path, handle: &LoopHandle<'_, CalloopData>) -> Result<Contro
                 "error":state.shell.launcher.save_error});
             // Added after the macro, which is at its recursion limit.
             response["media"] = json!(state.shell.media);
+            response["android"] = json!(state.shell.android);
             if include_apps {
                 response["applications"] = json!(state.shell.applications);
             }
@@ -415,4 +426,41 @@ fn audio_metadata(audio: &tarot_core::audio::Snapshot) -> serde_json::Value {
         "inputs":audio.inputs.iter().map(audio_device_metadata).collect::<Vec<_>>(),
         "cards":audio.cards.iter().map(audio_card_metadata).collect::<Vec<_>>(),
         "activity":audio.activity})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keep_android_ready_request_and_status_fields() {
+        let request: Request =
+            serde_json::from_str(r#"{"command":"keep_android_ready","enabled":true}"#).unwrap();
+        assert!(matches!(
+            request,
+            Request::KeepAndroidReady { enabled: true }
+        ));
+        for invalid in [
+            r#"{"command":"keep_android_ready"}"#,
+            r#"{"command":"keep_android_ready","enabled":"yes"}"#,
+            r#"{"command":"keep_android_ready","enabled":true,"now":true}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<Request>(invalid).is_err(),
+                "{invalid}"
+            );
+        }
+        let status = json!(tarot_core::android::Snapshot {
+            available: true,
+            keep_ready: true,
+            settings_available: true,
+            settings_saved: false,
+            settings_error: None,
+        });
+        assert_eq!(
+            status,
+            json!({"available":true,"keep_ready":true,"settings_available":true,
+                "settings_saved":false,"settings_error":null})
+        );
+    }
 }
