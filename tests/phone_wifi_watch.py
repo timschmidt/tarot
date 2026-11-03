@@ -12,6 +12,9 @@ import json, os, subprocess, sys, time
 from pathlib import Path
 
 OUT = Path(sys.argv[1]); OUT.mkdir(mode=0o755, exist_ok=True)
+# Leave the SSH login's cgroup: elogind counts a session with no TTY as never
+# idle while it has processes, which would keep the phone from sleeping.
+Path('/sys/fs/cgroup/cgroup.procs').write_text(str(os.getpid()))
 
 
 def sh(*a, timeout=30):
@@ -90,6 +93,16 @@ def recover(folder, gw):
     return None
 
 
+def follow(name, command):
+    # BusyBox's syslog is a small in-memory ring (seconds of NetworkManager
+    # output), and the kernel ring rolls over too: keep both on disk, and the
+    # nl80211 events, so an incident's lead-up survives.
+    stream = open(OUT / name, 'a')
+    return subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT)
+
+
+followers = [follow('syslog.log', ['logread', '-f']), follow('kernel.log', ['dmesg', '-w', '-T']),
+             follow('iw-event.log', ['iw', 'event', '-t', '-f'])]
 strikes, checks, failures, last_beat = 0, 0, 0, time.monotonic()
 log('started pid %d' % os.getpid())
 while True:
@@ -109,6 +122,17 @@ while True:
                     strikes = 0
         else:
             strikes = 0
+        for i, f in enumerate(followers):
+            if f.poll() is not None:
+                name, command = [('syslog.log', ['logread', '-f']), ('kernel.log', ['dmesg', '-w', '-T']),
+                                 ('iw-event.log', ['iw', 'event', '-t', '-f'])][i]
+                log('restarting %s follower' % name)
+                followers[i] = follow(name, command)
+        for i, name in enumerate(('syslog.log', 'kernel.log', 'iw-event.log')):
+            path = OUT / name
+            if path.exists() and path.stat().st_size > 50 * 1024 * 1024:
+                path.replace(OUT / (name + '.1'))
+                followers[i].terminate()  # restarted on the next pass, into a new file
         if time.monotonic() - last_beat > 300:
             log('heartbeat: %d checks, %d failed pings, connected=%s, power_save=%s' % (
                 checks, failures, connected(), sh('iw', 'dev', 'wlan0', 'get', 'power_save')))

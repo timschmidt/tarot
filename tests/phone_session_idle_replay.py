@@ -365,7 +365,13 @@ def automatic_replay(socket, state, before, directory, guard, authenticate, obse
         request(socket, 'sleep_settings', settings=wanted)
         state('automatic-setting-saved', lambda s: s['display_settings']['sleep'] == wanted and s['display_settings']['settings_saved'])
         request(socket, 'idle_timeouts', settings=dict(lock_after_seconds=15, off_after_seconds=15, screen_off_enabled=True))
-        state('automatic-timeouts-saved', lambda s: s['display_settings']['idle']['off_after_seconds'] == 15)
+        # A session left without input for longer than 15 s (Android's boot
+        # takes minutes) locks at once, and a locked status has no display
+        # settings. It was unlocked at the previous read, so a lock now shows
+        # the new timeouts took effect.
+        timeouts = state('automatic-timeouts-saved', lambda s: s['display_settings']['idle']['off_after_seconds'] == 15
+                         if 'display_settings' in s else s['lock']['phase'] != 'Unlocked')
+        result['timeouts_confirmed_by'] = 'settings' if 'display_settings' in timeouts else 'lock'
 
         def sessions():
             return [r for r in observer.call(observer.owner, ROOT, MANAGER, 'ListSessions')[0]]
@@ -503,7 +509,13 @@ def automatic_android_replay(socket, state, before, directory, guard, authentica
         request(socket, 'sleep_settings', settings=wanted)
         state('automatic-setting-saved', lambda s: s['display_settings']['sleep'] == wanted and s['display_settings']['settings_saved'])
         request(socket, 'idle_timeouts', settings=dict(lock_after_seconds=15, off_after_seconds=15, screen_off_enabled=True))
-        state('automatic-timeouts-saved', lambda s: s['display_settings']['idle']['off_after_seconds'] == 15)
+        # A session left without input for longer than 15 s (Android's boot
+        # takes minutes) locks at once, and a locked status has no display
+        # settings. It was unlocked at the previous read, so a lock now shows
+        # the new timeouts took effect.
+        timeouts = state('automatic-timeouts-saved', lambda s: s['display_settings']['idle']['off_after_seconds'] == 15
+                         if 'display_settings' in s else s['lock']['phase'] != 'Unlocked')
+        result['timeouts_confirmed_by'] = 'settings' if 'display_settings' in timeouts else 'lock'
 
         def sessions():
             return [r for r in observer.call(observer.owner, ROOT, MANAGER, 'ListSessions')[0]]
