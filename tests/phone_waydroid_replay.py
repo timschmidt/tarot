@@ -797,6 +797,162 @@ def wakelock_probe(waydroid, socket, capture, cards, apk=None, env=None, forward
     return r
 
 
+def available_kb():
+    for line in Path('/proc/meminfo').read_text().splitlines():
+        if line.startswith('MemAvailable:'):
+            return int(line.split()[1])
+
+
+def keep_ready_probe(waydroid, socket, capture, cards):
+    """Keep Android ready (docs/WAYDROID.md) on the installed package: the
+    switch starts Android with no card, an app then opens from a running
+    Android (warm) and is timed against a launch from a stopped one (cold);
+    switching off leaves Android running while an Android card is open and
+    stops it when none is. Ends with the app's card open from the cold launch,
+    as the replay expects."""
+    shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
+    app_id = 'waydroid.' + PACKAGE
+
+    def session():
+        return dict(re.findall(r'^([^:\n]+):\s*(.*)$', waydroid('status'), re.M)).get('Session')
+
+    def android():
+        return request(socket, 'status')['android']
+
+    def app_cards():
+        return [dict(title=c.get('title'), app_id=c.get('app_id'))
+                for c in request(socket, 'status')['cards'] if c['id'] not in cards]
+
+    def booted():
+        waydroid('container', 'unfreeze', user=False, timeout=20)
+        return shell('getprop', 'sys.boot_completed', timeout=30).strip() == '1'
+
+    def launch(label):
+        started = time.monotonic()
+        request(socket, 'launch', id=ENTRY)
+        await_value(app_cards, lambda c: any(x['app_id'] == app_id for x in c), seconds=180)
+        card = round(time.monotonic() - started, 1)
+        await_value(modes, lambda m: any('Task{' in l and PACKAGE in l for l in m), seconds=180)
+        result = dict(card_seconds=card, task_seconds=round(time.monotonic() - started, 1))
+        time.sleep(10)
+        result['cards'] = app_cards()
+        capture('keep-ready-' + label)
+        return result
+
+    r = dict(initial=android())
+    try:
+        close_app_cards()
+        waydroid('session', 'stop')
+        await_value(session, lambda s: s == 'STOPPED', seconds=90)
+        time.sleep(5)
+        r['available_kb_stopped'] = available_kb()
+        started = time.monotonic()
+        request(socket, 'keep_android_ready', enabled=True)
+        await_value(session, lambda s: s == 'RUNNING', seconds=120)
+        r['running_seconds'] = round(time.monotonic() - started, 1)
+        await_value(booted, bool, seconds=240)
+        r['boot_completed_seconds'] = round(time.monotonic() - started, 1)
+        time.sleep(20)
+        r['cards_while_ready'] = app_cards()
+        r['ready'] = android()
+        r['available_kb_ready'] = available_kb()
+        r['ready_cost_mb'] = round((r['available_kb_stopped'] - r['available_kb_ready']) / 1024)
+        capture('keep-ready-silent')
+        r['warm'] = launch('warm')
+        # Off with an Android card open: saved, Android keeps running.
+        request(socket, 'keep_android_ready', enabled=False)
+        time.sleep(15)
+        r['off_with_card'] = dict(session=session(), android=android())
+        close_app_cards()
+        # On while Android already runs changes nothing; off with no Android
+        # card stops it.
+        request(socket, 'keep_android_ready', enabled=True)
+        time.sleep(5)
+        started = time.monotonic()
+        request(socket, 'keep_android_ready', enabled=False)
+        await_value(session, lambda s: s == 'STOPPED', seconds=120)
+        r['stopped_seconds'] = round(time.monotonic() - started, 1)
+        r['off'] = android()
+        time.sleep(5)
+        r['cold'] = launch('cold')
+    except Exception as error:
+        r['error'] = '%s: %s' % (type(error).__name__, str(error)[:300])
+    finally:
+        try:
+            if android()['keep_ready']:
+                request(socket, 'keep_android_ready', enabled=False)
+                r['switched_off_in_cleanup'] = True
+            r['final'] = android()
+        except Exception as error:
+            r['cleanup_error'] = '%s: %s' % (type(error).__name__, str(error)[:200])
+    ok = lambda a: a.get('settings_available') and a.get('settings_saved') and not a.get('settings_error')
+    r['checks'] = dict(
+        available=bool(r['initial'].get('available')) and not r['initial'].get('keep_ready'),
+        silent=r.get('cards_while_ready') == [],
+        saved_on=bool(r.get('ready', {}).get('keep_ready')) and bool(ok(r.get('ready', {}))),
+        kept_with_card=r.get('off_with_card', {}).get('session') == 'RUNNING'
+        and not r.get('off_with_card', {}).get('android', {}).get('keep_ready', True),
+        stopped_without_card='stopped_seconds' in r,
+        saved_off=r.get('final', {}).get('keep_ready') is False and bool(ok(r.get('final', {}))),
+        warm_faster=bool(r.get('warm') and r.get('cold')) and r['warm']['card_seconds'] < r['cold']['card_seconds'])
+    r['passed'] = 'error' not in r and all(r['checks'].values())
+    return r
+
+
+def keep_ready_login_probe(socket, tarot_pid):
+    """A login with Keep Android ready saved on: Android starts by itself with
+    no card; switching off (no Android card open) stops it again."""
+    environ = dict(f.decode().split('=', 1) for f in Path('/proc', str(tarot_pid), 'environ').read_bytes().split(b'\0') if b'=' in f)
+    env = dict(PATH='/usr/bin:/bin', HOME='/home/user', USER='user', LOGNAME='user',
+               XDG_RUNTIME_DIR='/run/user/10000', DBUS_SESSION_BUS_ADDRESS=environ['DBUS_SESSION_BUS_ADDRESS'])
+
+    def waydroid(*args, user=True, timeout=60):
+        extra = dict(user=10000, group=10000, extra_groups=os.getgrouplist('user', 10000), env=env) if user else {}
+        return subprocess.run(['waydroid', *args], capture_output=True, text=True, timeout=timeout, **extra).stdout
+
+    def session():
+        return dict(re.findall(r'^([^:\n]+):\s*(.*)$', waydroid('status'), re.M)).get('Session')
+
+    def booted():
+        waydroid('container', 'unfreeze', user=False, timeout=20)
+        return waydroid('shell', '--', 'getprop', 'sys.boot_completed', user=False, timeout=30).strip() == '1'
+
+    started = time.monotonic()
+    r = dict(android=await_value(lambda: request(socket, 'status').get('android'), bool, seconds=60))
+    # Hold the idle lock off (a locked session's status has no cards).
+    display = request(socket, 'status')['display_settings']
+    idle_restore = display['idle'] if display['idle_configurable'] else None
+    if idle_restore is not None:
+        request(socket, 'idle_timeouts', settings=dict(idle_restore, lock_after_seconds=1800, off_after_seconds=1800))
+    try:
+        await_value(session, lambda s: s == 'RUNNING', seconds=180)
+        r['running_seconds'] = round(time.monotonic() - started, 1)
+        await_value(booted, bool, seconds=240)
+        r['boot_completed_seconds'] = round(time.monotonic() - started, 1)
+        time.sleep(20)
+        status = request(socket, 'status')
+        r['cards'] = [dict(title=c.get('title'), app_id=c.get('app_id')) for c in status.get('cards', [])]
+        r['available_kb_ready'] = available_kb()
+        request(socket, 'keep_android_ready', enabled=False)
+        await_value(session, lambda s: s == 'STOPPED', seconds=120)
+        r['stopped_seconds'] = round(time.monotonic() - started, 1)
+        r['bridge_gone'] = await_value(lambda: not Path('/sys/class/net/waydroid0').exists(), bool, seconds=90)
+        r['final'] = request(socket, 'status')['android']
+    except Exception as error:
+        r['error'] = '%s: %s' % (type(error).__name__, str(error)[:300])
+    finally:
+        if session() != 'STOPPED':
+            waydroid('session', 'stop')
+            r['stopped_in_cleanup'] = await_value(session, lambda s: s == 'STOPPED', seconds=90) == 'STOPPED'
+        if idle_restore is not None:
+            request(socket, 'idle_timeouts', settings=idle_restore)
+            r['idle_restored'] = True
+    r['passed'] = bool('error' not in r and r['android'].get('available') and r['android'].get('keep_ready')
+                       and not any((c['app_id'] or '').startswith('waydroid.') or c['app_id'] == 'Waydroid' for c in r['cards'])
+                       and r['final'].get('keep_ready') is False and r['final'].get('settings_saved'))
+    return r
+
+
 def windowing_probe(waydroid, socket, capture, cards):
     shell, modes, observe, close_app_cards = window_observer(waydroid, socket, capture, cards)
     r = dict(freeform=dict(android=modes()))
@@ -908,6 +1064,7 @@ def replay(socket, state, capture, before, directory, tap=None, screen=None, sus
                          defaults=lambda *a: image_defaults_probe(*a, directory=directory),
                          host_keyboard=lambda *a: host_keyboard_probe(*a, directory=directory, tap=tap),
                          host_well=lambda *a: host_well_probe(*a, directory=directory, env=env),
+                         keep_ready=keep_ready_probe,
                          wakelock=lambda *a: wakelock_probe(*a, apk=Path(directory).parent.parent / 'textfields.apk'),
                          wakelock_forward=lambda *a: wakelock_probe(
                              *a, apk=Path(directory).parent.parent / 'textfields.apk', env=env, forward=True),
