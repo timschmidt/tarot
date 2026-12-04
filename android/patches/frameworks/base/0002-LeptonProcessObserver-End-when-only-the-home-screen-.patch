@@ -1,0 +1,70 @@
+From 6780a7a0384da72d679f87c3db989d7e01186890 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Fri, 4 Dec 2026 12:56:46 -0500
+Subject: [PATCH 2/2] LeptonProcessObserver: End when only the home screen is
+ left
+
+Leaving the app with Back or closing its window would otherwise show Android's
+launcher, or keep Android running behind a closed window.
+
+Change-Id: I076e3f56e4da18385fb39cee045291a7198c321b
+---
+ .../android/server/LeptonProcessObserver.java | 26 +++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+diff --git a/services/core/java/com/android/server/LeptonProcessObserver.java b/services/core/java/com/android/server/LeptonProcessObserver.java
+index 68234e21..4caeee6c 100644
+--- a/services/core/java/com/android/server/LeptonProcessObserver.java
++++ b/services/core/java/com/android/server/LeptonProcessObserver.java
+@@ -2,7 +2,9 @@ package com.android.server;
+ 
+ import android.app.ActivityManager;
+ import android.app.ActivityManagerInternal;
++import android.app.ActivityTaskManager;
+ import android.app.IProcessObserver;
++import android.app.WindowConfiguration;
+ import android.content.Context;
+ import android.os.RemoteException;
+ import android.os.PowerManager;
+@@ -23,7 +25,27 @@ public class LeptonProcessObserver {
+     private static final String TIMEOUT_PROPERTY = "lepton.active_app_launch_timeout";
+     private static final String APP_BAKED_PROPERTY = "ro.lepton.app_baked";
+ 
++    /** How long Android's home screen must stay in front for the app to be over. */
++    private static final long HOME_DELAY_MS = 1500;
++
+     private final Context mContext;
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++
++    // Tarot shows one app. Once the user has left it and only the home screen is
++    // behind it, there is nothing to come back to: end it as if it had exited.
++    private final Runnable mEndAtHome = () -> {
++        try {
++            final ActivityTaskManager.RootTaskInfo focused =
++                    ActivityTaskManager.getService().getFocusedRootTaskInfo();
++            if (focused != null
++                    && focused.getActivityType() == WindowConfiguration.ACTIVITY_TYPE_HOME) {
++                Log.i(TAG, "Only the home screen is left.");
++                touchExitFile();
++            }
++        } catch (RemoteException e) {
++            Log.e(TAG, "Cannot tell what is in front", e);
++        }
++    };
+ 
+     public LeptonProcessObserver(Context context) {
+         Log.i(TAG, "LeptonProcessObserver STARTUP");
+@@ -95,6 +117,10 @@ public class LeptonProcessObserver {
+             if (isTargetApp(pid)) {
+                 targetPid = pid;
+             }
++            if (targetPid != 0) {
++                mHandler.removeCallbacks(mEndAtHome);
++                mHandler.postDelayed(mEndAtHome, HOME_DELAY_MS);
++            }
+         }
+ 
+         @Override
+-- 
+2.56.1
+

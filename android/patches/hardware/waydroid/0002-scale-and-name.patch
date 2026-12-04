@@ -1,0 +1,122 @@
+Draw at the compositor's fractional scale, and name the window after the app
+
+Lepton had turned the scale off, and Android drew for the next whole number. The
+window is Android's whole display, so it carries the one app's name: from the host,
+because Android is still starting when the window opens.
+
+diff -ruN --no-dereference a/hwcomposer/Android.bp b/hwcomposer/Android.bp
+--- a/hwcomposer/Android.bp	2026-12-04 12:40:32.418203461 -0500
++++ b/hwcomposer/Android.bp	2026-12-04 12:40:45.019720209 -0500
+@@ -23,6 +23,7 @@
+     relative_install_path: "hw",
+     vendor: true,
+     shared_libs: [
++        "libbase",
+         "liblog",
+         "libutils",
+         "libcutils",
+diff -ruN --no-dereference a/hwcomposer/wayland-hwc.cpp b/hwcomposer/wayland-hwc.cpp
+--- a/hwcomposer/wayland-hwc.cpp	2026-12-04 12:40:32.418653340 -0500
++++ b/hwcomposer/wayland-hwc.cpp	2026-12-04 12:40:45.015031881 -0500
+@@ -61,6 +61,7 @@
+ 
+ #define ATRACE_TAG ATRACE_TAG_GRAPHICS
+ #include <cutils/trace.h>
++#include <android-base/properties.h>
+ #include <cutils/properties.h>
+ 
+ #include <xkbcommon/xkbcommon.h>
+@@ -78,7 +79,7 @@
+ #include "pointer-constraints-unstable-v1-client-protocol.h"
+ #include "relative-pointer-unstable-v1-client-protocol.h"
+ #include "idle-inhibit-unstable-v1-client-protocol.h"
+-//#include "fractional-scale-v1-client-protocol.h"
++#include "fractional-scale-v1-client-protocol.h"
+ #include "text-input.h"
+ 
+ using ::android::hardware::hidl_string;
+@@ -464,13 +465,11 @@
+ void window::set_app_id(std::string appID) {
+     this->appID = std::move(appID);
+     if (xdg_toplevel) {
+-        const std::string &wayland_app_id = [&](){
+-            if (this->appID != "Waydroid") {
+-                return "android." + this->appID;
+-            } else {
+-                return this->appID;
+-            }
+-        }();
++        std::string package = this->appID;
++        // One container runs one app, and its window is Android's whole display.
++        if (package == "Waydroid")
++            package = android::base::GetProperty("lepton.app_id", "");
++        const std::string wayland_app_id = package.empty() ? this->appID : "android." + package;
+         xdg_toplevel_set_app_id(xdg_toplevel, wayland_app_id.c_str());
+     }
+ }
+@@ -512,7 +511,6 @@
+     wl_display_flush(display->display);
+ }
+ 
+-#if 0
+ static void fractional_scale_handle_preferred_scale(void *data, struct wp_fractional_scale_v1 *,
+             uint32_t scale_times_120) {
+     struct display *display = (struct display *)data;
+@@ -527,7 +525,6 @@
+ static const struct wp_fractional_scale_v1_listener fractional_scale_listener = {
+     .preferred_scale = fractional_scale_handle_preferred_scale
+ };
+-#endif
+ 
+ std::unique_ptr<window>
+ window::create(struct display *display, bool use_subsurfaces, std::string appID, std::string taskID, hwc_color_t color)
+@@ -589,7 +586,8 @@
+             window->set_title(value.c_str());
+         });
+     } else {
+-        window->set_title(appID.c_str());
++        // Android cannot be asked for the name yet; the host knows it.
++        window->set_title(android::base::GetProperty("ro.tarot.app_name", appID).c_str());
+     }
+     // Set appID
+     window->set_app_id(std::move(appID));
+@@ -602,7 +600,6 @@
+             wl_display_roundtrip(display->display);
+         } while (!window->configured);
+ 
+-#if 0
+         wp_fractional_scale_v1* fs = nullptr;
+         if (display->fractional_scale_manager) {
+             // We only support one global scale
+@@ -610,7 +607,6 @@
+                     display->fractional_scale_manager, window->surface);
+             wp_fractional_scale_v1_add_listener(fs, &fractional_scale_listener, display);
+         }
+-#endif
+ 
+         // Some compositors fail to give us a window size or scale without a buffer attached
+         // See: https://github.com/swaywm/sway/issues/2176
+@@ -623,11 +619,9 @@
+         wl_surface_commit(window->surface);
+         wl_display_roundtrip(display->display);
+ 
+-#if 0
+         if (fs) {
+             wp_fractional_scale_v1_destroy(fs);
+         }
+-#endif
+ 
+         // If after all of this we still did not receive a proper configure event,
+         // fallback to using the full output size.
+@@ -2013,11 +2007,9 @@
+     } else if (strcmp(interface, "zwp_idle_inhibit_manager_v1") == 0) {
+         d->idle_manager = (struct zwp_idle_inhibit_manager_v1 *)wl_registry_bind(
+                 registry, id, &zwp_idle_inhibit_manager_v1_interface, 1);
+-#if 0
+     } else if (strcmp(interface, wp_fractional_scale_manager_v1_interface.name) == 0) {
+         d->fractional_scale_manager = (struct wp_fractional_scale_manager_v1*)wl_registry_bind(registry, id,
+                 &wp_fractional_scale_manager_v1_interface, 1);
+-#endif
+     } else if (strcmp(interface, wl_data_device_manager_interface.name) == 0) {
+         d->data_device_manager = (struct wl_data_device_manager *)wl_registry_bind(registry, id,
+                 &wl_data_device_manager_interface, std::min(version,  3U));

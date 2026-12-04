@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tarot's status bar is above the app, so Android's own takes no room. -->
+<resources>
+    <dimen name="status_bar_height_default">0dp</dimen>
+    <dimen name="status_bar_height_portrait">0dp</dimen>
+    <dimen name="status_bar_height_landscape">0dp</dimen>
+</resources>

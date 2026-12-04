@@ -30,3 +30,7 @@ PRODUCT_PACKAGES += WaydroidHostInput
 PRODUCT_SYSTEM_PROPERTIES += \
     persist.waydroid.host_keyboard=true \
     persist.waydroid.host_insets=true
+
+# Tarot also has the status bar and the gestures.
+PRODUCT_SYSTEM_PROPERTIES += qemu.hw.mainkeys=1
+DEVICE_PACKAGE_OVERLAYS += device/tarot/overlay

@@ -175,6 +175,8 @@ impl Container<'_> {
                     ("waydroid.background_start", "false"),
                     ("lepton.app_id", package),
                     ("lepton.active_app_id", package),
+                    // Longer values are allowed only in read-only properties.
+                    ("ro.tarot.app_name", app.info.label.as_str()),
                     // Seconds until an app that shows no sign of life is given up.
                     ("lepton.active_app_launch_timeout", "120"),
                 ]);
@@ -302,12 +304,22 @@ on post-fs-data
 ";
 
 /// Open the app once Android has booted and has it installed.
+///
+/// The composer reports a closed window as `waydroid.active_apps=none`. Going home
+/// lets the app save, and the image ends the app when only its home screen is
+/// left; the file covers an app that has not got that far.
 fn init_script(info: &Info) -> String {
     // Android's init expands `$` before the shell does.
     let component = info.quoted_component().replace('$', "$$");
     format!(
-        "on property:sys.boot_completed=1 && property:ro.lepton.app_baked=1\n\
-         \x20   exec -- /system/bin/sh -c \"am start -S {component}\"\n"
+        "on property:sys.boot_completed=1 && property:ro.lepton.app_baked=1
+    exec -- /system/bin/sh -c \"am start -S {component}\"
+
+on property:waydroid.active_apps=none
+    exec_background -- /system/bin/sh -c \"case $$(getprop sys.boot_completed) in \
+1) input keyevent HOME; sleep 4;; esac; : > /data/lepton-on-app-exit\"
+
+"
     )
 }
 
@@ -473,10 +485,12 @@ mod tests {
             "lepton.app_id=org.example.notes",
             "ro.lepton.app_baked=1",
             "lepton.headless=false",
+            "ro.tarot.app_name=Notes",
             "waydroid.wayland_display=wayland-0",
         ] {
             assert!(properties.lines().any(|found| found == line), "{line}");
         }
+        assert!(script.contains("active_apps=none") && script.contains("$$(getprop"));
         // The hwcomposer derives it from the compositor's scale.
         assert!(!properties.contains("lcd_density"));
         assert!(script.contains("am start -S org.example.notes/org.example.notes.Main\\$$Inner\""));

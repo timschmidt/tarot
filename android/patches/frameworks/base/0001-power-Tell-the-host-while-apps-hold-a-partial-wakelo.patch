@@ -1,17 +1,19 @@
-From 0f6b6aed852d4e69ef2e1a9dc0781dec3de29a80 Mon Sep 17 00:00:00 2001
+From 1d26fe36e2344b79cd42b7258c9b541c7f148109 Mon Sep 17 00:00:00 2001
 From: Tarot build <tarot-build@localhost>
 Date: Mon, 2 Nov 2026 17:18:46 -0500
-Subject: [PATCH] power: Tell the host while apps hold a partial wakelock
+Subject: [PATCH 1/2] power: Tell the host while apps hold a partial wakelock
 
 The host sees the file /data/tarot-awake appear in the app's data and keeps the
 device from sleeping until it is gone.
 ---
+ .../server/power/PowerManagerService.java     | 66 +++++++++++++++++++
+ 1 file changed, 66 insertions(+)
 
 diff --git a/services/core/java/com/android/server/power/PowerManagerService.java b/services/core/java/com/android/server/power/PowerManagerService.java
-index a54ef491..de844241 100644
+index a172de0b..29df8298 100644
 --- a/services/core/java/com/android/server/power/PowerManagerService.java
 +++ b/services/core/java/com/android/server/power/PowerManagerService.java
-@@ -2751,6 +2751,68 @@ public final class PowerManagerService extends SystemService
+@@ -2702,6 +2702,68 @@ public final class PowerManagerService extends SystemService
       * This function must have no other side effects.
       */
      @GuardedBy("mLock")
@@ -80,7 +82,7 @@ index a54ef491..de844241 100644
      private void updateWakeLockSummaryLocked(int dirty) {
          if ((dirty & (DIRTY_WAKE_LOCKS | DIRTY_WAKEFULNESS | DIRTY_DISPLAY_GROUP_WAKEFULNESS))
                  != 0) {
-@@ -2762,6 +2824,10 @@ public final class PowerManagerService extends SystemService
+@@ -2713,6 +2775,10 @@ public final class PowerManagerService extends SystemService
                  mProfilePowerState.valueAt(i).mWakeLockSummary = 0;
              }
  
@@ -92,5 +94,5 @@ index a54ef491..de844241 100644
                  mPowerGroups.valueAt(idx).setWakeLockSummaryLocked(0);
              }
 -- 
-2.56.0
+2.56.1
 
