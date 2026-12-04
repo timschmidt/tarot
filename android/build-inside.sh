@@ -22,7 +22,13 @@ place() {
     rm -rf "$staged"
 }
 
-patches_for() { ls "$series/$1"/*.patch /tarot/patches/"$1"/*.patch 2>/dev/null || true; }
+# A project's patches in order: Lepton's, then Tarot's.
+patches_for() {
+    local patch
+    for patch in "$series/$1"/*.patch /tarot/patches/"$1"/*.patch; do
+        if [ -e "$patch" ]; then echo "$patch"; fi
+    done
+}
 
 # Patch each project from its fetched revision, once for a given set of patches.
 # Projects whose patches did not change keep their files, and so their builds.
