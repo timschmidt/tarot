@@ -7,6 +7,7 @@ use std::{
 use tarot_android::{
     apk::Apk,
     container::{Container, Graphics, Host, Image},
+    run::Runner,
     store::Store,
 };
 
@@ -28,6 +29,8 @@ enum Command {
     Install { apk: PathBuf },
     /// List installed apps.
     List,
+    /// Run an app until it ends, or bring it forward if it is running.
+    Launch { package: String },
     /// Remove an app with its data.
     Remove { package: String },
     /// Write an app's container files to a directory and print the Podman
@@ -70,7 +73,6 @@ fn host() -> Result<Host> {
         pulse: pulse.exists().then_some(pulse),
         render_node,
         graphics,
-        density: 240,
         time_zone: zone.and_then(|path| {
             let path = path.to_str()?;
             Some(path.split_once("zoneinfo/")?.1.to_owned())
@@ -94,6 +96,15 @@ fn main() -> Result<()> {
                 println!("{}\t{}", app.info.package, app.info.label);
             }
         }
+        Command::Launch { package } => {
+            let runtime = variable("XDG_RUNTIME_DIR").context("no session runtime directory")?;
+            let runner = Runner {
+                podman: Path::new("podman"),
+                image: &Image(options.image),
+                runtime: &runtime,
+            };
+            runner.launch(&store()?.get(&package)?, &host()?)?;
+        }
         Command::Remove { package } => store()?.remove(&package)?,
         Command::Describe { package, directory } => {
             let (app, host) = (store()?.get(&package)?, host()?);
@@ -102,7 +113,7 @@ fn main() -> Result<()> {
                 app: &app,
                 host: &host,
                 runtime: &directory,
-                installed: true,
+                installed: app.is_installed(),
             };
             for (name, contents) in container.files() {
                 std::fs::write(directory.join(name), contents)?;

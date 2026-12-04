@@ -8,6 +8,7 @@
 //!     data/           Android's /data for this app alone (an overlay)
 //!     work/           the overlay's scratch directory
 //!     storage/        shared storage as the app sees it
+//!     installed       Android has installed this package into its data
 //! ```
 use crate::apk::{Apk, Info, valid_package};
 use anyhow::{Context, Result, bail, ensure};
@@ -48,6 +49,16 @@ impl App {
     }
     pub fn storage(&self) -> PathBuf {
         self.directory.join("storage")
+    }
+    /// Present once Android itself has installed the stored package.
+    fn installed_marker(&self) -> PathBuf {
+        self.directory.join("installed")
+    }
+    pub fn is_installed(&self) -> bool {
+        self.installed_marker().exists()
+    }
+    pub fn mark_installed(&self) -> Result<()> {
+        Ok(File::create(self.installed_marker())?.sync_all()?)
     }
 }
 
@@ -136,6 +147,7 @@ impl Store {
         let mut target = File::create_new(staged.join("base.apk"))?;
         io::copy(&mut source, &mut target)?;
         target.sync_all()?;
+        remove(&directory.join("installed"))?;
         remove(&directory.join("package"))?;
         fs::rename(&staged, directory.join("package"))?;
         match &apk.icon {
@@ -270,6 +282,8 @@ mod tests {
         assert!(text.contains("\nExec=/usr/bin/tarot-android launch org.example.notes\n"));
         assert!(text.contains("icon.png\n"));
         assert!(app.package().join("base.apk").is_file());
+        assert!(!app.is_installed());
+        app.mark_installed().unwrap();
         assert_eq!(
             fs::metadata(&app.directory).unwrap().permissions().mode() & 0o777,
             0o700
@@ -282,6 +296,7 @@ mod tests {
         assert_eq!(fs::read_to_string(app.data().join("note")).unwrap(), "kept");
         let apps = home.store.list().unwrap();
         assert_eq!(apps.len(), 1);
+        assert!(!apps[0].is_installed(), "Android installs the update first");
         assert_eq!(apps[0].info.label, "Better notes");
 
         // Android leaves directories its user cannot enter.

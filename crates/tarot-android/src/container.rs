@@ -62,8 +62,6 @@ pub struct Host {
     pub pulse: Option<PathBuf>,
     pub render_node: PathBuf,
     pub graphics: Graphics,
-    /// Android's dots per inch: 160 times the output scale.
-    pub density: u32,
     pub time_zone: Option<String>,
 }
 
@@ -128,7 +126,6 @@ impl Container<'_> {
     }
 
     fn properties(&self) -> String {
-        let density = self.host.density.to_string();
         let mut properties = vec![
             // The image's single-user mode: no eBPF loader and no ueventd.
             ("bpf.progs_loaded", "1"),
@@ -143,7 +140,6 @@ impl Container<'_> {
             ("ro.hardware.gralloc", self.host.graphics.gralloc()),
             ("service.sf.present_timestamp", "0"),
             ("debug.sf.nobootanimation", "1"),
-            ("ro.sf.lcd_density", density.as_str()),
             ("config.disable_cameraservice", "true"),
             ("config.disable_networktime", "true"),
             ("config.disable_otadexopt", "true"),
@@ -174,7 +170,7 @@ impl Container<'_> {
     pub fn arguments(&self) -> Vec<OsString> {
         let mut args: Vec<OsString> = Vec::new();
         let mut add = |values: &[&str]| args.extend(values.iter().map(OsString::from));
-        add(&["run", "--rm", "--replace", "--detach", "--read-only"]);
+        add(&["run", "--rm", "--replace", "--read-only"]);
         add(&["--env-host=false", "--init=false"]);
         add(&["--name", &name(&self.app.info.package)]);
         add(&["--label", "tarot-android=true"]);
@@ -259,11 +255,10 @@ fn bind(source: &Path, target: &str, mode: &str) -> [OsString; 2] {
     ["--mount".into(), mount]
 }
 
-/// Open the app once Android has booted and has it installed. Package and
-/// activity were checked to hold no character a shell would act on, except for
-/// `$` in the name of an inner class.
+/// Open the app once Android has booted and has it installed.
 fn init_script(info: &Info) -> String {
-    let component = format!("{}/{}", info.package, info.activity).replace('$', "\\$");
+    // Android's init expands `$` before the shell does.
+    let component = info.quoted_component().replace('$', "$$");
     format!(
         "on property:sys.boot_completed=1 && property:ro.lepton.app_baked=1\n\
          \x20   exec -- /system/bin/sh -c \"am start -S {component}\"\n"
@@ -324,7 +319,6 @@ mod tests {
             pulse: None,
             render_node: "/dev/dri/renderD128".into(),
             graphics: Graphics::Panfrost,
-            density: 240,
             time_zone: Some("Europe/Berlin".into()),
         }
     }
@@ -397,19 +391,20 @@ mod tests {
     }
 
     #[test]
-    fn android_gets_this_phones_graphics_density_and_time_zone() {
+    fn android_gets_this_phones_graphics_and_time_zone() {
         let (_, properties, script) = describe(true);
         for line in [
             "ro.hardware.vulkan=panfrost",
             "ro.hardware.gralloc=minigbm_gbm_mesa",
-            "ro.sf.lcd_density=240",
             "persist.sys.timezone=Europe/Berlin",
             "lepton.app_id=org.example.notes",
             "ro.lepton.app_baked=1",
         ] {
             assert!(properties.lines().any(|found| found == line), "{line}");
         }
-        assert!(script.contains("am start -S org.example.notes/org.example.notes.Main\\$Inner\""));
+        // The hwcomposer derives it from the compositor's scale.
+        assert!(!properties.contains("lcd_density"));
+        assert!(script.contains("am start -S org.example.notes/org.example.notes.Main\\$$Inner\""));
         let (_, properties, _) = describe(false);
         assert!(
             !properties.contains("app_baked"),

@@ -33,6 +33,14 @@ pub struct Info {
     pub abis: Vec<String>,
 }
 
+impl Info {
+    /// The app's activity for a shell. Package and activity were checked to hold
+    /// nothing a shell would act on, except `$` in the name of an inner class.
+    pub fn quoted_component(&self) -> String {
+        format!("{}/{}", self.package, self.activity).replace('$', "\\$")
+    }
+}
+
 #[derive(Debug)]
 pub struct Apk {
     pub info: Info,

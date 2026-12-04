@@ -44,7 +44,8 @@ and its container contract, with a small Rust program in place of the scripts:
 | Image with Panfrost | Not started; needs the sources and a build of several hours |
 | App store and launcher entries | Done: install, update, list and remove, one private directory per app |
 | Container description | Done and checked on the Jelly Star with a small stand-in for the Android image: a read-only root and package, a private network, the GPU, Tarot's Wayland and audio sockets, its own binder devices, and data that stays with the app |
-| Starting Android, installing the app inside it, stopping it | Not written; needs the image |
+| Starting, installing, bringing forward and ending an app | Done: `tarot-android launch`. Checked on the Jelly Star against a stand-in that follows Lepton's contract; the real image is still to be built |
+| Android image | `android/` has the product and Tarot's hwcomposer changes. Not built yet; the sources are being fetched |
 | Tarot's Android settings and card handling | Still Waydroid's |
 | PinePhone Pro | Not checked: its kernel needs the same options |
 
