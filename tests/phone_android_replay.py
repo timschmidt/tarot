@@ -92,6 +92,13 @@ class Android:
             self.replay.touch.up()
             time.sleep(1)
 
+    def shared_storage(self, package):
+        """The app can use its own folder in the shared storage."""
+        folder = f'/storage/emulated/0/Android/data/{package}'
+        script = f'mkdir -p {folder}/files && echo kept > {folder}/files/tarot && cat {folder}/files/tarot'
+        result = self.run('podman', 'exec', f'tarot-android-{package}', '/system/bin/sh', '-c', script)
+        assert result.stdout.strip() == 'kept', (result.stdout, result.stderr)
+
     def saved(self, package):
         """The app's own files, outside Android, hold what was typed."""
         files = self.home/'.local/share/tarot/android'/package/'private/user'
@@ -139,6 +146,7 @@ def main():
         time.sleep(2)
         check('first-start', android.open, package, label, 60)
         check('type', android.type)
+        check('shared-storage', android.shared_storage, package)
         replay.capture('android-typing')
         check('close', android.close, package)
         check('saved', android.saved, package)

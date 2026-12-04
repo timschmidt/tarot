@@ -158,6 +158,9 @@ impl Container<'_> {
             ("waydroid.xdg_runtime_dir", "/waydroid/xdg"),
             ("waydroid.pulse_runtime_path", "/waydroid/xdg/pulse"),
             ("waydroid.stub_sensors_hal", "1"),
+            // Lepton imitates BPF, which the kernel's FUSE cannot use: an app's own
+            // folders in the shared storage would be unreadable.
+            ("ro.fuse.bpf.enabled", "false"),
             // Media buffers come from graphics memory; there are no heaps.
             ("debug.stagefright.ccodec", "4"),
             ("debug.stagefright.c2-poolmask", "0xfc0000"),
