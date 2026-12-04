@@ -2,11 +2,10 @@
 //! the order of the session commands that carry it out.
 use serde::{Deserialize, Serialize};
 
-/// Waydroid names each Android task's window `waydroid.<package>`.
-pub const APP_ID_PREFIX: &str = "waydroid.";
-
+/// Android apps' windows are named by package: `android.<package>` in Tarot's
+/// Lepton image, `waydroid.<package>` in Waydroid.
 pub fn is_android_card(app_id: &str) -> bool {
-    app_id.starts_with(APP_ID_PREFIX)
+    app_id.starts_with("android.") || app_id.starts_with("waydroid.")
 }
 
 /// The `[android]` section of the settings file.
@@ -100,11 +99,13 @@ mod tests {
     }
 
     #[test]
-    fn only_waydroid_task_windows_are_android_cards() {
+    fn only_android_task_windows_are_android_cards() {
         assert!(is_android_card("waydroid.org.fdroid.fdroid"));
+        assert!(is_android_card("android.org.fdroid.fdroid"));
         for app_id in [
             "Waydroid",
             "waydroid",
+            "android",
             "InputMethod",
             "org.example.waydroid.",
         ] {

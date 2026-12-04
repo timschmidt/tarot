@@ -1,10 +1,12 @@
-Text input, insets and focus through Tarot's compositor
+Text input, insets, focus and window names for Tarot's compositor
 
 Tarot's keyboard is the only keyboard. A focused field in an Android app uses
 the compositor's text-input protocol, and the keyboard's height becomes an
 inset inside that app's window instead of a resize, which would restart every
 app on Android's one display. Merged from the Waydroid series in
 docs/WAYDROID_PATCHES.md onto Lepton's copy of hardware/waydroid.
+
+Windows are named android.PACKAGE, like the launcher entries of tarot-android.
 
 diff --git a/hwcomposer/Android.bp b/hwcomposer/Android.bp
 index 4e9f4da..f165244 100644
@@ -533,7 +535,7 @@ index 0000000..a884507
 +void host_insets_set_sink(struct display *display, std::shared_ptr<insets_sink> sink);
 +void host_insets_set(struct display *display, int32_t height);
 diff --git a/hwcomposer/wayland-hwc.cpp b/hwcomposer/wayland-hwc.cpp
-index 21b3711..688f3ef 100644
+index 21b3711..060acd5 100644
 --- a/hwcomposer/wayland-hwc.cpp
 +++ b/hwcomposer/wayland-hwc.cpp
 @@ -79,6 +79,7 @@
@@ -581,6 +583,15 @@ index 21b3711..688f3ef 100644
          choose_width_height(display, width, height);
          if (display->wm_base)
              xdg_surface_set_window_geometry(window->xdg_surface, 0, 0, display->width, display->height);
+@@ -435,7 +466,7 @@ void window::set_app_id(std::string appID) {
+     if (xdg_toplevel) {
+         const std::string &wayland_app_id = [&](){
+             if (this->appID != "Waydroid") {
+-                return "waydroid." + this->appID;
++                return "android." + this->appID;
+             } else {
+                 return this->appID;
+             }
 @@ -837,8 +868,9 @@ keyboard_handle_enter(void *data, struct wl_keyboard *,
      if (!window)
          return; // Window was destroyed in hwc_set
