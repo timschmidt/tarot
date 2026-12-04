@@ -1,0 +1,8 @@
+# PinePhone Pro: 5.99-inch 720x1440 panel, shown as 360x720.
+name = "PinePhone Pro"
+
+[display]
+scale = 2
+
+[audio]
+service = "pulse-audio"

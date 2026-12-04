@@ -74,7 +74,7 @@ path = "src/main.rs"
 
 [[bin]]
 name = "tarot-session"
-path = "src/bin/session.rs"
+path = "src/bin/session/main.rs"
 
 [[bin]]
 name = "tarot-boot-destination"

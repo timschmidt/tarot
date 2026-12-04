@@ -6,9 +6,9 @@ Tarot's first package targets the verified Nura 26.06 / Alpine 3.24 AArch64 Open
 
 `tarot-session` is a Rust executable started by the display manager after normal PAM authentication. It refuses root/set-ID execution and asks the root-owned login1 manager for the session of its actual process. That session must belong to the current user, be active/local, have class `user`, type `wayland`, seat `seat0` and a VT. Setting environment variables in an SSH shell does not create such a session.
 
-The launcher verifies the PAM runtime directory and root-owned installed programs, detects the single connected DSI panel, and starts a new private D-Bus session. It selects libseat's `logind` backend. Routine execution does not start seatd, change VT ownership, create an elogind session, or need an administrator terminal. The compositor always receives the actual locker, trusted keyboard, notification/system services and sleep coordination. The launcher opts into persistent idle preferences, defaulting to a two-minute idle lock and three-minute panel off. Saved rotation is loaded before protected frame one. Revision 8 verifies actual timeout controls, restart and native panel timing; explicit diagnostic CLI intervals take precedence.
+The launcher verifies the PAM runtime directory and root-owned installed programs, detects the single connected DSI panel, loads the [device profile](#device-profiles), and starts a new private D-Bus session. It selects libseat's `logind` backend. Routine execution does not start seatd, change VT ownership, create an elogind session, or need an administrator terminal. The compositor always receives the actual locker, trusted keyboard, notification/system services and sleep coordination. The launcher opts into persistent idle preferences, defaulting to a two-minute idle lock and three-minute panel off. Saved rotation is loaded before protected frame one. Revision 8 verifies actual timeout controls, restart and native panel timing; explicit diagnostic CLI intervals take precedence.
 
-The OpenRC preview launcher starts the standard unprivileged PulseAudio daemon once per login, alongside protected graphics startup, with a five-second bound. The audio adapter itself never autospawns a daemon during reconnect. A failed startup is logged and remains an unavailable audio state in the shell. `--audio-service external` leaves startup to a separately managed provider and retains its supplied Pulse server environment; a complete PipeWire service integration is not implied. A newly started daemon belongs to this PAM cgroup and is included in session teardown.
+The OpenRC preview launcher starts the standard unprivileged PulseAudio daemon once per login, alongside protected graphics startup, with a five-second bound. The audio adapter itself never autospawns a daemon during reconnect. A failed startup is logged and remains an unavailable audio state in the shell. On a device whose profile selects PipeWire, the launcher instead starts `pipewire`, waits up to five seconds for its socket, then starts `wireplumber` and `pipewire-pulse`. `--audio-service external` leaves startup to a separately managed provider and retains its supplied Pulse server environment. A newly started daemon belongs to this PAM cgroup and is included in session teardown.
 
 Startup remains protected and requires the real PAM locker even after display-manager authentication. This currently means another authentication step. A future authenticated handoff may improve that interaction; no unauthenticated startup exception is used. No development timer, synthetic locker, platform-bus override or framebuffer capture is enabled by the normal desktop entry.
 
@@ -46,6 +46,33 @@ uses a second clean source/build directory. Its runtime dependency list, PAM,
 session entry and notices remain unchanged. Native kernel tests and combined
 protocol/toolkit/menu/claim/PAM acceptance pass. [Exact candidate, source,
 package and acceptance scope](recordings/menu-setup/README.md).
+
+## Device profiles
+
+One package serves every supported handset. `tarot-session` reads the codename
+from postmarketOS's `deviceinfo` (`/etc/deviceinfo` overrides
+`/usr/share/deviceinfo/deviceinfo`) and loads `<codename>.toml` from
+`/etc/tarot/devices`, else from the packaged `/usr/share/tarot/devices`
+([sources](../packaging/devices)):
+
+```toml
+name = "Unihertz Jelly Star"
+
+[display]
+scale = 1.5            # 1 to 4 in steps of 1/120
+
+[audio]
+service = "pipewire"   # or "pulse-audio", or "external"
+```
+
+Every key is optional. Without a profile the scale is the largest quarter step
+that keeps at least 360 units across the panel, and audio is PulseAudio. An
+invalid profile is reported in the session log and those defaults are used, so
+it cannot prevent a login. `tarot-session --check-session` prints the detected
+device, panel, scale and audio service.
+
+To add a handset, add its profile and its geometry in
+`tests/device_geometry_replay.py`, then look at the captured screens.
 
 ## Source package
 

@@ -1,7 +1,9 @@
 //! Installed, unprivileged session entry. PAM/seat ownership belongs to the
 //! display manager and elogind; this launcher never creates a login session.
+mod audio;
+
 use anyhow::{Context, Result, ensure};
-use clap::{Parser, ValueEnum};
+use clap::Parser;
 use serde::Serialize;
 use std::{
     fs::OpenOptions,
@@ -12,8 +14,10 @@ use std::{
     },
     path::{Path, PathBuf},
     process::{Command, ExitCode, Stdio},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
+use tarot::device::{AudioService, Device, Paths};
+use tarot_core::scale::Scale;
 use zbus::{
     blocking::{Connection, Proxy, connection::Builder},
     zvariant::OwnedObjectPath,
@@ -25,9 +29,10 @@ use zbus::{
     about = "Start Tarot in an authenticated local Wayland session"
 )]
 struct Options {
-    /// Audio provider for this preview; external leaves startup to the platform.
-    #[arg(long, value_enum, default_value = "pulse-audio")]
-    audio_service: AudioService,
+    /// Override the device profile's sound server: pulse-audio, pipewire, or
+    /// external, which leaves startup to the platform.
+    #[arg(long, value_parser = parse_audio_service)]
+    audio_service: Option<AudioService>,
     /// Enable the private development control socket; never enables unlock.
     #[arg(long)]
     diagnostics: bool,
@@ -42,56 +47,8 @@ struct Options {
     inside_session_bus: bool,
 }
 
-#[derive(Clone, Copy, Debug, ValueEnum, Serialize)]
-enum AudioService {
-    PulseAudio,
-    External,
-}
-impl AudioService {
-    fn argument(self) -> &'static str {
-        match self {
-            Self::PulseAudio => "pulse-audio",
-            Self::External => "external",
-        }
-    }
-}
-
-fn start_audio(provider: AudioService, log: &mut std::fs::File) -> Result<()> {
-    if matches!(provider, AudioService::External) {
-        writeln!(
-            log,
-            "{}",
-            serde_json::json!({"event":"audio-service","provider":provider,"managed":false})
-        )?;
-        return Ok(());
-    }
-    trusted_program(Path::new("/usr/bin/pulseaudio"))?;
-    let mut child = Command::new("/usr/bin/pulseaudio")
-        .args(["--start", "--log-target=stderr"])
-        .env_remove("DISPLAY")
-        .env_remove("PULSE_SERVER")
-        .stdin(Stdio::null())
-        .stdout(log.try_clone()?)
-        .stderr(log.try_clone()?)
-        .spawn()?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        if let Some(status) = child.try_wait()? {
-            writeln!(
-                log,
-                "{}",
-                serde_json::json!({"event":"audio-service","provider":provider,"code":status.code(),"success":status.success()})
-            )?;
-            ensure!(status.success(), "User audio daemon startup failed");
-            return Ok(());
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            anyhow::bail!("User audio daemon startup exceeded five seconds");
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
+fn parse_audio_service(value: &str) -> Result<AudioService, String> {
+    serde_json::from_value(value.into()).map_err(|error| error.to_string())
 }
 
 #[derive(Debug, Serialize)]
@@ -170,7 +127,21 @@ fn current_session(connection: &Connection) -> Result<Session> {
     Ok(session)
 }
 
-fn panel_card(root: &Path) -> Result<PathBuf> {
+#[derive(Debug, PartialEq, Serialize)]
+struct Panel {
+    card: PathBuf,
+    /// Native mode in pixels.
+    mode: (u32, u32),
+}
+
+/// The first mode the kernel lists, such as `480x854`, is the preferred one.
+fn native_mode(modes: &str) -> Option<(u32, u32)> {
+    let (width, height) = modes.lines().next()?.split_once('x')?;
+    let mode = (width.parse().ok()?, height.parse().ok()?);
+    (mode.0 > 0 && mode.1 > 0).then_some(mode)
+}
+
+fn connected_panel(root: &Path) -> Result<Panel> {
     let mut cards = Vec::new();
     for entry in std::fs::read_dir(root)? {
         let entry = entry?;
@@ -190,7 +161,7 @@ fn panel_card(root: &Path) -> Result<PathBuf> {
         if std::fs::read_to_string(entry.path().join("status"))
             .is_ok_and(|s| s.trim() == "connected")
         {
-            cards.push(Path::new("/dev/dri").join(card));
+            cards.push((Path::new("/dev/dri").join(card), entry.path()));
         }
     }
     ensure!(
@@ -198,7 +169,10 @@ fn panel_card(root: &Path) -> Result<PathBuf> {
         "Expected exactly one connected DSI panel, found {}",
         cards.len()
     );
-    Ok(cards.remove(0))
+    let (card, connector) = cards.remove(0);
+    let mode = native_mode(&std::fs::read_to_string(connector.join("modes"))?)
+        .context("The panel reports no usable mode")?;
+    Ok(Panel { card, mode })
 }
 
 fn private_directory(path: &Path, uid: u32) -> Result<()> {
@@ -245,6 +219,7 @@ fn remove_diagnostic_socket(path: &Path, uid: u32) -> Result<()> {
 
 fn compositor_arguments(
     card: &Path,
+    scale: Scale,
     control: Option<&Path>,
     on_external_power: bool,
 ) -> Vec<std::ffi::OsString> {
@@ -252,7 +227,7 @@ fn compositor_arguments(
         "--drm-device".into(),
         card.as_os_str().into(),
         "--scale".into(),
-        "2".into(),
+        scale.to_string().into(),
         "--publish-session-environment".into(),
         "--notifications".into(),
         "--system-services".into(),
@@ -302,7 +277,16 @@ fn run(options: Options) -> Result<()> {
         metadata.is_dir() && metadata.uid() == uid.as_raw() && metadata.mode() & 0o077 == 0,
         "Invalid PAM runtime ownership/permissions"
     );
-    let card = panel_card(Path::new("/sys/class/drm"))?;
+    let panel = connected_panel(Path::new("/sys/class/drm"))?;
+    // A broken profile must not lock its owner out of a graphical login.
+    let device = Device::detect(&Paths::default()).unwrap_or_else(|error| {
+        eprintln!("Tarot session: {error:#}; using defaults for this panel");
+        Device::default()
+    });
+    let scale = device.profile.scale(panel.mode);
+    let audio_service = options
+        .audio_service
+        .unwrap_or(device.profile.audio.service);
     for program in [
         "/usr/bin/tarot",
         "/usr/bin/tarot-lock",
@@ -316,7 +300,7 @@ fn run(options: Options) -> Result<()> {
     if options.check_session {
         println!(
             "{}",
-            serde_json::json!({"session":session,"card":card,"runtime":runtime,"graphics_started":false})
+            serde_json::json!({"session":session,"panel":panel,"device":device,"scale":scale,"audio":audio_service,"runtime":runtime,"graphics_started":false})
         );
         return Ok(());
     }
@@ -326,7 +310,11 @@ fn run(options: Options) -> Result<()> {
         let mut command = Command::new("/usr/bin/dbus-run-session");
         command.arg("--dbus-daemon=/usr/libexec/tarot-dbus-daemon");
         command.args(["--", "/usr/bin/tarot-session", "--inside-session-bus"]);
-        command.args(["--audio-service", options.audio_service.argument()]);
+        if let Some(service) = options.audio_service
+            && let serde_json::Value::String(name) = serde_json::to_value(service)?
+        {
+            command.args(["--audio-service", &name]);
+        }
         if options.diagnostics {
             command.arg("--diagnostics");
         }
@@ -378,11 +366,11 @@ fn run(options: Options) -> Result<()> {
     writeln!(
         log,
         "{}",
-        serde_json::json!({"event":"session-start","session":session,"card":card,"diagnostics":options.diagnostics,"session_idle_on_external_power":options.session_idle_on_external_power})
+        serde_json::json!({"event":"session-start","session":session,"panel":panel,"device":device,"scale":scale,"diagnostics":options.diagnostics,"session_idle_on_external_power":options.session_idle_on_external_power})
     )?;
     let mut command = Command::new("/usr/bin/tarot");
     command
-        .args(compositor_arguments(&card, control.as_deref(), options.session_idle_on_external_power))
+        .args(compositor_arguments(&panel.card, scale, control.as_deref(), options.session_idle_on_external_power))
         .env("LIBSEAT_BACKEND", "logind")
         .env("XDG_CURRENT_DESKTOP", "Tarot")
         .env("XDG_SESSION_DESKTOP", "tarot")
@@ -402,7 +390,7 @@ fn run(options: Options) -> Result<()> {
         .stdout(log.try_clone()?)
         .stderr(log.try_clone()?)
         .process_group(0);
-    if matches!(options.audio_service, AudioService::PulseAudio) {
+    if audio_service != AudioService::External {
         command.env_remove("PULSE_SERVER");
     }
     let parent = rustix::process::getpid();
@@ -429,7 +417,7 @@ fn run(options: Options) -> Result<()> {
     // Start once per login, alongside protected graphics startup. Adapter
     // reconnects never spawn daemons. A failed provider remains visible as an
     // unavailable audio service; it must not prevent session protection.
-    if let Err(error) = start_audio(options.audio_service, &mut log) {
+    if let Err(error) = audio::start(audio_service, &runtime, &mut log) {
         writeln!(
             log,
             "{}",
@@ -570,20 +558,48 @@ mod tests {
             let p = root.path().join(name);
             std::fs::create_dir(&p).unwrap();
             std::fs::write(p.join("status"), state).unwrap();
+            std::fs::write(p.join("modes"), "480x854\n480x800\n").unwrap();
         }
         assert_eq!(
-            panel_card(root.path()).unwrap(),
-            PathBuf::from("/dev/dri/card1")
+            connected_panel(root.path()).unwrap(),
+            Panel {
+                card: "/dev/dri/card1".into(),
+                mode: (480, 854)
+            }
         );
         std::fs::write(root.path().join("card2-DSI-1/status"), "connected").unwrap();
-        assert!(panel_card(root.path()).is_err());
+        assert!(connected_panel(root.path()).is_err());
         std::fs::write(root.path().join("card1-DSI-1/status"), "disconnected").unwrap();
         std::fs::write(root.path().join("card2-DSI-1/status"), "disconnected").unwrap();
-        assert!(panel_card(root.path()).is_err());
+        assert!(connected_panel(root.path()).is_err());
+    }
+    #[test]
+    fn only_a_plain_positive_mode_is_native() {
+        assert_eq!(native_mode("720x1440\n"), Some((720, 1440)));
+        for modes in ["", "\n", "480", "0x854", "480x", "480x854i", "-1x2"] {
+            assert_eq!(native_mode(modes), None, "{modes:?}");
+        }
+    }
+    #[test]
+    fn the_device_scale_reaches_the_compositor_and_overrides_are_named() {
+        let scale = "1.5".parse().unwrap();
+        let args = compositor_arguments(Path::new("/dev/dri/card0"), scale, None, false);
+        assert!(args.windows(2).any(|p| p == ["--scale", "1.5"]));
+        for (name, service) in [
+            ("pulse-audio", AudioService::PulseAudio),
+            ("pipewire", AudioService::PipeWire),
+            ("external", AudioService::External),
+        ] {
+            let options =
+                Options::try_parse_from(["tarot-session", "--audio-service", name]).unwrap();
+            assert_eq!(options.audio_service, Some(service));
+            assert_eq!(serde_json::to_value(service).unwrap(), name);
+        }
+        assert!(Options::try_parse_from(["tarot-session", "--audio-service", "oss"]).is_err());
     }
     #[test]
     fn installed_session_always_has_managed_lock_and_no_test_escape() {
-        let args = compositor_arguments(Path::new("/dev/dri/card1"), None, false);
+        let args = compositor_arguments(Path::new("/dev/dri/card1"), Scale::ONE, None, false);
         assert!(args.contains(&OsStr::new("--sleep-coordination").to_owned()));
         assert!(args.contains(&OsStr::new("--hardware-keys").to_owned()));
         assert!(args.contains(&OsStr::new("--session-idle").to_owned()));
@@ -604,6 +620,7 @@ mod tests {
         }
         let diagnostics = compositor_arguments(
             Path::new("/dev/dri/card1"),
+            Scale::ONE,
             Some(Path::new("/tmp/control.sock")),
             false,
         );
@@ -627,6 +644,7 @@ mod tests {
         assert!(options.diagnostics && options.session_idle_on_external_power);
         let diagnostic = compositor_arguments(
             Path::new("/dev/dri/card1"),
+            Scale::ONE,
             Some(Path::new("/tmp/control.sock")),
             true,
         );
@@ -636,7 +654,7 @@ mod tests {
                 .iter()
                 .any(|v| v == "--session-idle-on-external-power")
         );
-        let normal = compositor_arguments(Path::new("/dev/dri/card1"), None, true);
+        let normal = compositor_arguments(Path::new("/dev/dri/card1"), Scale::ONE, None, true);
         assert!(normal.iter().any(|v| v == "--session-idle"));
         assert!(
             !normal
