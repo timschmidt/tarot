@@ -40,7 +40,8 @@ def dashboard_band(path,scale):
         # Packet 06 rows: a vertical gradient from (66,70,71) to (35,40,42).
         r,g,b=pixel
         return 33<=r<=68 and 3<=g-r<=6 and 4<=b-r<=8
-    rows=[y for y in range(min(panel),max(panel)+1)
+    # In landscape a row can reach the gesture strip with no panel below it.
+    rows=[y for y in range(min(panel),round(height-28*scale))
           if sum(row(image.getpixel((x,y))) for x in columns)>=2]
     assert rows and max(rows)-min(rows)>=24*scale,'The actual dashboard row viewport must be visible'
     top,bottom=min(rows),max(rows)+1
