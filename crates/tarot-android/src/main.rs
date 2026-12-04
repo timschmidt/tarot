@@ -10,7 +10,7 @@ use tarot_android::{
     container::{Container, GPU_DRIVERS, Guest, Host, Image},
     notice::Notice,
     run::Runner,
-    store::Store,
+    store::{App, Store},
 };
 
 #[derive(Parser)]
@@ -112,6 +112,17 @@ fn stay_awake(app: &str) -> Result<OwnedFd> {
         .into())
 }
 
+fn launch(app: &App, image: Image, notice: &mut Notice) -> Result<()> {
+    let (store, runtime) = (store()?, runtime()?);
+    if !store.base(&image.version()?).is_ready() {
+        notice.show(
+            &app.info.label,
+            "Preparing Android. This happens once and takes a few minutes.",
+        );
+    }
+    runner(&image, &store, &runtime).launch(app, &host()?)
+}
+
 fn main() -> Result<()> {
     let options = Options::parse();
     match options.command {
@@ -138,20 +149,10 @@ fn main() -> Result<()> {
             }
         }
         Command::Launch { package } => {
-            let (store, runtime) = (store()?, runtime()?);
-            let image = Image(options.image);
-            let runner = runner(&image, &store, &runtime);
-            let mut notice = Notice::new();
-            let app = store.get(&package)?;
+            let app = store()?.get(&package)?;
             let label = &app.info.label;
-            if !store.base(&image.version()?).is_ready() {
-                notice.show(
-                    label,
-                    "Preparing Android. This happens once and takes a few minutes.",
-                );
-            }
-            let result = host().and_then(|host| runner.launch(&app, &host));
-            if let Err(error) = result {
+            let mut notice = Notice::new();
+            if let Err(error) = launch(&app, Image(options.image), &mut notice) {
                 notice.show(&format!("{label} stopped"), &format!("{error:#}"));
                 return Err(error);
             }
