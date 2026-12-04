@@ -69,7 +69,7 @@ While an app holds a wake lock, the phone does not sleep. Android tells
 
 `tests/phone_android_replay.py` drives a small app of our own
 ([`android/device/check`](../android/device/check)) on the phone, through Tarot's
-real input. It passed on the Jelly Star on December 4, 2026, with Tarot r96 and image
+real input. It passed on the Jelly Star on December 4, 2026, with Tarot r97 and image
 14.20261204.191211 ([result](recordings/lepton/android-result.json)):
 
 | Area | Checked |

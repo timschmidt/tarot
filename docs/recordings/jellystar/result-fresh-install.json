@@ -6,7 +6,7 @@
   ],
   "scale": 1.5,
   "kernel": "6.12.69-4k-g86dc53cfe87f",
-  "finished": "2026-12-04T19:25:39.411680+00:00",
+  "finished": "2026-12-04T21:30:59.540354+00:00",
   "results": {
     "protected-start": {
       "passed": true,
@@ -15,7 +15,7 @@
     },
     "unlock": {
       "passed": true,
-      "seconds": 4.39,
+      "seconds": 4.51,
       "detail": null
     },
     "services": {
@@ -32,20 +32,20 @@
     },
     "views": {
       "passed": true,
-      "seconds": 3.72,
+      "seconds": 3.67,
       "detail": null
     },
     "gesture-typing": {
       "passed": true,
-      "seconds": 5.83,
+      "seconds": 5.9,
       "detail": null
     },
     "application": {
       "passed": true,
-      "seconds": 2.56,
+      "seconds": 2.88,
       "detail": {
         "app": "foot.desktop",
-        "seconds_to_card": 0.11
+        "seconds_to_card": 0.4
       }
     },
     "rotation": {
@@ -55,7 +55,7 @@
     },
     "panel-off-and-on": {
       "passed": true,
-      "seconds": 6.23,
+      "seconds": 6.27,
       "detail": null
     }
   }

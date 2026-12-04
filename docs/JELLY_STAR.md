@@ -13,8 +13,9 @@ port in the separate `jellystar` repository: postmarketOS 26.06 with an Android
 
 Checked on the handset with `tests/phone_port_replay.py` on December 4, 2026
 (the code of Tarot r92, kernel package r61 and device package r79; [result](recordings/jellystar/result.json)).
-Tarot r96 passed it again except for the sleep, which needs the cable out
-([result](recordings/jellystar/result-r96.json)):
+Tarot r97 passed it again on a fresh installation with kernel r62 and device package
+r80, except for the sleep, which needs the cable out
+([result](recordings/jellystar/result-fresh-install.json)):
 
 | Area | Result |
 | --- | --- |
@@ -60,14 +61,18 @@ with the cable in.
 
 ## Setting up a phone
 
-1. Install the port's packages and boot image as its README describes. If the
-   root filesystem was not assembled as root, run its
-   `diagnostics/check-package-modes.py`: password checks fail without the setgid
-   bit on `unix_chkpwd` and the `shadow` group on `/etc/shadow`.
+The port's README describes a fresh installation, with Tarot and its Android support
+in the image. The phone then boots into Tarot, locked, once the account has a
+password. To change an installed system instead:
+
+1. Upgrade the port's packages and boot image as its README describes. If the root
+   filesystem was not assembled as root, run its `diagnostics/check-package-modes.py`:
+   password checks fail without the setgid bit on `unix_chkpwd` and the `shadow` group
+   on `/etc/shadow`.
 2. Remove `device-unihertz-jellystar-weston`, then install `elogind`,
    `polkit-elogind`, `greetd-phrog`, `networkmanager-wifi`, `upower`,
-   `pipewire-pulse` and Tarot's packages. For Android apps add `tarot-android` and
-   `tarot-android-image`.
+   `pipewire-pulse` and Tarot's packages, with `tarot-android` and
+   `tarot-android-image` for Android apps.
 3. Give the account a password, set `cfgfile="/etc/phrog/greetd-config.toml"` in
    `/etc/conf.d/greetd`, and enable `elogind`, `networkmanager` and `greetd`.
    Disable `seatd`.

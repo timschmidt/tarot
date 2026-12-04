@@ -183,12 +183,13 @@ class Android:
         upright = self.state(package)
         text = self.file(package, 'text')
         self.replay.request('rotate', orientation='left-up')
-        wide = lambda: (now := self.state(package))['width'] > 1.4*upright['width'] and now
+        # Android starts the activity again, which knows its size only once it is laid out.
+        wide = lambda: (now := self.state(package)).get('width', 0) > 1.4*upright['width'] and now
         turned, seconds = self.wait('the turned app', wide, 15)
         time.sleep(1)
         self.replay.capture('android-landscape')
         self.replay.request('rotate', orientation='normal')
-        self.wait('the upright app', lambda: self.state(package)['width'] == upright['width'], 15)
+        self.wait('the upright app', lambda: self.state(package).get('width') == upright['width'], 15)
         assert self.file(package, 'text') == text
         return dict(seconds=seconds, width=turned['width'], height=turned['height'])
 

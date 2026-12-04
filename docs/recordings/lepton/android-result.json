@@ -1,7 +1,7 @@
 {
   "install": "",
   "first-start": {
-    "seconds_to_window": 1.7,
+    "seconds_to_window": 1.6,
     "seconds_to_text_field": 7.0
   },
   "type": null,
@@ -22,19 +22,19 @@
   },
   "saved": null,
   "second-start": {
-    "seconds_to_window": 1.7,
-    "seconds_to_text_field": 6.7
+    "seconds_to_window": 1.5,
+    "seconds_to_text_field": 6.8
   },
   "close-again": {
     "seconds": 2.5
   },
   "still-saved": null,
   "after-a-new-image": {
-    "seconds_to_window": 10.0,
-    "seconds_to_text_field": 15.4
+    "seconds_to_window": 10.1,
+    "seconds_to_text_field": 15.5
   },
   "close-last": {
-    "seconds": 2.6
+    "seconds": 2.5
   },
   "saved-across-images": null,
   "remove": ""
