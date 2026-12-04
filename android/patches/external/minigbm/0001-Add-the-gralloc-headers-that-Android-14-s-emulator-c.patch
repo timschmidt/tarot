@@ -1,0 +1,28 @@
+From f13099cbf4831d933bbde567d393ceb7ea6cd427 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Fri, 4 Dec 2026 09:42:01 -0500
+Subject: [PATCH] Add the gralloc headers that Android 14's emulator code
+ expects
+
+---
+ Android.bp | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/Android.bp b/Android.bp
+index 2c437cb..6c46a37 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -260,3 +260,10 @@ cc_library_shared {
+     defaults: ["minigbm_cros_gralloc0_defaults"],
+     shared_libs: ["libminigbm_gralloc_arcvm"],
+ }
++
++cc_library_headers {
++    name: "libminigbm_gralloc_headers",
++    host_supported: true,
++    vendor_available: true,
++    export_system_include_dirs: ["cros_gralloc"],
++}
+-- 
+2.56.1
+
