@@ -10,7 +10,10 @@ use std::{
     time::{Duration, Instant},
 };
 use tarot_core::KeyboardAction as Action;
-use tarot_wayland_egui::Graphics;
+use tarot_wayland_egui::{
+    Graphics,
+    surface_scale::{ScaleHandler, SurfaceScale},
+};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
     protocol::{
@@ -68,7 +71,7 @@ struct Locker {
     failures: u32,
     width: u32,
     height: u32,
-    scale: i32,
+    scale: SurfaceScale,
     configured: bool,
     acknowledged: bool,
     position: egui::Pos2,
@@ -207,11 +210,7 @@ impl Locker {
         }
         let surface = self.surface.as_ref().context("no lock surface")?;
         self.trace_frame("paint-start");
-        surface.set_buffer_scale(self.scale);
-        let (width, height) = (
-            self.width * self.scale as u32,
-            self.height * self.scale as u32,
-        );
+        let (width, height) = self.scale.apply(surface, self.width, self.height);
         if self.graphics.is_none() {
             self.graphics = Some(Graphics::new(&self.connection, surface, width, height)?);
         }
@@ -231,7 +230,7 @@ impl Locker {
             .viewports
             .entry(egui::ViewportId::ROOT)
             .or_default()
-            .native_pixels_per_point = Some(self.scale as f32);
+            .native_pixels_per_point = Some(self.scale.scale().factor() as f32);
         tarot_ui::prepare_pointer_input(&self.context, &input.events);
         let (clock, date) = clock();
         let retry_seconds = self.retry_at.map_or(0, |d| {
@@ -400,7 +399,7 @@ fn main() -> Result<()> {
         failures: 0,
         width: 360,
         height: 720,
-        scale: 1,
+        scale: SurfaceScale::default(),
         configured: false,
         acknowledged: false,
         position: egui::Pos2::ZERO,
@@ -432,6 +431,7 @@ fn main() -> Result<()> {
         .as_ref()
         .context("no compositor")?
         .create_surface(&state.qh, ());
+    state.scale.attach(&surface, &state.qh);
     state.role = Some(lock.get_lock_surface(&surface, output, &state.qh, ()));
     state.surface = Some(surface);
     state.lock = Some(lock);
@@ -493,7 +493,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Locker {
                 "ext_session_lock_manager_v1" => {
                     state.manager = Some(registry.bind(name, 1, qh, ()))
                 }
-                _ => {}
+                other => state.scale.bind(registry, name, other, qh),
             },
             wl_registry::Event::GlobalRemove { name } if state.output_name == Some(name) => {
                 state.closed = true;
@@ -511,15 +511,26 @@ impl Dispatch<wl_output::WlOutput, ()> for Locker {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_output::Event::Scale { factor } = event {
-            state.scale = factor.clamp(1, 4);
-            state.dirty = true;
-            state.frame_gate.configure();
-            state.warmup = 0;
-            state.trace_frame("scale");
+        // The exact scale may already be known; its own event redraws.
+        if let wl_output::Event::Scale { factor } = event
+            && state.scale.output_scale(factor)
+        {
+            state.scale_changed();
         }
     }
 }
+impl ScaleHandler for Locker {
+    fn surface_scale(&mut self) -> &mut SurfaceScale {
+        &mut self.scale
+    }
+    fn scale_changed(&mut self) {
+        self.dirty = true;
+        self.frame_gate.configure();
+        self.warmup = 0;
+        self.trace_frame("scale");
+    }
+}
+tarot_wayland_egui::delegate_surface_scale!(Locker);
 impl Dispatch<ext_session_lock_v1::ExtSessionLockV1, ()> for Locker {
     fn event(
         state: &mut Self,

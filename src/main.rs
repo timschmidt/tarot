@@ -28,6 +28,7 @@ mod metrics;
 mod network;
 mod notifications;
 mod output;
+mod pixel_element;
 mod popups;
 mod power;
 mod preferences;
@@ -93,9 +94,9 @@ pub struct Options {
     /// Physical height of the nested window.
     #[arg(long, default_value_t = 720, value_parser = clap::value_parser!(u32).range(240..=4096))]
     height: u32,
-    /// Integer output/UI scale (use 2 for the PinePhone Pro panel).
-    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=4))]
-    scale: u32,
+    /// Output/UI scale from 1 to 4 in steps of 1/120, such as 2 or 1.5.
+    #[arg(long, default_value_t)]
+    scale: tarot_core::scale::Scale,
     /// Initial orientation, overriding a saved locked orientation if supplied.
     #[arg(long)]
     orientation: Option<tarot_core::orientation::Orientation>,

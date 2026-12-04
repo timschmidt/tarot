@@ -26,6 +26,7 @@ use smithay::{
     wayland::{
         compositor::{CompositorClientState, CompositorState},
         dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufState},
+        fractional_scale::FractionalScaleManagerState,
         input_method::InputMethodManagerState,
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
@@ -59,6 +60,7 @@ pub struct Compositor {
     pub xdg_dialog_state: smithay::wayland::shell::xdg::dialog::XdgDialogState,
     pub shm_state: ShmState,
     pub viewporter_state: ViewporterState,
+    pub fractional_scale_state: FractionalScaleManagerState,
     pub dmabuf_state: DmabufState,
     pub dmabuf_global: Option<DmabufGlobal>,
     pub dmabuf_importer: Option<DmabufImporter>,
@@ -124,7 +126,7 @@ pub struct Compositor {
     pub notification_motion: tarot_core::notifications::WellMotion,
     pub output_geometry: tarot_core::orientation::OutputGeometry,
     pub sensors: Option<crate::sensors::Server>,
-    pub scale: i32,
+    pub scale: tarot_core::scale::Scale,
     pub next_window_id: u64,
     pub pointer_shell_owned: Option<bool>,
     pub shell_pointer_position: egui::Pos2,
@@ -175,6 +177,7 @@ impl Compositor {
             smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<Self>(&dh);
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
+        let fractional_scale_state = FractionalScaleManagerState::new::<Self>(&dh);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let mut seat_state = SeatState::new();
         let data_device_state = DataDeviceState::new::<Self>(&dh);
@@ -248,6 +251,7 @@ impl Compositor {
             xdg_dialog_state,
             shm_state,
             viewporter_state,
+            fractional_scale_state,
             dmabuf_state: DmabufState::new(),
             dmabuf_global: None,
             dmabuf_importer: None,
@@ -310,7 +314,7 @@ impl Compositor {
                 notification_height: 0.0,
                 keyboard_height: 0.0,
             },
-            scale: 1,
+            scale: Default::default(),
             notification_motion: Default::default(),
             output_geometry: Default::default(),
             sensors: None,

@@ -12,5 +12,7 @@ egui_glow = "=0.33.3"
 glow = "=0.16.0"
 glutin = { version = "=0.32.3", default-features = false, features = ["egl", "wayland"] }
 raw-window-handle = "=0.6.2"
+tarot-core = { path = "../tarot-core" }
 wayland-client = { version = "=0.31.15", features = ["system"] }
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 png = "0.18"

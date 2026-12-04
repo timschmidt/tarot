@@ -594,11 +594,12 @@ impl Compositor {
                 return;
             }
             if let Some(mode) = output.current_mode() {
-                let scale = output.current_scale().integer_scale().max(1) as u32;
                 let size = output.current_transform().transform_size(mode.size);
-                surface.with_pending_state(|state| {
-                    state.size = Some((size.w as u32 / scale, size.h as u32 / scale).into())
-                });
+                let size = (
+                    self.scale.cover(size.w as u32),
+                    self.scale.cover(size.h as u32),
+                );
+                surface.with_pending_state(|state| state.size = Some(size.into()));
                 surface.send_configure();
             }
         }

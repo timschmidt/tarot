@@ -77,7 +77,7 @@ impl DrmSession {
                 state.configure_output_geometry(
                     size.w as u32,
                     size.h as u32,
-                    state.scale as u32,
+                    state.scale,
                     orientation,
                 );
                 device.damage = OutputDamageTracker::from_output(&device.output);
@@ -273,7 +273,7 @@ pub fn init(
                 .unwrap_or((0, 0))
                 .into(),
             subpixel: Subpixel::Unknown,
-            make: "Pine64".into(),
+            make: "Unknown".into(),
             model: "DRM panel".into(),
         },
     );
@@ -286,7 +286,7 @@ pub fn init(
         Some(crate::output::transform(
             options.orientation.unwrap_or_default(),
         )),
-        Some(Scale::Integer(options.scale as i32)),
+        Some(Scale::Fractional(options.scale.factor())),
         Some((0, 0).into()),
     );
     output.set_preferred(wl_mode);

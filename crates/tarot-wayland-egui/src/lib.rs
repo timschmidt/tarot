@@ -1,4 +1,20 @@
 //! EGL/GLES egui rendering shared by the trusted keyboard and lock clients.
+pub mod surface_scale;
+
+#[doc(hidden)]
+pub use wayland_client;
+/// Interfaces named by [`delegate_surface_scale!`].
+#[doc(hidden)]
+pub mod protocols {
+    pub use wayland_protocols::wp::{
+        fractional_scale::v1::client::{
+            wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+            wp_fractional_scale_v1::WpFractionalScaleV1,
+        },
+        viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
+    };
+}
+
 use anyhow::{Context, Result};
 use glutin::{
     config::{Api, ConfigTemplateBuilder},

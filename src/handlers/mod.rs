@@ -14,17 +14,33 @@ use crate::Compositor;
 use smithay::input::{Seat, SeatHandler, SeatState};
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::wayland::compositor::with_states;
+use smithay::wayland::fractional_scale::{FractionalScaleHandler, with_fractional_scale};
 use smithay::wayland::output::OutputHandler;
 use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::selection::data_device::{
     ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
     set_data_device_focus,
 };
-use smithay::{delegate_data_device, delegate_output, delegate_seat, delegate_viewporter};
+use smithay::{
+    delegate_data_device, delegate_fractional_scale, delegate_output, delegate_seat,
+    delegate_viewporter,
+};
 
 // Cropping/scaling is double-buffered surface state. The normal Smithay
 // buffer-commit handler validates it and feeds the shared renderer/input view.
 delegate_viewporter!(Compositor);
+
+// Every surface is shown on the one panel, so its preferred scale never varies.
+impl FractionalScaleHandler for Compositor {
+    fn new_fractional_scale(&mut self, surface: WlSurface) {
+        let scale = self.scale.factor();
+        with_states(&surface, |states| {
+            with_fractional_scale(states, |state| state.set_preferred_scale(scale));
+        });
+    }
+}
+delegate_fractional_scale!(Compositor);
 
 impl SeatHandler for Compositor {
     type KeyboardFocus = WlSurface;

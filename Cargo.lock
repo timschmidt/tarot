@@ -3233,7 +3233,9 @@ dependencies = [
  "glutin",
  "png",
  "raw-window-handle",
+ "tarot-core",
  "wayland-client",
+ "wayland-protocols",
 ]
 
 [[package]]

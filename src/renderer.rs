@@ -1,5 +1,6 @@
 //! egui renders into an owned GLES texture, then joins native surface render elements.
 
+use crate::pixel_element::PixelElement;
 use anyhow::Result;
 use smithay::{
     backend::{
@@ -17,7 +18,7 @@ use smithay::{
     utils::{Physical, Rectangle, Size, Transform},
 };
 use std::time::{Duration, Instant};
-use tarot_core::{Command, Layout, ShellModel};
+use tarot_core::{Command, Layout, ShellModel, scale::Scale};
 
 pub struct ShellFrame<'a> {
     pub model: &'a ShellModel,
@@ -25,7 +26,7 @@ pub struct ShellFrame<'a> {
     pub presentation: &'a tarot_core::motion::Presentation,
     pub fullscreen: bool,
     pub physical: Size<i32, Physical>,
-    pub scale: i32,
+    pub scale: Scale,
     pub events: Vec<egui::Event>,
 }
 
@@ -55,7 +56,7 @@ pub struct ShellRenderer {
     painter: Option<egui_glow::Painter>,
     texture: Option<TextureRenderBuffer<GlesTexture>>,
     wallpaper: Option<TextureRenderBuffer<GlesTexture>>,
-    extent: Option<(Size<i32, Physical>, i32)>,
+    extent: Option<(Size<i32, Physical>, Scale)>,
     start: Instant,
     recovery: Option<crate::recovery::Renderer>,
     cancelled_generation: Option<u64>,
@@ -121,7 +122,7 @@ impl ShellRenderer {
             self.texture = Some(TextureRenderBuffer::from_texture(
                 renderer,
                 texture,
-                scale,
+                1,
                 Transform::Flipped180,
                 None,
             ));
@@ -130,7 +131,7 @@ impl ShellRenderer {
             self.wallpaper = Some(TextureRenderBuffer::from_texture(
                 renderer,
                 background,
-                scale,
+                1,
                 Transform::Flipped180,
                 None,
             ));
@@ -152,7 +153,7 @@ impl ShellRenderer {
             .viewports
             .entry(egui::ViewportId::ROOT)
             .or_default()
-            .native_pixels_per_point = Some(scale as f32);
+            .native_pixels_per_point = Some(scale.factor() as f32);
         let mut commands = Vec::new();
         let output = self.context.run(input, |ctx| {
             // Only retain the final pass. Effects are applied after Context::run.
@@ -198,29 +199,29 @@ impl ShellRenderer {
         Ok((commands, repaint))
     }
 
-    pub fn element(&self) -> Option<TextureRenderElement<GlesTexture>> {
+    pub fn element(&self) -> Option<PixelElement<TextureRenderElement<GlesTexture>>> {
         self.texture.as_ref().map(|texture| {
-            TextureRenderElement::from_texture_render_buffer(
+            PixelElement(TextureRenderElement::from_texture_render_buffer(
                 (0.0, 0.0),
                 texture,
                 None,
                 None,
                 None,
                 Kind::Unspecified,
-            )
+            ))
         })
     }
 
-    pub fn wallpaper_element(&self) -> Option<TextureRenderElement<GlesTexture>> {
+    pub fn wallpaper_element(&self) -> Option<PixelElement<TextureRenderElement<GlesTexture>>> {
         self.wallpaper.as_ref().map(|texture| {
-            TextureRenderElement::from_texture_render_buffer(
+            PixelElement(TextureRenderElement::from_texture_render_buffer(
                 (0.0, 0.0),
                 texture,
                 None,
                 None,
                 None,
                 Kind::Unspecified,
-            )
+            ))
         })
     }
 
@@ -237,7 +238,7 @@ impl ShellRenderer {
         &mut self,
         renderer: &mut GlowRenderer,
         physical: Size<i32, Physical>,
-        scale: i32,
+        scale: Scale,
         generation: u64,
         events: Vec<egui::Event>,
         capture: Option<&std::path::Path>,
@@ -246,7 +247,7 @@ impl ShellRenderer {
             .get_or_insert_with(crate::recovery::Renderer::new)
             .update(renderer, physical, scale, generation, events, capture)
     }
-    pub fn recovery_element(&self) -> Option<TextureRenderElement<GlesTexture>> {
+    pub fn recovery_element(&self) -> Option<PixelElement<TextureRenderElement<GlesTexture>>> {
         self.recovery.as_ref().and_then(|r| r.element())
     }
     pub fn capture_current_framebuffer(&self, size: Size<i32, Physical>) -> Result<Vec<u8>> {

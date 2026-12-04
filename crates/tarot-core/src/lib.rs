@@ -26,6 +26,7 @@ pub mod notifications;
 pub mod orientation;
 pub mod power;
 pub mod quick_launch;
+pub mod scale;
 pub mod search;
 pub mod session;
 pub mod session_idle;

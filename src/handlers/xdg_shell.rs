@@ -393,12 +393,9 @@ impl Compositor {
             .user_data()
             .get::<tarot_core::WindowId>()
             .map_or(card_area, |id| self.native_rect(*id, card_area));
-        let Some(fit) = crate::focus::RenderGeometry::new(
-            window.geometry(),
-            target,
-            1.0,
-            f64::from(self.scale),
-        ) else {
+        let Some(fit) =
+            crate::focus::RenderGeometry::new(window.geometry(), target, 1.0, self.scale.factor())
+        else {
             return;
         };
         // A client may be fitted rather than obeying its configure size. Constrain

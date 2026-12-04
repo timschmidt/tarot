@@ -1,6 +1,6 @@
 //! Compositor-owned recovery. This renderer never receives a ShellModel, client
 //! scene, credential, clipboard or ordinary-shell egui context.
-use crate::Compositor;
+use crate::{Compositor, pixel_element::PixelElement};
 use anyhow::{Context, Result};
 use smithay::{
     backend::{
@@ -18,12 +18,13 @@ use smithay::{
     utils::{Logical, Physical, Point, SERIAL_COUNTER, Size, Transform},
 };
 use std::time::{Duration, Instant};
+use tarot_core::scale::Scale;
 
 pub struct Renderer {
     context: egui::Context,
     painter: Option<egui_glow::Painter>,
     texture: Option<TextureRenderBuffer<GlesTexture>>,
-    extent: Option<(Size<i32, Physical>, i32)>,
+    extent: Option<(Size<i32, Physical>, Scale)>,
     generation: Option<u64>,
     repaint_at: Option<Instant>,
     warmup: u8,
@@ -46,7 +47,7 @@ impl Renderer {
         &mut self,
         renderer: &mut GlowRenderer,
         physical: Size<i32, Physical>,
-        scale: i32,
+        scale: Scale,
         generation: u64,
         events: Vec<egui::Event>,
         capture: Option<&std::path::Path>,
@@ -79,15 +80,15 @@ impl Renderer {
             self.texture = Some(TextureRenderBuffer::from_texture(
                 renderer,
                 texture,
-                scale,
+                1,
                 Transform::Flipped180,
                 None,
             ));
             self.extent = Some((physical, scale));
             self.generation = Some(generation);
         }
-        let width = physical.w as f32 / scale as f32;
-        let height = physical.h as f32 / scale as f32;
+        let width = physical.w as f32 / scale.factor() as f32;
+        let height = physical.h as f32 / scale.factor() as f32;
         tarot_ui::prepare_pointer_input(&self.context, &events);
         let mut input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -104,7 +105,7 @@ impl Renderer {
             .viewports
             .entry(egui::ViewportId::ROOT)
             .or_default()
-            .native_pixels_per_point = Some(scale as f32);
+            .native_pixels_per_point = Some(scale.factor() as f32);
         let mut retry = false;
         let output = self.context.run(input, |ctx| {
             retry = tarot_ui::lock_recovery::show(ctx, width, height);
@@ -184,16 +185,16 @@ impl Renderer {
         encoder.write_header()?.write_image_data(&pixels)?;
         Ok(())
     }
-    pub fn element(&self) -> Option<TextureRenderElement<GlesTexture>> {
+    pub fn element(&self) -> Option<PixelElement<TextureRenderElement<GlesTexture>>> {
         self.texture.as_ref().map(|t| {
-            TextureRenderElement::from_texture_render_buffer(
+            PixelElement(TextureRenderElement::from_texture_render_buffer(
                 (0.0, 0.0),
                 t,
                 None,
                 None,
                 None,
                 Kind::Unspecified,
-            )
+            ))
         })
     }
     pub fn destroy(&mut self, renderer: &mut GlowRenderer) {

@@ -53,7 +53,7 @@ pub fn start(
             }
         })
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
-    let pixels = (tarot_core::design::LAUNCHER_ICON * state.scale.clamp(1, 4) as f32).ceil() as u32;
+    let pixels = (tarot_core::design::LAUNCHER_ICON * state.scale.factor() as f32).ceil() as u32;
     let stop = Arc::new(AtomicBool::new(false));
     let stopping = stop.clone();
     let worker = std::thread::Builder::new()

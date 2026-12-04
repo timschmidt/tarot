@@ -1,4 +1,5 @@
 //! Single-output orientation and presentation identity, independent of graphics.
+use crate::scale::Scale;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -73,7 +74,7 @@ pub struct OutputGeometry {
     pub requested: Option<Orientation>,
     pub physical_width: u32,
     pub physical_height: u32,
-    pub scale: u32,
+    pub scale: Scale,
     pub revision: u64,
     pub presented_revision: Option<u64>,
 }
@@ -85,7 +86,7 @@ impl Default for OutputGeometry {
             requested: None,
             physical_width: 360,
             physical_height: 720,
-            scale: 1,
+            scale: Scale::ONE,
             revision: 0,
             presented_revision: None,
         }
@@ -98,8 +99,14 @@ impl OutputGeometry {
     }
 
     /// Called by the backend only when no old page flip is outstanding.
-    pub fn apply(&mut self, width: u32, height: u32, scale: u32, orientation: Orientation) -> bool {
-        assert!(width > 0 && height > 0 && scale > 0);
+    pub fn apply(
+        &mut self,
+        width: u32,
+        height: u32,
+        scale: Scale,
+        orientation: Orientation,
+    ) -> bool {
+        assert!(width > 0 && height > 0);
         self.requested = None;
         if (width, height, scale, orientation)
             == (
@@ -122,16 +129,34 @@ impl OutputGeometry {
         true
     }
 
-    pub fn logical_size(&self) -> (f64, f64) {
-        let (w, h) = if self.orientation.swaps_axes() {
+    fn oriented_pixels(&self) -> (u32, u32) {
+        if self.orientation.swaps_axes() {
             (self.physical_height, self.physical_width)
         } else {
             (self.physical_width, self.physical_height)
-        };
+        }
+    }
+
+    /// The panel's exact extent in logical units, for mapping input.
+    pub fn logical_size(&self) -> (f64, f64) {
+        let (w, h) = self.oriented_pixels();
         (
-            f64::from(w) / f64::from(self.scale),
-            f64::from(h) / f64::from(self.scale),
+            f64::from(w) / self.scale.factor(),
+            f64::from(h) / self.scale.factor(),
         )
+    }
+
+    /// Whole logical units covering the panel, for layout and surface sizes. On
+    /// a fractional scale the last unit can extend past the panel's edge.
+    pub fn layout_size(&self) -> (u32, u32) {
+        let (w, h) = self.oriented_pixels();
+        (self.scale.cover(w), self.scale.cover(h))
+    }
+
+    /// Pixels of a buffer that draws the whole layout at this scale.
+    pub fn canvas_size(&self) -> (u32, u32) {
+        let (w, h) = self.layout_size();
+        (self.scale.buffer(w), self.scale.buffer(h))
     }
 
     /// Retain the pointer's panel pixel location across output reconfiguration.
@@ -167,6 +192,23 @@ impl OutputGeometry {
 mod tests {
     use super::*;
 
+    fn scale(factor: f64) -> Scale {
+        Scale::from_factor(factor).unwrap()
+    }
+
+    #[test]
+    fn a_fractional_panel_is_covered_while_input_keeps_its_exact_extent() {
+        let mut output = OutputGeometry::default();
+        output.apply(480, 854, scale(1.5), Orientation::Normal);
+        assert_eq!(output.layout_size(), (320, 570));
+        assert_eq!(output.canvas_size(), (480, 855));
+        let (w, h) = output.logical_size();
+        assert!((w - 320.0).abs() < 1e-9 && (h - 854.0 / 1.5).abs() < 1e-9);
+        output.apply(480, 854, scale(1.5), Orientation::LeftUp);
+        assert_eq!(output.layout_size(), (570, 320));
+        assert_eq!(output.canvas_size(), (855, 480));
+    }
+
     #[test]
     fn non_square_panel_corners_and_inverse_agree() {
         let cases = [
@@ -177,7 +219,7 @@ mod tests {
         ];
         for (orientation, first, last) in cases {
             let mut output = OutputGeometry::default();
-            output.apply(720, 1440, 2, orientation);
+            output.apply(720, 1440, scale(2.0), orientation);
             let (w, h) = output.logical_size();
             let (x, y) = orientation.map_normalized(0.0, 0.0);
             assert_eq!((x * w, y * h), first);
@@ -202,7 +244,7 @@ mod tests {
         assert_eq!(output.orientation, Orientation::Normal);
         assert_eq!(output.logical_size(), (360.0, 720.0));
         assert!(output.blocks_unlock());
-        output.apply(360, 720, 1, Orientation::LeftUp);
+        output.apply(360, 720, scale(1.0), Orientation::LeftUp);
         assert_eq!(output.logical_size(), (720.0, 360.0));
         assert!(!output.presented(0));
         assert!(output.blocks_unlock());
@@ -214,9 +256,9 @@ mod tests {
     fn resize_and_scale_require_new_proof_but_repeated_configuration_does_not() {
         let mut output = OutputGeometry::default();
         output.presented(0);
-        assert!(!output.apply(360, 720, 1, Orientation::Normal));
+        assert!(!output.apply(360, 720, scale(1.0), Orientation::Normal));
         assert!(!output.blocks_unlock());
-        output.apply(720, 1440, 2, Orientation::Normal);
+        output.apply(720, 1440, scale(2.0), Orientation::Normal);
         assert_eq!(output.logical_size(), (360.0, 720.0));
         assert!(output.blocks_unlock());
         output.presented(output.revision);
@@ -228,15 +270,15 @@ mod tests {
     #[test]
     fn stationary_pointer_keeps_its_panel_pixel_position() {
         let mut normal = OutputGeometry::default();
-        normal.apply(720, 1440, 2, Orientation::Normal);
+        normal.apply(720, 1440, scale(2.0), Orientation::Normal);
         let mut rotated = normal.clone();
-        rotated.apply(720, 1440, 2, Orientation::LeftUp);
+        rotated.apply(720, 1440, scale(2.0), Orientation::LeftUp);
         let point = rotated.reproject_pointer(&normal, 100.0, 200.0);
         assert_eq!(point, (520.0, 100.0));
         let restored = normal.reproject_pointer(&rotated, point.0, point.1);
         assert!((restored.0 - 100.0).abs() < 1e-10 && (restored.1 - 200.0).abs() < 1e-10);
         let mut scaled = normal.clone();
-        scaled.apply(720, 1440, 1, Orientation::Normal);
+        scaled.apply(720, 1440, scale(1.0), Orientation::Normal);
         assert_eq!(
             scaled.reproject_pointer(&normal, 100.0, 200.0),
             (200.0, 400.0)

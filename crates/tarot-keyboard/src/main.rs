@@ -19,6 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tarot_ui::keyboard::terminal::{Controls as TerminalControls, Key as TerminalKey, Modifiers};
+use tarot_wayland_egui::surface_scale::{ScaleHandler, SurfaceScale};
 use unicode_segmentation::UnicodeSegmentation;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
@@ -76,7 +77,7 @@ struct Keyboard {
     terminal_masks: terminal::Masks,
     width: u32,
     height: u32,
-    scale: i32,
+    scale: SurfaceScale,
     configured: bool,
     active: bool,
     /// Shown by the Keyboard button for a client without text-input support
@@ -127,7 +128,7 @@ impl Keyboard {
             terminal_masks: terminal::Masks::default(),
             width: 360,
             height: 240,
-            scale: 1,
+            scale: SurfaceScale::default(),
             configured: false,
             active: false,
             key_mode: false,
@@ -223,7 +224,7 @@ impl Keyboard {
         layer.set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::None);
         layer.set_exclusive_zone(height as i32);
         layer.set_margin(0, 0, 28, 0);
-        surface.set_buffer_scale(self.scale);
+        self.scale.attach(&surface, &self.qh);
         surface.commit();
         self.surface = Some(surface);
         self.layer = Some(layer);
@@ -235,6 +236,7 @@ impl Keyboard {
         self.terminal_controls.reset();
         // EGL owns a wl_egl_window wrapping this surface. Destroy it first.
         self.graphics = None;
+        self.scale.detach();
         if let Some(layer) = self.layer.take() {
             layer.destroy();
         }
@@ -409,11 +411,7 @@ impl Keyboard {
         let Some(surface) = self.surface.as_ref() else {
             return Ok(());
         };
-        surface.set_buffer_scale(self.scale);
-        let (width, height) = (
-            self.width * self.scale as u32,
-            self.height * self.scale as u32,
-        );
+        let (width, height) = self.scale.apply(surface, self.width, self.height);
         if self.graphics.is_none() {
             self.graphics = Some(graphics::Graphics::new(
                 &self.connection,
@@ -437,7 +435,7 @@ impl Keyboard {
             .viewports
             .entry(egui::ViewportId::ROOT)
             .or_default()
-            .native_pixels_per_point = Some(self.scale as f32);
+            .native_pixels_per_point = Some(self.scale.scale().factor() as f32);
         let frame_events = input.events.len();
         let numeric = matches!(self.purpose, 2 | 3 | 4 | 9);
         let secure = self.secure();
@@ -701,7 +699,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Keyboard {
                 "zwp_virtual_keyboard_manager_v1" => {
                     state.virtual_manager = Some(registry.bind(name, 1, qh, ()))
                 }
-                _ => {}
+                other => state.scale.bind(registry, name, other, qh),
             }
         }
     }
@@ -715,13 +713,23 @@ impl Dispatch<wl_output::WlOutput, ()> for Keyboard {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_output::Event::Scale { factor } = event {
-            state.scale = factor.clamp(1, 4);
-            state.warmup_frames = 0;
-            state.dirty = true;
+        if let wl_output::Event::Scale { factor } = event
+            && state.scale.output_scale(factor)
+        {
+            state.scale_changed();
         }
     }
 }
+impl ScaleHandler for Keyboard {
+    fn surface_scale(&mut self) -> &mut SurfaceScale {
+        &mut self.scale
+    }
+    fn scale_changed(&mut self) {
+        self.warmup_frames = 0;
+        self.dirty = true;
+    }
+}
+tarot_wayland_egui::delegate_surface_scale!(Keyboard);
 impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for Keyboard {
     fn event(
         state: &mut Self,

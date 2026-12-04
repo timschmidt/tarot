@@ -22,7 +22,7 @@ impl Compositor {
         &mut self,
         width: u32,
         height: u32,
-        scale: u32,
+        scale: tarot_core::scale::Scale,
         orientation: Orientation,
     ) -> bool {
         let previous = self.output_geometry.clone();
@@ -69,8 +69,8 @@ impl Compositor {
             }
             pointer.frame(self);
         }
-        let (width, height) = self.output_geometry.logical_size();
-        self.scale = scale as i32;
+        let (width, height) = self.output_geometry.layout_size();
+        self.scale = scale;
         self.layout = Layout {
             width: width as f32,
             height: height as f32,
@@ -78,7 +78,7 @@ impl Compositor {
             keyboard_height: 0.0,
         };
         if let Some(keyboard) = &mut self.keyboard {
-            keyboard.height = keyboard.height.clamp(1, (height * 0.5).max(1.0) as i32);
+            keyboard.height = keyboard.height.clamp(1, (height / 2).max(1) as i32);
         }
         self.refresh_keyboard();
         let now = self.start_time.elapsed();
@@ -113,10 +113,7 @@ impl Compositor {
             .output_geometry
             .orientation
             .map_normalized(normalized.x, normalized.y);
-        (
-            x * f64::from(self.layout.width),
-            y * f64::from(self.layout.height),
-        )
-            .into()
+        let (width, height) = self.output_geometry.logical_size();
+        (x * width, y * height).into()
     }
 }

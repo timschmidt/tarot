@@ -1,4 +1,6 @@
-use crate::{CalloopData, Compositor, Options, renderer::ShellRenderer};
+use crate::{
+    CalloopData, Compositor, Options, pixel_element::PixelElement, renderer::ShellRenderer,
+};
 use anyhow::Result;
 use smithay::{
     backend::{
@@ -34,14 +36,14 @@ type TransformedCardElement =
 type CardElement = CropRenderElement<crate::card_renderer::Masked<TransformedCardElement>>;
 smithay::backend::renderer::element::render_elements! {
     pub RecoveryElement<=GlowRenderer>;
-    Texture=TextureRenderElement<GlesTexture>,
+    Texture=PixelElement<TextureRenderElement<GlesTexture>>,
 }
 smithay::backend::renderer::element::render_elements! {
     pub SceneElement<=GlowRenderer>;
     Card=CardElement,
     Fill=CropRenderElement<crate::card_renderer::FilledCard>,
     Shadow=CropRenderElement<PixelShaderElement>,
-    Chrome=TextureRenderElement<GlesTexture>,
+    Chrome=PixelElement<TextureRenderElement<GlesTexture>>,
     Keyboard=CropRenderElement<WaylandSurfaceRenderElement<GlowRenderer>>,
     Lock=WaylandSurfaceRenderElement<GlowRenderer>,
     Recovery=RecoveryElement,
@@ -67,7 +69,7 @@ impl NestedSession {
                 state.configure_output_geometry(
                     size.w as u32,
                     size.h as u32,
-                    state.scale as u32,
+                    state.scale,
                     orientation,
                 );
             }
@@ -116,7 +118,7 @@ pub fn init(
         size: backend.borrow().window_size(),
         refresh: 60_000,
     };
-    let scale = options.scale as i32;
+    let scale = options.scale;
     data.state.frame_clock =
         tarot_core::frame::FrameClock::from_refresh_millihz(mode.refresh.max(1) as u32);
     let output = Output::new(
@@ -132,7 +134,7 @@ pub fn init(
     output.change_current_state(
         Some(mode),
         Some(nested_transform(options.orientation.unwrap_or_default())),
-        Some(Scale::Integer(scale)),
+        Some(Scale::Fractional(scale.factor())),
         Some((0, 0).into()),
     );
     output.set_preferred(mode);
@@ -170,7 +172,7 @@ pub fn init(
                     state.configure_output_geometry(
                         size.w as u32,
                         size.h as u32,
-                        scale as u32,
+                        scale,
                         orientation,
                     );
                     state.ui_dirty = true;
@@ -293,6 +295,8 @@ pub fn build_scene(
     size: smithay::utils::Size<i32, Physical>,
 ) -> Result<(Vec<SceneElement>, Vec<tarot_core::Command>)> {
     let mut commands = Vec::new();
+    let (width, height) = state.output_geometry.canvas_size();
+    let canvas = (width as i32, height as i32).into();
     state.check_locker();
     if state.protected() {
         state.configure_lock_surface();
@@ -308,7 +312,7 @@ pub fn build_scene(
             let capture = state.protection.recovery_capture.take();
             let (retry, repaint, capture_error) = shell.update_recovery(
                 renderer,
-                size,
+                canvas,
                 state.scale,
                 state.protection.gate.generation,
                 std::mem::take(&mut state.protection.recovery_events),
@@ -353,7 +357,7 @@ pub fn build_scene(
                     renderer,
                     &surface,
                     (0, 0),
-                    state.scale as f64,
+                    state.scale.factor(),
                     1.0,
                     smithay::backend::renderer::element::Kind::Unspecified,
                 )
@@ -376,7 +380,7 @@ pub fn build_scene(
                 layout: state.layout,
                 presentation: &state.presentation,
                 fullscreen: state.fullscreen_chrome(),
-                physical: size,
+                physical: canvas,
                 scale: state.scale,
                 events: std::mem::take(&mut state.ui_events),
             },
@@ -413,23 +417,23 @@ pub fn build_scene(
             keyboard.layer.render_elements(
                 renderer,
                 (
-                    (rect.x * state.scale as f32).round() as i32,
-                    (rect.y * state.scale as f32).round() as i32,
+                    (rect.x * state.scale.factor() as f32).round() as i32,
+                    (rect.y * state.scale.factor() as f32).round() as i32,
                 )
                     .into(),
-                f64::from(state.scale).into(),
+                state.scale.factor().into(),
                 1.0,
             );
         let clip = Rectangle::<i32, smithay::utils::Logical>::new(
             origin,
             (rect.width as i32, rect.height as i32).into(),
         )
-        .to_physical_precise_round(f64::from(state.scale));
+        .to_physical_precise_round(state.scale.factor());
         scene.extend(
             elements
                 .into_iter()
                 .filter_map(|element| {
-                    CropRenderElement::from_element(element, f64::from(state.scale), clip)
+                    CropRenderElement::from_element(element, state.scale.factor(), clip)
                 })
                 .map(SceneElement::Keyboard),
         );
@@ -438,7 +442,7 @@ pub fn build_scene(
         scene.push(SceneElement::Chrome(chrome));
     }
     let content = state.layout.content();
-    let output_scale = f64::from(state.scale);
+    let output_scale = state.scale.factor();
     let content_clip: Rectangle<i32, Physical> = Rectangle::new(
         (
             (f64::from(content.x) * output_scale).round() as i32,
@@ -499,7 +503,7 @@ pub fn build_scene(
         let Some(visual) = state.presentation.window(owner) else {
             continue;
         };
-        let scale = state.scale as f64;
+        let scale = state.scale.factor();
         let visual = *visual;
         let fullscreen = state.fullscreen_window(owner);
         let content_clip = if fullscreen {
