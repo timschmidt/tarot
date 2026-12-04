@@ -76,4 +76,4 @@ set -e
 m ${KEEP_GOING:+-k} -j"$JOBS" systemimage vendorimage
 set -u
 
-BUILD_NUMBER=$(get_build_var BUILD_NUMBER) bash /tarot/package-inside.sh "$OUT"
+bash /tarot/package-inside.sh "$OUT"

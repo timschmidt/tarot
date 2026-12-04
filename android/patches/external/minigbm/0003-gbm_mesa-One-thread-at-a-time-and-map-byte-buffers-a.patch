@@ -1,0 +1,130 @@
+From b941d7fdf9a8b372782d0e6bccfcfc88023112c1 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Fri, 4 Dec 2026 12:30:48 -0500
+Subject: [PATCH 3/3] gbm_mesa: One thread at a time, and map byte buffers as
+ they were allocated
+
+Two allocations at once crashed Mesa. Byte buffers are allocated as rows of 4096
+bytes but were imported as one row, which Panfrost refuses.
+---
+ gbm_mesa_driver/gbm_mesa_internals.cpp | 21 +++++++++++++++------
+ gbm_mesa_driver/gbm_mesa_wrapper.cpp   |  9 +++++++++
+ 2 files changed, 24 insertions(+), 6 deletions(-)
+
+diff --git a/gbm_mesa_driver/gbm_mesa_internals.cpp b/gbm_mesa_driver/gbm_mesa_internals.cpp
+index 9b3bf48..b6f174a 100644
+--- a/gbm_mesa_driver/gbm_mesa_internals.cpp
++++ b/gbm_mesa_driver/gbm_mesa_internals.cpp
+@@ -302,6 +302,17 @@ static void gbm_mesa_inode_to_handle(struct bo *bo)
+ 	}
+ }
+ 
++/* Some mesa drivers may not support 1D allocations. A row of bytes is kept as a
++ * linear 2D texture with a width of 4096 instead, which is the same memory. */
++template <typename T> static bool fold_bytes(uint32_t drm_format, T *width, T *height)
++{
++	if (drm_format != DRM_FORMAT_R8 || *height != 1)
++		return false;
++	*height = DIV_ROUND_UP(*width, 4096);
++	*width = 4096;
++	return true;
++}
++
+ int gbm_mesa_bo_create(struct bo *bo, uint32_t width, uint32_t height, uint32_t format,
+ 		       uint64_t use_flags)
+ {
+@@ -343,12 +354,7 @@ int gbm_mesa_bo_create(struct bo *bo, uint32_t width, uint32_t height, uint32_t
+ 		drv_logv("Unable to allocate 0x%08x format, allocate as 1D buffer", format);
+ 	}
+ 
+-	if (alloc_args.drm_format == DRM_FORMAT_R8 && alloc_args.height == 1) {
+-		/* Some mesa drivers may not support 1D allocations.
+-		 * Use 2D texture with 4096 width instead.
+-		 */
+-		alloc_args.height = DIV_ROUND_UP(alloc_args.width, 4096);
+-		alloc_args.width = 4096;
++	if (fold_bytes(alloc_args.drm_format, &alloc_args.width, &alloc_args.height)) {
+ 		drv_logv("Allocate 1D buffer as %dx%d R8 2D texture", alloc_args.width,
+ 			 alloc_args.height);
+ 	}
+@@ -423,6 +429,7 @@ int gbm_mesa_bo_import(struct bo *bo, struct drv_import_fd_data *data)
+ 			s_height = 1;
+ 			s_format = DRM_FORMAT_R8;
+ 		}
++		fold_bytes(s_format, &s_width, &s_height);
+ 		if (s_format == DRM_FORMAT_YVU420_ANDROID) {
+ 			s_width /= 2;
+ 			s_height += data->height / 2;
+@@ -472,7 +479,9 @@ void *gbm_mesa_bo_map(struct bo *bo, struct vma *vma, size_t plane, uint32_t map
+ 	if (wr->get_gbm_format(s_format) == 0) {
+ 		s_width = bo->meta.total_size;
+ 		s_height = 1;
++		s_format = DRM_FORMAT_R8;
+ 	}
++	fold_bytes(s_format, &s_width, &s_height);
+ 	if (s_format == DRM_FORMAT_YVU420_ANDROID) {
+ 		s_width /= 2;
+ 		s_height += bo->meta.height / 2;
+diff --git a/gbm_mesa_driver/gbm_mesa_wrapper.cpp b/gbm_mesa_driver/gbm_mesa_wrapper.cpp
+index fb5af2b..fba79a0 100644
+--- a/gbm_mesa_driver/gbm_mesa_wrapper.cpp
++++ b/gbm_mesa_driver/gbm_mesa_wrapper.cpp
+@@ -16,6 +16,7 @@
+ 
+ #define LOG_TAG "GBM-MESA-WRAPPER"
+ 
++#include <mutex>
+ #include <gbm.h>
+ 
+ #include "../drv.h"
+@@ -62,6 +63,9 @@ static const struct {
+ 
+ static std::unordered_map<uint32_t, std::vector<uint64_t>> gbm_format_modifiers_map;
+ 
++/* A GBM device has one context, which only one thread may use at a time. */
++static std::mutex gbm_mutex;
++
+ static std::vector<uint64_t> get_supported_modifiers(struct gbm_device *gbm, uint32_t format) {
+ 	if (gbm_format_modifiers_map.find(format) != gbm_format_modifiers_map.end()) {
+ 		return gbm_format_modifiers_map[format];
+@@ -120,6 +124,7 @@ static void gbm_mesa_dev_destroy(struct gbm_device *gbm)
+ // ALLOCATOR_ONLY!
+ static int gbm_mesa_alloc(struct alloc_args *args)
+ {
++	std::lock_guard<std::mutex> lock(gbm_mutex);
+ 	struct gbm_bo *bo = NULL;
+ 
+ 	uint32_t gbm_format = get_gbm_mesa_format(args->drm_format);
+@@ -198,6 +203,7 @@ static struct gbm_bo *gbm_import(struct gbm_device *gbm, int buf_fd, uint32_t wi
+ 				 uint32_t height, uint32_t stride, uint64_t modifier,
+ 				 uint32_t drm_format)
+ {
++	std::lock_guard<std::mutex> lock(gbm_mutex);
+ 	struct gbm_bo *bo = NULL;
+ 	struct gbm_import_fd_modifier_data data = {
+ 		.width = width,
+@@ -216,11 +222,13 @@ static struct gbm_bo *gbm_import(struct gbm_device *gbm, int buf_fd, uint32_t wi
+ 
+ static void gbm_free(struct gbm_bo *bo)
+ {
++	std::lock_guard<std::mutex> lock(gbm_mutex);
+ 	gbm_bo_destroy(bo);
+ }
+ 
+ static void gbm_map(struct gbm_bo *bo, int w, int h, void **addr, void **map_data)
+ {
++	std::lock_guard<std::mutex> lock(gbm_mutex);
+ 	int flags = GBM_BO_TRANSFER_READ | GBM_BO_TRANSFER_WRITE;
+ 
+ 	uint32_t stride = 0;
+@@ -233,6 +241,7 @@ static void gbm_map(struct gbm_bo *bo, int w, int h, void **addr, void **map_dat
+ 
+ static void gbm_unmap(struct gbm_bo *bo, void *map_data)
+ {
++	std::lock_guard<std::mutex> lock(gbm_mutex);
+ 	gbm_bo_unmap(bo, map_data);
+ }
+ 
+-- 
+2.56.1
+

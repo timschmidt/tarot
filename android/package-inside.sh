@@ -19,7 +19,8 @@ flatten_modules() {
 }
 
 # Lepton's image can choose between Qualcomm and software drivers. A phone image
-# has one: Mesa's, with its buffers allocated through Mesa as well.
+# has one: Mesa's, with its buffers allocated through Mesa as well. The tracing
+# service goes too; it needs kernel files that a container does not get.
 choose_graphics() {
     local vendor=$1/vendor init=$1/vendor/etc/init manifest=$1/vendor/etc/vintf/manifest
     local service=android.hardware.graphics.allocator@4.0-service.minigbm_gbm_mesa
@@ -28,6 +29,8 @@ choose_graphics() {
         "$init"/vendor.qti.hardware.display.allocator-service.rc \
         "$vendor"/bin/hw/android.hardware.graphics.allocator@2.0-service \
         "$init"/android.hardware.graphics.allocator@2.0-service.rc \
+        "$vendor"/bin/hw/android.hardware.atrace@1.0-service \
+        "$init"/android.hardware.atrace@1.0-service.rc "$manifest"/*atrace* \
         "$manifest"/*qti* "$manifest"/android.hardware.graphics.{allocator,mapper}@4.0.xml
     test -x "$vendor/bin/hw/$service"
     mkdir -p "$manifest"
@@ -72,5 +75,5 @@ touch "$root/vendor/waydroid.prop" "$root/vendor/etc/init/lepton_app_launch.rc"
 chmod -R u+w,a+rX "$root"
 rm -rf /output/rootfs && mv "$root" /output/rootfs
 cp /lepton/compat_tool/liblepton/lepton.seccomp.json /output/seccomp.json
-printf '%s %s\n' "$BUILD_NUMBER" "$(cat out/patches/* | sha256sum | cut -c1-12)" > /output/version
+printf '%s %s\n' "$(date -u +%Y%m%d%H%M%S)" "$(cat out/patches/* | sha256sum | cut -c1-12)" > /output/version
 du -sh /output/rootfs

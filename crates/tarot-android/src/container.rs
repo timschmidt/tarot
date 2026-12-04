@@ -123,10 +123,13 @@ pub fn name(package: &str) -> String {
 impl Container<'_> {
     /// Files the container reads, relative to the runtime directory.
     pub fn files(&self) -> Vec<(&'static str, Vec<u8>)> {
-        let script = match self.guest {
+        let mut script = match self.guest {
             Guest::Base(_) => String::new(),
             Guest::App { app, .. } => init_script(&app.info),
         };
+        if self.host.kernel_log.is_some() {
+            script.push_str(LOG_SCRIPT);
+        }
         vec![
             ("tarot.prop", self.properties().into_bytes()),
             ("tarot.rc", script.into_bytes()),
@@ -285,6 +288,18 @@ fn bind(source: &Path, target: &str, mode: &str) -> [OsString; 2] {
     mount.push(format!(",destination={target},{mode}"));
     ["--mount".into(), mount]
 }
+
+/// For diagnosis: Android's own log, in `tarot-log` in its data.
+const LOG_SCRIPT: &str = "\
+service tarot-log /system/bin/logcat -b all -v threadtime -f /data/tarot-log
+    user root
+    group root log
+    oneshot
+    disabled
+
+on post-fs-data
+    start tarot-log
+";
 
 /// Open the app once Android has booted and has it installed.
 fn init_script(info: &Info) -> String {

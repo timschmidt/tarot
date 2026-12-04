@@ -1,4 +1,4 @@
-From 44423b73ef7f25798d4ec3d2d325bd46eb5868e4 Mon Sep 17 00:00:00 2001
+From 7531937a60072cfb1a71d343b05ed9d1155f85b3 Mon Sep 17 00:00:00 2001
 From: build <build@localhost>
 Date: Fri, 4 Dec 2026 12:14:19 -0500
 Subject: [PATCH] libprocessgroup: Do without control groups that cannot be
@@ -8,9 +8,25 @@ Android's own path for kernels without control groups covers the rest.
 
 Change-Id: I7a6775373bd426b9aeb29a3b22f97fdee7d48cbe
 ---
+ init/init.cpp                    | 4 +++-
  libprocessgroup/processgroup.cpp | 7 ++++++-
- 1 file changed, 6 insertions(+), 1 deletion(-)
+ 2 files changed, 9 insertions(+), 2 deletions(-)
 
+diff --git a/init/init.cpp b/init/init.cpp
+index 994f79c..45bacb3 100644
+--- a/init/init.cpp
++++ b/init/init.cpp
+@@ -636,7 +636,9 @@ static Result<void> wait_for_coldboot_done_action(const BuiltinArguments& args)
+ }
+ 
+ static Result<void> SetupCgroupsAction(const BuiltinArguments&) {
+-    if (!CgroupsAvailable()) {
++    // The table of controllers is written even if their groups are not for us;
++    // netd looks up the hierarchy's root in it.
++    if (access("/proc/cgroups", F_OK) != 0) {
+         LOG(INFO) << "Cgroups support in kernel is not enabled";
+         return {};
+     }
 diff --git a/libprocessgroup/processgroup.cpp b/libprocessgroup/processgroup.cpp
 index 94d9502..228810f 100644
 --- a/libprocessgroup/processgroup.cpp

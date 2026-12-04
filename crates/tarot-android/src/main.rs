@@ -19,7 +19,8 @@ struct Options {
     /// The installed Android image.
     #[arg(long, default_value = "/usr/share/lepton", global = true)]
     image: PathBuf,
-    /// Keep Android's early log in this file, for diagnosis.
+    /// For diagnosis: keep Android's early log in this file, and its own log
+    /// as `tarot-log` in its data.
     #[arg(long, global = true)]
     kernel_log: Option<PathBuf>,
     #[command(subcommand)]
