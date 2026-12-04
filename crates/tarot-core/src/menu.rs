@@ -183,7 +183,7 @@ pub fn items(model: &ShellModel) -> Vec<Item> {
             Item::submenu("Power & display", Page(SystemPage::Power)),
             Item::new("Notifications", Notifications),
         ];
-        if model.android.available {
+        if model.android.available || model.android_apps().next().is_some() {
             rows.insert(4, Item::submenu("Android apps", Page(SystemPage::Android)));
         }
         if model.lock_available {

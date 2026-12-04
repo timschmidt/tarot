@@ -301,43 +301,80 @@ fn power_controls(
         });
 }
 
-/// Android apps through Waydroid. The page is offered only where Waydroid is
-/// installed and initialised; the switch shows the saved choice.
+/// Android apps: those installed with `tarot-android`, and Waydroid's background
+/// session where Waydroid is set up.
 fn android_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) {
-    let android = &model.android;
     egui::ScrollArea::vertical()
         .id_salt("android_controls")
         .max_height(ui.available_height().max(1.0))
         .show(ui, |ui| {
-            if !android.available {
+            let installed = model.android_apps().next().is_some();
+            if !model.android.available && !installed {
                 ui.label("Android apps are not set up on this phone.");
                 return;
             }
-            let mut keep_ready = android.keep_ready;
-            ui.scope(|ui| {
-                ui.spacing_mut().interact_size.y = 44.0;
-                if ui.switch(&mut keep_ready, "Keep Android ready").changed() {
-                    commands.push(Command::KeepAndroidReady(keep_ready));
-                }
-            });
-            ui.label(
-                egui::RichText::new(
-                    "Starts Android in the background after you log in, so Android apps \
-                     open quickly. Uses about 1.4 GB of memory.",
-                )
-                .color(crate::theme::SECONDARY),
-            );
-            if android.settings_available {
-                if android.settings_error.is_some() {
-                    ui.colored_label(
-                        crate::theme::ERROR_ON_DARK,
-                        "Settings could not be saved. Changes apply until logout.",
-                    );
-                } else if !android.settings_saved {
-                    ui.label("Saving settings…");
-                }
+            for app in model.android_apps() {
+                ui.push_id(&app.id, |ui| installed_app(ui, model, app, commands));
+            }
+            if model.android.available {
+                keep_ready(ui, &model.android, commands);
             }
         });
+}
+
+fn installed_app(
+    ui: &mut egui::Ui,
+    model: &ShellModel,
+    app: &tarot_core::Application,
+    commands: &mut Vec<Command>,
+) {
+    use tarot_core::android::AppAction;
+    let mut button = |ui: &mut egui::Ui, label: String, action: AppAction| {
+        let size = egui::vec2(ui.available_width(), 48.0);
+        if ui.add(egui::Button::new(label).min_size(size)).clicked() {
+            commands.push(Command::AndroidApp(action));
+        }
+    };
+    if model.android.removing.as_ref() != Some(&app.id) {
+        let label = format!("Remove {}…", app.name);
+        button(ui, label, AppAction::AskRemove(app.id.clone()));
+        return;
+    }
+    ui.label(format!("Remove {} and everything saved in it?", app.name));
+    let remove = AppAction::ConfirmRemove(app.id.clone());
+    button(ui, format!("Remove {}", app.name), remove);
+    button(ui, format!("Keep {}", app.name), AppAction::Keep);
+}
+
+fn keep_ready(
+    ui: &mut egui::Ui,
+    android: &tarot_core::android::Snapshot,
+    commands: &mut Vec<Command>,
+) {
+    let mut keep_ready = android.keep_ready;
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 44.0;
+        if ui.switch(&mut keep_ready, "Keep Android ready").changed() {
+            commands.push(Command::KeepAndroidReady(keep_ready));
+        }
+    });
+    ui.label(
+        egui::RichText::new(
+            "Starts Android in the background after you log in, so Android apps \
+             open quickly. Uses about 1.4 GB of memory.",
+        )
+        .color(crate::theme::SECONDARY),
+    );
+    if android.settings_available {
+        if android.settings_error.is_some() {
+            ui.colored_label(
+                crate::theme::ERROR_ON_DARK,
+                "Settings could not be saved. Changes apply until logout.",
+            );
+        } else if !android.settings_saved {
+            ui.label("Saving settings…");
+        }
+    }
 }
 
 fn timeout_label(seconds: u32) -> String {

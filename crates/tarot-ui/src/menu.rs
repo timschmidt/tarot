@@ -978,6 +978,49 @@ mod tests {
     }
 
     #[test]
+    fn installed_android_apps_are_removed_in_two_touches() {
+        use tarot_core::android::AppAction;
+        let ctx = egui::Context::default();
+        let size = Vec2::new(360.0, 720.0);
+        let mut model = ShellModel::default();
+        let id = "android.org.example.notes.desktop".to_owned();
+        model.set_applications(vec![tarot_core::Application {
+            id: id.clone(),
+            name: "Notes".into(),
+            description: String::new(),
+            icon: None,
+            keywords: Vec::new(),
+            unavailable: None,
+        }]);
+        model.apply(Command::Menu(Action::ToggleDevice));
+        let tap = |model: &mut ShellModel, label: &str| {
+            let target = position(&settle(&ctx, model, size), label);
+            let mut commands = render(&ctx, model, size, vec![Event::PointerMoved(target)]).0;
+            commands.extend(render(&ctx, model, size, vec![button(target, true)]).0);
+            commands.extend(render(&ctx, model, size, vec![button(target, false)]).0);
+            for command in commands.clone() {
+                model.apply(command);
+            }
+            commands
+        };
+        // Offered without Waydroid, and then without its switch.
+        tap(&mut model, "Android apps");
+        assert_eq!(model.system_page, SystemPage::Android);
+        tap(&mut model, "Remove Notes…");
+        position(
+            &settle(&ctx, &model, size),
+            "Remove Notes and everything saved in it?",
+        );
+        tap(&mut model, "Keep Notes");
+        assert_eq!(model.android.removing, None);
+        tap(&mut model, "Remove Notes…");
+        assert_eq!(
+            tap(&mut model, "Remove Notes"),
+            [Command::AndroidApp(AppAction::ConfirmRemove(id))]
+        );
+    }
+
+    #[test]
     fn system_sleep_switch_reflects_observed_policy_and_emits_one_request() {
         use tarot_core::display::SleepPolicySnapshot;
         let ctx = egui::Context::default();

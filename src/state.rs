@@ -807,6 +807,11 @@ impl Compositor {
                         let _ = sender.send(crate::apps::AppEvent::AndroidSession(session));
                     }
                 }
+                Effect::RemoveAndroidApp(package) => {
+                    if let Some(sender) = &self.app_events {
+                        let _ = sender.send(crate::apps::AppEvent::RemoveAndroidApp(package));
+                    }
+                }
                 Effect::Lock => {
                     if let Err(error) = self.request_lock() {
                         tracing::warn!(%error,"lock request rejected");

@@ -5,6 +5,7 @@
 use std::{ffi::OsStr, os::unix::fs::PermissionsExt, path::Path, process::Command};
 use tarot_core::android::Session;
 
+const TAROT_ANDROID: &str = "/usr/bin/tarot-android";
 const WAYDROID: &str = "/usr/bin/waydroid";
 /// Written by `waydroid init`; Waydroid cannot start a session without it.
 const CONFIG: &str = "/var/lib/waydroid/waydroid.cfg";
@@ -35,6 +36,12 @@ pub(super) fn command(session: Session, wayland_display: &OsStr) -> Command {
     command
 }
 
+pub(super) fn removal(package: &str, wayland_display: &OsStr) -> Command {
+    let mut command = super::session_command(OsStr::new(TAROT_ANDROID), wayland_display);
+    command.args(["remove", package]);
+    command
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -54,6 +61,14 @@ mod tests {
         assert!(!installed_at(&program, &config), "not initialised");
         std::fs::create_dir(&config).unwrap();
         assert!(!installed_at(&program, &config));
+    }
+
+    #[test]
+    fn removal_names_only_the_package() {
+        let command = removal("org.example.notes", OsStr::new("wayland-7"));
+        assert_eq!(command.get_program(), TAROT_ANDROID);
+        let arguments: Vec<_> = command.get_args().collect();
+        assert_eq!(arguments, ["remove", "org.example.notes"]);
     }
 
     #[test]

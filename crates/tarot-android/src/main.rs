@@ -54,7 +54,7 @@ fn store() -> Result<Store> {
 }
 
 fn host() -> Result<Host> {
-    let runtime = variable("XDG_RUNTIME_DIR").context("no session runtime directory")?;
+    let runtime = runtime()?;
     let display = std::env::var_os("WAYLAND_DISPLAY").context("no Wayland session")?;
     let (render_node, graphics) = std::fs::read_dir("/sys/class/drm")?
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
@@ -80,6 +80,20 @@ fn host() -> Result<Host> {
             Some(path.split_once("zoneinfo/")?.1.to_owned())
         }),
     })
+}
+
+fn runtime() -> Result<PathBuf> {
+    variable("XDG_RUNTIME_DIR").context("no session runtime directory")
+}
+
+fn runner<'a>(image: &'a Image, store: &'a Store, runtime: &'a Path) -> Runner<'a> {
+    Runner {
+        podman: Path::new("podman"),
+        image,
+        store,
+        runtime,
+        stay_awake: &stay_awake,
+    }
 }
 
 /// An elogind lock, held until the result is closed.
@@ -123,19 +137,13 @@ fn main() -> Result<()> {
             }
         }
         Command::Launch { package } => {
-            let runtime = variable("XDG_RUNTIME_DIR").context("no session runtime directory")?;
-            let store = store()?;
-            let runner = Runner {
-                podman: Path::new("podman"),
-                image: &Image(options.image),
-                store: &store,
-                runtime: &runtime,
-                stay_awake: &stay_awake,
-            };
+            let (store, runtime) = (store()?, runtime()?);
+            let image = Image(options.image);
+            let runner = runner(&image, &store, &runtime);
             let mut notice = Notice::new();
             let app = store.get(&package)?;
             let label = &app.info.label;
-            if !store.base(&runner.image.version()?).is_ready() {
+            if !store.base(&image.version()?).is_ready() {
                 notice.show(
                     label,
                     "Preparing Android. This happens once and takes a few minutes.",
@@ -147,7 +155,14 @@ fn main() -> Result<()> {
                 return Err(error);
             }
         }
-        Command::Remove { package } => store()?.remove(&package)?,
+        Command::Remove { package } => {
+            let (store, runtime) = (store()?, runtime()?);
+            let image = Image(options.image);
+            if let Err(error) = runner(&image, &store, &runtime).remove(&package) {
+                Notice::new().show("Android app not removed", &format!("{error:#}"));
+                return Err(error);
+            }
+        }
         Command::Describe { package, directory } => {
             let (store, host, image) = (store()?, host()?, Image(options.image));
             let (app, base) = (store.get(&package)?, store.base(&image.version()?));

@@ -109,6 +109,7 @@ pub enum Command {
     RotationLock(bool),
     /// Keep Android started in the background (Waydroid).
     KeepAndroidReady(bool),
+    AndroidApp(android::AppAction),
     Lock,
     Home,
     Overview,
@@ -185,6 +186,8 @@ pub enum Effect {
     AndroidSettings(android::Settings),
     /// Run a `waydroid session` command.
     AndroidSession(android::Session),
+    /// Remove this package and its data.
+    RemoveAndroidApp(String),
     Lock,
     Focus(Option<WindowId>),
     RequestClose(WindowId),
@@ -277,6 +280,13 @@ impl ShellModel {
             return vec![Effect::AppBack(id)];
         }
         Vec::new()
+    }
+
+    /// Apps installed with `tarot-android`.
+    pub fn android_apps(&self) -> impl Iterator<Item = &Application> {
+        self.applications
+            .iter()
+            .filter(|application| android::package(&application.id).is_some())
     }
 
     /// Any card, closing or not, belongs to an Android task.
@@ -1019,6 +1029,29 @@ impl ShellModel {
                 }
                 return effects;
             }
+            Command::AndroidApp(action) => {
+                use android::AppAction;
+                match action {
+                    AppAction::AskRemove(id) => {
+                        if self.android_apps().any(|app| app.id == id) {
+                            self.android.removing = Some(id);
+                        }
+                    }
+                    AppAction::Keep => self.android.removing = None,
+                    AppAction::ConfirmRemove(id) => {
+                        if self
+                            .android
+                            .removing
+                            .take_if(|asked| *asked == id)
+                            .is_some()
+                            && let Some(package) = android::package(&id)
+                        {
+                            return vec![Effect::RemoveAndroidApp(package.into())];
+                        }
+                    }
+                }
+                return Vec::new();
+            }
             Command::Audio(action) => return vec![Effect::Audio(action)],
             Command::Network(action) => return vec![Effect::Network(action)],
             Command::Authorization(action) => {
@@ -1573,6 +1606,38 @@ mod tests {
                 .apply(Command::SystemMenuOpen(true))
                 .contains(&Effect::RefreshSystemSettings)
         );
+    }
+
+    #[test]
+    fn android_apps_are_removed_only_after_the_question_about_that_app() {
+        use android::AppAction::{AskRemove, ConfirmRemove, Keep};
+        let mut model = ShellModel::default();
+        let application = |id: &str| Application {
+            id: id.into(),
+            name: id.into(),
+            description: String::new(),
+            icon: None,
+            keywords: Vec::new(),
+            unavailable: None,
+        };
+        let notes = "android.org.example.notes.desktop";
+        let maps = "android.org.example.maps.desktop";
+        model.set_applications([notes, maps, "foot.desktop"].map(application).into());
+        assert_eq!(model.android_apps().count(), 2);
+        let mut apply = |action| model.apply(Command::AndroidApp(action));
+        assert!(apply(ConfirmRemove(notes.into())).is_empty(), "not asked");
+        assert!(apply(AskRemove("foot.desktop".into())).is_empty());
+        assert!(apply(ConfirmRemove("foot.desktop".into())).is_empty());
+        apply(AskRemove(notes.into()));
+        assert!(apply(ConfirmRemove(maps.into())).is_empty(), "another app");
+        apply(Keep);
+        assert!(apply(ConfirmRemove(notes.into())).is_empty(), "kept");
+        apply(AskRemove(notes.into()));
+        assert_eq!(
+            apply(ConfirmRemove(notes.into())),
+            [Effect::RemoveAndroidApp("org.example.notes".into())]
+        );
+        assert!(apply(ConfirmRemove(notes.into())).is_empty(), "only once");
     }
 
     #[test]

@@ -20,6 +20,7 @@ use tarot_core::Application;
 pub enum ChildTag {
     Application(u64),
     Android(tarot_core::android::Session),
+    AndroidRemoval,
     InputMethod(u64),
     Locker(u64),
 }
@@ -44,6 +45,8 @@ pub enum AppEvent {
     },
     /// Run `waydroid session start|stop` for Keep Android ready.
     AndroidSession(tarot_core::android::Session),
+    /// Run `tarot-android remove`, which reports failures itself.
+    RemoveAndroidApp(String),
     Exited {
         tag: ChildTag,
         result: std::result::Result<std::process::ExitStatus, String>,
@@ -153,6 +156,15 @@ pub fn init(
             AppEvent::AndroidSession(session) => {
                 let next = android_runner.request(session);
                 run_android(&mut android_runner, next, &data.state.socket_name, &loop_handle, &sender);
+            }
+            AppEvent::RemoveAndroidApp(package) => {
+                match android::removal(&package, &data.state.socket_name).spawn() {
+                    Ok(child) => monitor_child(loop_handle.clone(), child, ChildTag::AndroidRemoval, sender.clone()),
+                    Err(error) => tracing::warn!(%error, "could not run tarot-android"),
+                }
+            }
+            AppEvent::Exited { tag: ChildTag::AndroidRemoval, result } => {
+                tracing::info!(?result, "tarot-android remove ended");
             }
             AppEvent::Exited { tag: ChildTag::Android(session), result } => {
                 use tarot_core::android::Session;

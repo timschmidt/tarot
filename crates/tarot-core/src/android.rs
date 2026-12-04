@@ -1,11 +1,25 @@
-//! Android apps through Waydroid: the saved choice to keep Android ready and
-//! the order of the session commands that carry it out.
+//! Android apps. Waydroid's: the saved choice to keep Android ready and the order
+//! of the session commands that carry it out. Lepton's: removing installed apps.
 use serde::{Deserialize, Serialize};
 
 /// Android apps' windows are named by package: `android.<package>` in Tarot's
 /// Lepton image, `waydroid.<package>` in Waydroid.
 pub fn is_android_card(app_id: &str) -> bool {
     app_id.starts_with("android.") || app_id.starts_with("waydroid.")
+}
+
+/// The package of an app that `tarot-android` installed, from its launcher entry.
+pub fn package(entry: &str) -> Option<&str> {
+    entry.strip_prefix("android.")?.strip_suffix(".desktop")
+}
+
+/// Removing an app deletes its data, so it is asked for and then confirmed. Apps
+/// are named by launcher entry.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AppAction {
+    AskRemove(String),
+    Keep,
+    ConfirmRemove(String),
 }
 
 /// The `[android]` section of the settings file.
@@ -24,6 +38,10 @@ pub struct Snapshot {
     pub settings_available: bool,
     pub settings_saved: bool,
     pub settings_error: Option<String>,
+    /// The launcher entry of the app the user is asked about removing. Only the
+    /// screen needs it.
+    #[serde(skip)]
+    pub removing: Option<String>,
 }
 
 /// One `waydroid session` command.

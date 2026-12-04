@@ -75,6 +75,15 @@ impl Runner<'_> {
         .with_context(|| format!("running {}", app.info.label))
     }
 
+    /// Remove an app and its data, unless it is running.
+    pub fn remove(&self, package: &str) -> Result<()> {
+        let app = self.store.get(package)?;
+        let directory = self.directory(&app.info.package)?;
+        let lock = Lock::take(&directory, FlockOperation::NonBlockingLockExclusive)?;
+        ensure!(lock.is_some(), "{} is open; close it first", app.info.label);
+        self.store.remove(package)
+    }
+
     /// Start Android once without an app, if this image has not yet.
     pub fn prepare(&self, image: &str, host: &Host) -> Result<Base> {
         let directory = self.directory("base")?;
@@ -498,6 +507,31 @@ esac
             fs::remove_file(phone.path("busy")).unwrap();
             first.join().unwrap().unwrap();
         });
+    }
+
+    #[test]
+    fn an_open_app_is_not_removed() {
+        let phone = phone();
+        let store = Store::new(&phone.path("home"), Path::new("/usr/bin/tarot-android"));
+        let directory = phone.path("home/tarot/android/org.example.notes");
+        fs::create_dir_all(&directory).unwrap();
+        let info = serde_json::to_vec(&phone.app.info).unwrap();
+        fs::write(directory.join("app.json"), info).unwrap();
+        let runner = Runner {
+            podman: &phone.path("podman"),
+            image: &phone.image,
+            store: &store,
+            runtime: &phone.path("run"),
+            stay_awake: &|_| bail!("not needed"),
+        };
+        let runtime = runner.directory("org.example.notes").unwrap();
+        let open = Lock::take(&runtime, FlockOperation::LockExclusive).unwrap();
+        let error = runner.remove("org.example.notes").unwrap_err().to_string();
+        assert_eq!(error, "Notes is open; close it first");
+        assert!(directory.exists());
+        drop(open);
+        runner.remove("org.example.notes").unwrap();
+        assert!(!directory.exists());
     }
 
     #[test]

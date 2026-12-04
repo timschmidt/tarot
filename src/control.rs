@@ -456,6 +456,7 @@ mod tests {
             settings_available: true,
             settings_saved: false,
             settings_error: None,
+            removing: None,
         });
         assert_eq!(
             status,
