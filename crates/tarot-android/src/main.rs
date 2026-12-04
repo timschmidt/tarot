@@ -149,7 +149,7 @@ fn main() -> Result<()> {
             match install(&apk, options, &mut notice) {
                 Ok(app) => notice.show(&app.info.label, "Installed. It is in the launcher now."),
                 Err(error) => {
-                    notice.show("Android app not installed", &format!("{error:#}"));
+                    notice.fail("Android app not installed", &format!("{error:#}"));
                     return Err(error);
                 }
             }
@@ -164,7 +164,7 @@ fn main() -> Result<()> {
             let label = &app.info.label;
             let mut notice = Notice::new();
             if let Err(error) = launch(&app, options, &mut notice) {
-                notice.show(&format!("{label} stopped"), &format!("{error:#}"));
+                notice.fail(&format!("{label} stopped"), &format!("{error:#}"));
                 return Err(error);
             }
         }
@@ -172,7 +172,7 @@ fn main() -> Result<()> {
             let (store, runtime) = (store()?, runtime()?);
             let image = Image(options.image);
             if let Err(error) = runner(&image, &store, &runtime).remove(&package) {
-                Notice::new().show("Android app not removed", &format!("{error:#}"));
+                Notice::new().fail("Android app not removed", &format!("{error:#}"));
                 return Err(error);
             }
         }

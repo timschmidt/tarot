@@ -1,0 +1,22 @@
+# The Android image that tarot-android runs, from android/build-image.sh.
+# scripts/build-image-package.sh supplies the built image and its version.
+pkgname=tarot-android-image
+pkgver=${TAROT_IMAGE_VERSION:?set by scripts/build-image-package.sh}
+pkgrel=0
+pkgdesc="Android 14 for tarot-android, based on Valve's Lepton"
+url="https://github.com/timschmidt/tarot"
+arch="aarch64"
+license="Apache-2.0 AND GPL-2.0-only AND GPL-3.0-or-later AND MIT AND BSD-3-Clause"
+# Android's programs run only against the libraries inside the image.
+options="!check !strip !tracedeps !archcheck !fhs"
+
+package() {
+	install -d "$pkgdir/usr/share/lepton"
+	cp -a "$TAROT_IMAGE/rootfs" "$pkgdir/usr/share/lepton/"
+	install -m644 -t "$pkgdir/usr/share/lepton" "$TAROT_IMAGE/seccomp.json" "$TAROT_IMAGE/version"
+	# The phone's user runs all of it. A set-ID file would be one on the phone too.
+	if [ -n "$(find "$pkgdir" -perm /6000 -print -quit)" ]; then
+		error "The image contains set-ID files"
+		return 1
+	fi
+}

@@ -73,7 +73,7 @@ set +eu
 . build/envsetup.sh
 lunch tarot_arm64-ap2a-userdebug || exit 1
 set -e
-m ${KEEP_GOING:+-k} -j"$JOBS" systemimage vendorimage
+m ${KEEP_GOING:+-k} -j"$JOBS" systemimage vendorimage TarotCheck
 set -u
 
 bash /tarot/package-inside.sh "$OUT"

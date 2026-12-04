@@ -164,7 +164,7 @@ pub enum Command {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Effect {
-    /// Back for an app with a documented Back integration (Waydroid).
+    /// Back for an app with a documented Back integration (Android apps).
     AppBack(WindowId),
     NativeMenu {
         owner: WindowId,
@@ -275,7 +275,7 @@ impl ShellModel {
             && self
                 .cards
                 .iter()
-                .any(|c| c.id == id && !c.closing && c.app_id.starts_with("waydroid."))
+                .any(|c| c.id == id && !c.closing && android::is_android_card(&c.app_id))
         {
             return vec![Effect::AppBack(id)];
         }
@@ -2181,16 +2181,15 @@ mod tests {
         model.add_window(WindowId(1), "Example".into(), "example".into());
         // An ordinary app keeps its own Back control: nothing is injected.
         assert!(model.apply(Command::Back).is_empty());
-        model.add_window(
-            WindowId(2),
-            "F-Droid".into(),
-            "waydroid.org.fdroid.fdroid".into(),
-        );
-        assert_eq!(model.view, View::App(WindowId(2)));
-        assert_eq!(
-            model.apply(Command::Back),
-            vec![Effect::AppBack(WindowId(2))]
-        );
+        for (id, app_id) in [
+            (2, "waydroid.org.fdroid.fdroid"),
+            (3, "android.org.fdroid.fdroid"),
+        ] {
+            let id = WindowId(id);
+            model.add_window(id, "F-Droid".into(), app_id.into());
+            assert_eq!(model.view, View::App(id));
+            assert_eq!(model.apply(Command::Back), vec![Effect::AppBack(id)]);
+        }
         // Open shell surfaces take Back first.
         model.apply(Command::NotificationsOpen(true));
         model.apply(Command::Back);

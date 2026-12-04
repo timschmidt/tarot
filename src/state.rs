@@ -1002,9 +1002,9 @@ impl Compositor {
         self.refresh_keyboard();
     }
 
-    /// Back for an app with a documented integration: Waydroid forwards
-    /// Linux key codes to Android, whose generic layout maps KEY_BACK (158) to
-    /// Back. Sent only while that app's window has keyboard focus.
+    /// Back for an app with a documented integration: Waydroid's and Lepton's
+    /// composer forwards Linux key codes to Android, whose generic layout maps
+    /// KEY_BACK (158) to Back. Sent only while that app's window has keyboard focus.
     fn send_app_back(&mut self, id: tarot_core::WindowId) {
         use smithay::input::keyboard::{FilterResult, Keycode};
         const KEY_BACK: u32 = 158;

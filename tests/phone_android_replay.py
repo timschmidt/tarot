@@ -3,14 +3,17 @@
 
 Run as root on the phone with the account's password on standard input:
 
-    phone_android_replay.py --apk org.fossify.notes.apk --output DIRECTORY
+    phone_android_replay.py --apk check.apk --output DIRECTORY
 
-The app must open with an empty text field, as Fossify Notes does. The test taps
-and swipes words into it, closes and reopens it, replaces Android's side of it as
-a new image would, and removes it. What was typed must survive until then.
+The app is android/device/check, which is built beside the Android image. It shows
+a text field and records what happens to it. The test types and swipes words, uses
+the app as a user would, closes and reopens it, replaces Android's side of it as a
+new image would, and removes it. What was typed must survive until then.
 """
 import argparse
+import array
 import json
+import math
 import os
 from pathlib import Path
 import pwd
@@ -20,6 +23,9 @@ import time
 
 from phone_port_replay import Replay
 from phone_touch_keyboard import Keys
+
+
+TYPED = 'tarot hello world'
 
 
 class Android:
@@ -42,6 +48,22 @@ class Android:
         result = self.run('tarot-android', *arguments)
         assert result.returncode == 0, (arguments, result.stderr)
         return result.stdout
+
+    def inside(self, package, script):
+        result = self.run('podman', 'exec', f'tarot-android-{package}', '/system/bin/sh', '-c', script)
+        assert result.returncode == 0, (script, result.stdout, result.stderr)
+        return result.stdout.strip()
+
+    def tell(self, package, **switches):
+        extras = ' '.join(f'--ez {name} {str(value).lower()}' for name, value in switches.items())
+        self.inside(package, f'am start -n {package}/.MainActivity {extras}')
+
+    def file(self, package, name):
+        path = self.home/'.local/share/tarot/android'/package/'private/user/files'/name
+        return path.read_text() if path.exists() else ''
+
+    def state(self, package):
+        return json.loads(self.file(package, 'state.json') or '{}')
 
     def containers(self):
         return self.run('podman', 'ps', '--format', '{{.Names}}').stdout.split()
@@ -75,6 +97,8 @@ class Android:
         self.replay.request('close', id=self.card(package)['id'])
         name = f'tarot-android-{package}'
         _, seconds = self.wait('the end of the container', lambda: name not in self.containers(), 20)
+        # After four seconds the app is ended without having seen its home screen.
+        assert seconds < 4, f'{seconds} s: the app did not end by itself'
         return dict(seconds=seconds)
 
     def type(self):
@@ -95,15 +119,80 @@ class Android:
     def shared_storage(self, package):
         """The app can use its own folder in the shared storage."""
         folder = f'/storage/emulated/0/Android/data/{package}'
-        script = f'mkdir -p {folder}/files && echo kept > {folder}/files/tarot && cat {folder}/files/tarot'
-        result = self.run('podman', 'exec', f'tarot-android-{package}', '/system/bin/sh', '-c', script)
-        assert result.stdout.strip() == 'kept', (result.stdout, result.stderr)
+        kept = self.inside(package, f'mkdir -p {folder}/files && echo kept > {folder}/files/tarot && '
+                                    f'cat {folder}/files/tarot')
+        assert kept == 'kept', kept
+
+    def wake_lock(self, package, label):
+        """The phone may not sleep exactly while the app holds a wake lock."""
+        def held():
+            output = subprocess.check_output(['busctl', '--json=short', 'call', 'org.freedesktop.login1',
+                                              '/org/freedesktop/login1', 'org.freedesktop.login1.Manager',
+                                              'ListInhibitors'], text=True)
+            return [entry for entry in json.loads(output)['data'][0] if entry[1] == label]
+        assert not held()
+        self.tell(package, awake=True)
+        (lock, *others), _ = self.wait('the sleep lock', held, 10)
+        assert lock[0] == 'sleep:idle' and lock[3] == 'block' and not others, (lock, others)
+        self.tell(package, awake=False)
+        self.wait('the end of the sleep lock', lambda: not held(), 10)
+
+    def sound(self, package):
+        """The app's 440 Hz tone reaches the phone's output."""
+        rate = 16000
+        def strength(frequency):
+            command = ('timeout', '2', 'parec', '--latency-msec=50', '--raw', '--format=s16le', f'--rate={rate}',
+                       '--channels=1', '--device=@DEFAULT_MONITOR@')
+            raw = subprocess.run(command, env=self.environment, capture_output=True, user=self.user.pw_uid,
+                                 group=self.user.pw_gid).stdout
+            samples = array.array('h', raw[:len(raw)//2*2])[-rate//2:]
+            if len(samples) < rate//2:
+                return 0  # An output that nothing uses is suspended.
+            total = sum(sample*sample for sample in samples) or 1
+            parts = [sum(sample*wave(2*math.pi*frequency*i/rate) for i, sample in enumerate(samples))
+                     for wave in (math.sin, math.cos)]
+            return 2*sum(part*part for part in parts)/(len(samples)*total)
+        assert strength(440) < .1, 'something else is playing'
+        self.tell(package, tone=True)
+        time.sleep(2)
+        share = strength(440)
+        self.tell(package, tone=False)
+        assert share > .9, f'only {share:.2f} of the sound is the tone'
+        return dict(share_of_the_tone=round(share, 3))
+
+    def back(self, package):
+        """A swipe to the left on Tarot's bottom strip is Android's Back."""
+        width, height = self.replay.size
+        def swipe():
+            self.replay.touch.down(width*.7, height-12)
+            for step in range(1, 9):
+                self.replay.touch.move(width*(.7-.05*step), height-12, delay=.015)
+            self.replay.touch.up()
+        assert self.replay.status()['keyboard_visible']
+        swipe()  # As on any Android phone, the first one closes the keyboard.
+        self.wait('the end of the keyboard', lambda: not self.replay.status()['keyboard_visible'], 5)
+        assert self.state(package)['backs'] == 0
+        swipe()
+        self.wait('Back', lambda: self.state(package)['backs'] == 1, 5)
+
+    def rotation(self, package):
+        """The app fills the window in both orientations and keeps its text."""
+        upright = self.state(package)
+        text = self.file(package, 'text')
+        self.replay.request('rotate', orientation='left-up')
+        wide = lambda: (now := self.state(package))['width'] > 1.4*upright['width'] and now
+        turned, seconds = self.wait('the turned app', wide, 15)
+        time.sleep(1)
+        self.replay.capture('android-landscape')
+        self.replay.request('rotate', orientation='normal')
+        self.wait('the upright app', lambda: self.state(package)['width'] == upright['width'], 15)
+        assert self.file(package, 'text') == text
+        return dict(seconds=seconds, width=turned['width'], height=turned['height'])
 
     def saved(self, package):
         """The app's own files, outside Android, hold what was typed."""
-        files = self.home/'.local/share/tarot/android'/package/'private/user'
-        contents = b''.join(path.read_bytes() for path in files.rglob('*') if path.is_file())
-        assert b'hello world' in contents, f'nothing typed is left in {files}'
+        text = self.file(package, 'text')
+        assert text.strip() == TYPED, repr(text)
 
     def replace_image(self, package):
         """Make Android's side of the app look like another image's."""
@@ -148,6 +237,10 @@ def main():
         check('type', android.type)
         check('shared-storage', android.shared_storage, package)
         replay.capture('android-typing')
+        check('wake-lock', android.wake_lock, package, label)
+        check('sound', android.sound, package)
+        check('back', android.back, package)
+        check('rotation', android.rotation, package)
         check('close', android.close, package)
         check('saved', android.saved, package)
         check('second-start', android.open, package, label, 60)

@@ -1,0 +1,12 @@
+// What tests/phone_android_replay.py drives on a phone. It is built beside the
+// image and is not part of it.
+android_test_helper_app {
+    name: "TarotCheck",
+    srcs: ["src/**/*.java"],
+    manifest: "AndroidManifest.xml",
+    sdk_version: "current",
+    min_sdk_version: "30",
+    optimize: {
+        enabled: false,
+    },
+}

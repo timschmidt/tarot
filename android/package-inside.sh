@@ -71,9 +71,12 @@ mkdir -p "$root"/{data,dev,proc,sys,tmp,var,run,waydroid/xdg}
 ln -sf /proc/mounts "$root/system/etc/mtab"
 touch "$root/vendor/waydroid.prop" "$root/vendor/etc/init/lepton_app_launch.rc"
 # The installed files belong to root, and containers run as the phone's user, so
-# nothing may depend on Android's owners and groups.
-chmod -R u+w,a+rX "$root"
+# nothing may depend on Android's owners and groups. Set-ID programs would be ones
+# on the phone as well, where the image belongs to root.
+chmod -R u+w,a+rX,ug-s "$root"
 rm -rf /output/rootfs && mv "$root" /output/rootfs
 cp /lepton/compat_tool/liblepton/lepton.seccomp.json /output/seccomp.json
+# The app that tests/phone_android_replay.py installs.
+cp "$images/testcases/TarotCheck/arm64/TarotCheck.apk" /output/check.apk
 printf '%s %s\n' "$(date -u +%Y%m%d%H%M%S)" "$(cat out/patches/* | sha256sum | cut -c1-12)" > /output/version
 du -sh /output/rootfs

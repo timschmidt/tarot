@@ -1,0 +1,27 @@
+// An empty home screen. Android needs one, and it is in front for a moment before
+// the app is. Tarot has the launcher, the recent apps and the wallpaper, so this
+// also replaces the apps that only serve Android's own home screen or that nothing
+// in a container for one app can open.
+android_app {
+    name: "TarotHome",
+    manifest: "AndroidManifest.xml",
+    sdk_version: "current",
+    system_ext_specific: true,
+    overrides: [
+        "BasicDreams",
+        "Calendar",
+        "Camera2",
+        "DeskClock",
+        "DeviceAsWebcam",
+        "EasterEgg",
+        "LatinIME",
+        "Launcher3QuickStep",
+        "LiveWallpapersPicker",
+        "Music",
+        "PhotoTable",
+        "Provision",
+        "QuickSearchBox",
+        "Traceur",
+        "WallpaperCropper",
+    ],
+}

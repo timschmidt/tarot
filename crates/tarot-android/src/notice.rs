@@ -17,7 +17,17 @@ impl Notice {
         }
     }
 
+    /// Progress and success. It goes away by itself.
     pub fn show(&mut self, summary: &str, body: &str) {
+        self.notify(summary, body, true);
+    }
+
+    /// Why something did not work. It stays until the user has seen it.
+    pub fn fail(&mut self, summary: &str, body: &str) {
+        self.notify(summary, body, false);
+    }
+
+    fn notify(&mut self, summary: &str, body: &str, transient: bool) {
         eprintln!("{summary}: {body}");
         let Some(connection) = &self.connection else {
             return;
@@ -34,7 +44,7 @@ impl Notice {
                 summary,
                 escape(body),
                 [""; 0].as_slice(),
-                HashMap::<&str, Value>::new(),
+                HashMap::from([("transient", Value::from(transient))]),
                 -1i32,
             ),
         );
