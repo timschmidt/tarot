@@ -199,8 +199,20 @@ class Replay:
     def unplugged(self, minutes):
         """Kernels commonly refuse to suspend while USB supplies power."""
         print(f'Unplug USB within {minutes} minutes', flush=True)
-        self.until(lambda s: s['power']['battery']['external_power'] is False, seconds=minutes*60)
+        def on_battery():
+            # A locked session rightly does not report this through Tarot.
+            output = subprocess.check_output(['busctl', 'get-property', 'org.freedesktop.UPower',
+                                              '/org/freedesktop/UPower', 'org.freedesktop.UPower', 'OnBattery'])
+            return output.split() == [b'b', b'true']
+        await_value(on_battery, bool, seconds=minutes*60)
         time.sleep(3)
+        # The session locked itself and turned the panel off while waiting.
+        lock = self.status()['lock']
+        if lock['idle']['output_off']:
+            self.power.press()
+            self.until(lambda s: not s['lock']['idle']['output_off'])
+        if lock['phase'] != 'Unlocked':
+            self.unlock()
 
     def suspend(self, seconds):
         """Real kernel suspend through login1, woken by the RTC."""
