@@ -17,9 +17,11 @@ libfuzzer-sys = "0.4"
 png = "0.18"
 resvg = { version = "=0.48.1", default-features = false, features = ["text"] }
 serde = { version = "1", features = ["derive"] }
+tarot-android = { path = "../crates/tarot-android" }
 tarot-core = { path = "../crates/tarot-core" }
 tarot-swipe = { path = "../crates/tarot-swipe" }
 toml = "=1.1.8"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [profile.release]
 debug = 1
@@ -69,6 +71,13 @@ bench = false
 [[bin]]
 name = "swipe"
 path = "fuzz_targets/swipe.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "apk"
+path = "fuzz_targets/apk.rs"
 test = false
 doc = false
 bench = false
