@@ -33,6 +33,8 @@ pub struct State {
     pub physical_presentation: bool,
     pub initializing: bool,
     pub rearming: bool,
+    /// This display's driver keeps the system awake while the panel is on.
+    pub panel_off: bool,
     #[serde(skip)]
     inhibitor: Option<OwnedFd>,
 }
@@ -40,11 +42,15 @@ impl State {
     pub fn blocks_unlock(&self) -> bool {
         self.enabled && (self.initializing || self.rearming || self.gate.blocks_unlock())
     }
+    /// The protected frame was shown and the panel must go dark before sleep.
+    pub fn wants_panel_off(&self) -> bool {
+        self.panel_off && self.gate.preparing && self.gate.barrier.is_none()
+    }
     pub fn armed(&self) -> bool {
         self.inhibitor.is_some()
     }
     pub fn status(&self) -> serde_json::Value {
-        serde_json::json!({"enabled":self.enabled,"available":self.available,"armed":self.armed(),"gate":self.gate,"error":self.error,"physical_presentation":self.physical_presentation,"initializing":self.initializing,"rearming":self.rearming})
+        serde_json::json!({"enabled":self.enabled,"available":self.available,"armed":self.armed(),"gate":self.gate,"error":self.error,"physical_presentation":self.physical_presentation,"panel_off":self.panel_off,"initializing":self.initializing,"rearming":self.rearming})
     }
 }
 enum Update {
@@ -397,16 +403,55 @@ impl Compositor {
             _ => {}
         }
     }
+    /// The panel should be dark, for sleep or because the session is idle.
+    pub fn panel_off_wanted(&self) -> bool {
+        self.idle.off() || self.sleep.wants_panel_off()
+    }
+    /// The backend turned the panel off; a system waiting to sleep may go on.
+    pub fn sleep_panel_off(&mut self) {
+        if self.sleep.wants_panel_off() {
+            self.sleep.inhibitor = None;
+        }
+    }
     pub fn sleep_frame_presented(&mut self, barrier: Option<Barrier>, generation: Option<u64>) {
         let Some(barrier) = barrier else {
             return;
         };
         if generation.is_some() && generation == self.lock_generation() {
-            if self.sleep.gate.presented(barrier) == Some(Purpose::Prepare) {
+            if self.sleep.gate.presented(barrier) == Some(Purpose::Prepare) && !self.sleep.panel_off
+            {
                 self.sleep.inhibitor = None;
             }
         } else if self.sleep.gate.barrier.is_some() {
             self.redraw = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_panel_goes_dark_only_between_the_protected_frame_and_resume() {
+        let mut state = State {
+            panel_off: true,
+            ..Default::default()
+        };
+        assert!(!state.wants_panel_off());
+        state.gate.connect(1);
+        let initial = state.gate.barrier.unwrap();
+        state.gate.presented(initial);
+        assert!(!state.wants_panel_off(), "not asked to sleep");
+        state.gate.prepare(1, true);
+        assert!(!state.wants_panel_off(), "the protected frame comes first");
+        let protected = state.gate.barrier.unwrap();
+        state.gate.presented(protected);
+        assert!(state.wants_panel_off());
+        state.panel_off = false;
+        assert!(!state.wants_panel_off(), "only where the display needs it");
+        state.panel_off = true;
+        state.gate.prepare(1, false);
+        assert!(!state.wants_panel_off(), "resume lights it again");
     }
 }

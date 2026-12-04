@@ -8,3 +8,8 @@ scale = 1.5
 
 [audio]
 service = "pipewire"
+
+# MediaTek's display driver holds a wake lock while the panel is on, and the
+# kernel refuses to suspend with it held.
+[power]
+panel_off_before_sleep = true

@@ -25,6 +25,7 @@ pub struct Profile {
     pub name: String,
     pub display: Display,
     pub audio: Audio,
+    pub power: Power,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -38,6 +39,13 @@ pub struct Display {
 #[serde(default, deny_unknown_fields)]
 pub struct Audio {
     pub service: AudioService,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Power {
+    /// The display driver keeps the system awake while the panel is on.
+    pub panel_off_before_sleep: bool,
 }
 
 impl Profile {
@@ -223,9 +231,11 @@ mod tests {
         let jelly = get("unihertz-jellystar");
         assert_eq!(jelly.scale((480, 854)), scale(1.5));
         assert_eq!(jelly.audio.service, AudioService::PipeWire);
+        assert!(jelly.power.panel_off_before_sleep);
         let pinephone = get("pine64-pinephonepro");
         assert_eq!(pinephone.scale((720, 1440)), scale(2.0));
         assert_eq!(pinephone.audio.service, AudioService::PulseAudio);
+        assert!(!pinephone.power.panel_off_before_sleep);
     }
 
     #[test]

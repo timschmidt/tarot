@@ -135,6 +135,10 @@ pub struct Options {
     /// Hold a login1 sleep-delay inhibitor until a new protected frame completes.
     #[arg(long, requires_all = ["lock_client", "system_services"], conflicts_with = "lock_probe_unlocked_start")]
     sleep_coordination: bool,
+    /// Turn the panel off after the protected frame, before letting the system
+    /// sleep. For display drivers that keep the system awake while it is on.
+    #[arg(long, requires = "sleep_coordination")]
+    panel_off_before_sleep: bool,
     /// Publish protected panel-off readiness to this GUI session's idle hint (opt-in).
     #[arg(long, requires = "sleep_coordination")]
     session_idle: bool,
@@ -430,6 +434,8 @@ fn main() -> Result<()> {
             feedback,
         )?);
     }
+    // A nested window has no panel to turn off.
+    data.state.sleep.panel_off = physical && options.panel_off_before_sleep;
     let _sleep = if options.sleep_coordination {
         Some(sleep::start(
             event_loop.handle(),

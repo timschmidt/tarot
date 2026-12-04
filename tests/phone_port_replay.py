@@ -174,6 +174,12 @@ class Replay:
         self.until(lambda s: not s['lock']['idle']['output_off'])
         self.unlock()
 
+    def unplugged(self, minutes):
+        """Kernels commonly refuse to suspend while USB supplies power."""
+        print(f'Unplug USB within {minutes} minutes', flush=True)
+        self.until(lambda s: s['power']['battery']['external_power'] is False, seconds=minutes*60)
+        time.sleep(3)
+
     def suspend(self, seconds):
         """Real kernel suspend through login1, woken by the RTC."""
         self.request('lock')
@@ -203,6 +209,8 @@ def main():
     parser.add_argument('--control', type=Path, help='Default: the only running diagnostic session')
     parser.add_argument('--app', default='foot.desktop')
     parser.add_argument('--suspend-seconds', type=int, default=15, help='0 skips the kernel suspend')
+    parser.add_argument('--unplug-minutes', type=int, default=0,
+                        help='First wait this long for USB power to be removed; run detached from USB')
     args = parser.parse_args()
     assert os.geteuid() == 0, 'uinput and the RTC alarm need root'
     control = args.control
@@ -224,6 +232,8 @@ def main():
         replay.check('application', lambda: replay.application(args.app))
         replay.check('rotation', replay.rotation)
         replay.check('panel-off-and-on', replay.panel_off_and_on)
+        if args.suspend_seconds and args.unplug_minutes:
+            replay.check('unplugged', lambda: replay.unplugged(args.unplug_minutes))
         if args.suspend_seconds:
             replay.check('suspend', lambda: replay.suspend(args.suspend_seconds))
         final = replay.status()

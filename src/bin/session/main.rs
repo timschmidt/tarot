@@ -16,8 +16,7 @@ use std::{
     process::{Command, ExitCode, Stdio},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tarot::device::{AudioService, Device, Paths};
-use tarot_core::scale::Scale;
+use tarot::device::{AudioService, Device, Paths, Profile};
 use zbus::{
     blocking::{Connection, Proxy, connection::Builder},
     zvariant::OwnedObjectPath,
@@ -218,16 +217,16 @@ fn remove_diagnostic_socket(path: &Path, uid: u32) -> Result<()> {
 }
 
 fn compositor_arguments(
-    card: &Path,
-    scale: Scale,
+    panel: &Panel,
+    profile: &Profile,
     control: Option<&Path>,
     on_external_power: bool,
 ) -> Vec<std::ffi::OsString> {
     let mut args = vec![
         "--drm-device".into(),
-        card.as_os_str().into(),
+        panel.card.as_os_str().into(),
         "--scale".into(),
-        scale.to_string().into(),
+        profile.scale(panel.mode).to_string().into(),
         "--publish-session-environment".into(),
         "--notifications".into(),
         "--system-services".into(),
@@ -242,6 +241,9 @@ fn compositor_arguments(
         // system then sleeps is the session manager's configured idle action.
         "--session-idle".into(),
     ];
+    if profile.power.panel_off_before_sleep {
+        args.push("--panel-off-before-sleep".into());
+    }
     if let Some(path) = control {
         args.extend(["--control-socket".into(), path.as_os_str().into()]);
         args.extend(["--input-method-arg".into(), "--metadata".into()]);
@@ -370,7 +372,7 @@ fn run(options: Options) -> Result<()> {
     )?;
     let mut command = Command::new("/usr/bin/tarot");
     command
-        .args(compositor_arguments(&panel.card, scale, control.as_deref(), options.session_idle_on_external_power))
+        .args(compositor_arguments(&panel, &device.profile, control.as_deref(), options.session_idle_on_external_power))
         .env("LIBSEAT_BACKEND", "logind")
         .env("XDG_CURRENT_DESKTOP", "Tarot")
         .env("XDG_SESSION_DESKTOP", "tarot")
@@ -494,6 +496,12 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::ffi::OsStr;
+    fn panel() -> Panel {
+        Panel {
+            card: "/dev/dri/card1".into(),
+            mode: (720, 1440),
+        }
+    }
     #[test]
     fn diagnostic_cleanup_preserves_wrong_owner_files_and_symlinks() {
         let directory = tempfile::tempdir().unwrap();
@@ -581,10 +589,16 @@ mod tests {
         }
     }
     #[test]
-    fn the_device_scale_reaches_the_compositor_and_overrides_are_named() {
-        let scale = "1.5".parse().unwrap();
-        let args = compositor_arguments(Path::new("/dev/dri/card0"), scale, None, false);
+    fn the_device_profile_reaches_the_compositor_and_overrides_are_named() {
+        let profile =
+            Profile::parse("[display]\nscale = 1.5\n[power]\npanel_off_before_sleep = true\n")
+                .unwrap();
+        let args = compositor_arguments(&panel(), &profile, None, false);
         assert!(args.windows(2).any(|p| p == ["--scale", "1.5"]));
+        assert!(args.contains(&OsStr::new("--panel-off-before-sleep").to_owned()));
+        let args = compositor_arguments(&panel(), &Profile::default(), None, false);
+        assert!(args.windows(2).any(|p| p == ["--scale", "2"]));
+        assert!(!args.contains(&OsStr::new("--panel-off-before-sleep").to_owned()));
         for (name, service) in [
             ("pulse-audio", AudioService::PulseAudio),
             ("pipewire", AudioService::PipeWire),
@@ -599,7 +613,7 @@ mod tests {
     }
     #[test]
     fn installed_session_always_has_managed_lock_and_no_test_escape() {
-        let args = compositor_arguments(Path::new("/dev/dri/card1"), Scale::ONE, None, false);
+        let args = compositor_arguments(&panel(), &Profile::default(), None, false);
         assert!(args.contains(&OsStr::new("--sleep-coordination").to_owned()));
         assert!(args.contains(&OsStr::new("--hardware-keys").to_owned()));
         assert!(args.contains(&OsStr::new("--session-idle").to_owned()));
@@ -619,8 +633,8 @@ mod tests {
             assert!(!args.contains(&OsStr::new(escape).to_owned()));
         }
         let diagnostics = compositor_arguments(
-            Path::new("/dev/dri/card1"),
-            Scale::ONE,
+            &panel(),
+            &Profile::default(),
             Some(Path::new("/tmp/control.sock")),
             false,
         );
@@ -643,8 +657,8 @@ mod tests {
         .unwrap();
         assert!(options.diagnostics && options.session_idle_on_external_power);
         let diagnostic = compositor_arguments(
-            Path::new("/dev/dri/card1"),
-            Scale::ONE,
+            &panel(),
+            &Profile::default(),
             Some(Path::new("/tmp/control.sock")),
             true,
         );
@@ -654,7 +668,7 @@ mod tests {
                 .iter()
                 .any(|v| v == "--session-idle-on-external-power")
         );
-        let normal = compositor_arguments(Path::new("/dev/dri/card1"), Scale::ONE, None, true);
+        let normal = compositor_arguments(&panel(), &Profile::default(), None, true);
         assert!(normal.iter().any(|v| v == "--session-idle"));
         assert!(
             !normal

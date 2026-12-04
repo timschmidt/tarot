@@ -112,7 +112,7 @@ impl DrmSession {
 
 impl Device {
     fn reconcile_power(&mut self, state: &mut Compositor) -> Result<bool> {
-        if state.idle.off() {
+        if state.panel_off_wanted() {
             if !self.powered_off {
                 let proof = state
                     .lock_generation()
@@ -132,8 +132,9 @@ impl Device {
                 self.powered_off = true;
                 state.idle.output_off = true;
                 state.idle.off_count += 1;
-                tracing::info!("idle panel powered off after protected presentation");
+                tracing::info!("panel powered off after protected presentation");
             }
+            state.sleep_panel_off();
             self.requested = false;
             return Ok(false);
         }
@@ -452,7 +453,7 @@ pub fn init(
                         }
                     }
                     device.pending = false;
-                    if data.state.idle.off()
+                    if data.state.panel_off_wanted()
                         && let Err(error) = device.reconcile_power(&mut data.state)
                     {
                         if seat_interruption(&error) {
