@@ -647,6 +647,23 @@ without the block). That check was dropped. An end-to-end idle-sleep test needs
 automatic sleep on and a window without SSH (an open SSH session counts as
 never idle).
 
+**End-to-end automatic sleep with an Android wakelock: passes (W15).** The run
+installed `tarot-automatic-sleep` (elogind `IdleAction=suspend`, 10 s) and
+rebooted, because elogind arms its idle action only at startup. In a
+diagnostic session with automatic sleep on (screen off and lock after 15 s),
+Android ran with the test app holding a partial wakelock for 400 s. With no
+SSH session open, the phone **stayed awake for the full 90 s check**, with
+Waydroid's block ("An Android app is working") as the only one. After the app
+was force-stopped, **it suspended by itself 23 s later** through elogind's
+idle action, with no explicit suspend call. The RTC alarm then woke it, and the
+session came back locked and protected. The test app was uninstalled, the
+subpackage removed (`IdleAction` back to `ignore`), and the owner's session
+and settings restored. The independent audit and collection pass. The first
+attempt failed on a test race: Android's boot left the session without input
+for minutes, so the 15 s lock applied at once and the next status had no
+display settings; the replay now accepts that lock as confirmation. Evidence:
+`native-ww15-automatic-sleep-android-r85-evidence.tar.gz`.
+
 Records: `native-ww11-r85-record.tar.gz`, `native-ww11b-r85-record.tar.gz`,
 `native-ww12-r85-record.tar.gz`. Audits and collection could not run for these,
 because each run's audit compares against the normal session that the next run
@@ -654,11 +671,9 @@ replaced.
 
 ## Next step
 
-- Wi-Fi after a suspend: reproduced, cause in `DEVICE_BASELINE.md` (the Wi-Fi
-  chip sometimes fails to associate after a resume). A workaround is the
-  owner's decision.
-- **Keep Android ready** (M6A step 6).
-- An end-to-end automatic-sleep test with an Android wakelock, if the owner
-  turns automatic sleep on. Card icons need no
+- Wi-Fi: see `DEVICE_BASELINE.md` (power saving off fixed the failed
+  reconnects; firmware roaming caused the "connected, no traffic" failures).
+- **Keep Android ready** (M6A step 6): built (Tarot r87), phone run W17 next.
+- Card icons need no
 Waydroid patch: Android card app IDs (`waydroid.<package>`) match Waydroid's
 desktop entries, so icons are a Tarot feature for all cards.

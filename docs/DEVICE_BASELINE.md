@@ -230,22 +230,32 @@ Revision `tarot-0.1.0-r8` is now installed with verified payload hashes and unch
   `native-ww16-wifi-observe-r85-evidence.tar.gz` in
   `artifacts/m4/session-idle-native/`; the reconnect experiments'
   records are in `/home/user/tarot-dev/wifi-arms/` on the phone.
-- **A second failure: connected, but no traffic (open).** On the evening of
-  November 2 (22:47–23:55 local), with power saving already off and no suspend
-  involved, the phone stayed "connected" at its usual address while the host
-  could not reach it (ARP unanswered). The owner saw Wi-Fi connected but no web
-  pages. NetworkManager logged nothing between 22:45 and 23:55 local, so as far
-  as it knew the link was up. The owner's Wi-Fi off/on restored it at once
-  (reconnected in 9 s). This matches the owner's first report. The kernel
-  and system logs from that hour had already rolled out of the phone's
-  in-memory buffers by the time the phone was reachable again; NetworkManager
-  debug logging during long runs fills them quickly. A watchdog
-  (`tests/phone_wifi_watch.py`, run by hand as root, writing to
-  `/home/user/tarot-dev/wifi-watch/`) now pings the gateway every 15 s while
-  NetworkManager says connected. After 45 s without an answer it saves the link,
-  station, ARP, counters, kernel log and system log to disk at once, then
-  tries recoveries from mildest to strongest (wait, flush ARP, reconnect, radio
-  toggle) and records which one restored traffic.
+- **A second failure: connected, but no traffic. Cause found: firmware
+  roaming.** On the evening of November 2 (22:47–23:55 local), and again
+  overnight for 13 hours from 00:21 on November 3, the phone stayed
+  "connected" at its usual address while nothing reached it (the host's ARP
+  went unanswered; the owner saw no web pages). NetworkManager logged nothing,
+  and the owner's Wi-Fi off/on restored it at once. Power saving was already
+  off. The phone's syslog is BusyBox's in-memory ring (about 16 KB, seconds
+  of NetworkManager output), so the first long incidents left no evidence.
+  The watchdog `tests/phone_wifi_watch.py` now keeps the system log, kernel
+  log and nl80211 events (`iw event`) on disk. It pings the gateway every 15 s
+  while NetworkManager says connected, and records an incident (link, station,
+  ARP, counters, logs) after 45 s without an answer. It then tries recoveries,
+  mildest first. On November 3 it recorded four incidents, and the event log
+  showed the cause. **Every incident began with the Wi-Fi firmware roaming by
+  itself** (`roamed to 80:af:ca:29:68:84`) from the 5 GHz access point to the
+  2.4 GHz one; brcmfmac's `roamoff=0` is the default. Each roam then either
+  ended within 3 s with "disconnected (by AP) reason 15: 4-way handshake
+  timeout", or stayed associated while receiving nothing (the receive counter
+  flat, the transmit counter rising). In the second case NetworkManager's
+  DHCP restart after the roam failed for 45 s, and only then did it reconnect
+  from scratch. If nothing restarts DHCP, it stays "connected" with no
+  traffic, as in the long incidents. Eight firmware roams in 40 minutes all
+  failed. Fix: `options brcmfmac roamoff=1` (`/etc/modprobe.d/`), so
+  wpa_supplicant does the roaming. It is installed on the phone and the
+  driver was reloaded properly (`modprobe -r brcmfmac_wcc brcmfmac`).
+  Verification is in progress.
 - **DNS on this network.** The router (10.2.0.1), the DNS server DHCP hands out,
   answers DNS over TCP but not over UDP (`dig +notcp @10.2.0.1` times out, `dig
   +tcp` answers). The development host does not notice, because
