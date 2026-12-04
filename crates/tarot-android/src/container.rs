@@ -155,19 +155,27 @@ impl Container<'_> {
             ("waydroid.host.gid", "1000"),
             ("waydroid.xdg_runtime_dir", "/waydroid/xdg"),
             ("waydroid.pulse_runtime_path", "/waydroid/xdg/pulse"),
-            ("waydroid.wayland_display", "wayland-0"),
-            ("waydroid.background_start", "false"),
             ("waydroid.stub_sensors_hal", "1"),
-            ("lepton.headless", "false"),
+            // Media buffers come from graphics memory; there are no heaps.
+            ("debug.stagefright.ccodec", "4"),
+            ("debug.stagefright.c2-poolmask", "0xfc0000"),
         ];
-        if let Guest::App { app, installed, .. } = self.guest {
-            let package = app.info.package.as_str();
-            properties.extend([
-                ("lepton.app_id", package),
-                ("lepton.active_app_id", package),
-            ]);
-            if installed {
-                properties.push(("ro.lepton.app_baked", "1"));
+        match self.guest {
+            Guest::Base(_) => properties.push(("lepton.headless", "true")),
+            Guest::App { app, installed, .. } => {
+                let package = app.info.package.as_str();
+                properties.extend([
+                    ("lepton.headless", "false"),
+                    ("waydroid.wayland_display", "wayland-0"),
+                    ("waydroid.background_start", "false"),
+                    ("lepton.app_id", package),
+                    ("lepton.active_app_id", package),
+                    // Seconds until an app that shows no sign of life is given up.
+                    ("lepton.active_app_launch_timeout", "120"),
+                ]);
+                if installed {
+                    properties.push(("ro.lepton.app_baked", "1"));
+                }
             }
         }
         if let Some(zone) = &self.host.time_zone {
@@ -429,6 +437,8 @@ mod tests {
         assert!(all.contains("source=/home/a/tarot/android/.base/data,destination=/data,rw"));
         assert!(!all.contains("steam_app") && !all.contains(PRIVATE));
         assert!(!properties.contains("app_id") && !properties.contains("app_baked"));
+        assert!(properties.contains("lepton.headless=true"));
+        assert!(!properties.contains("wayland_display"));
         assert!(script.is_empty());
     }
 
@@ -441,6 +451,8 @@ mod tests {
             "persist.sys.timezone=Europe/Berlin",
             "lepton.app_id=org.example.notes",
             "ro.lepton.app_baked=1",
+            "lepton.headless=false",
+            "waydroid.wayland_display=wayland-0",
         ] {
             assert!(properties.lines().any(|found| found == line), "{line}");
         }
