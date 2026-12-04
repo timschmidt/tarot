@@ -280,33 +280,80 @@ pub(crate) fn capture_bound(
     use glow::HasContext;
     let gl = painter.gl();
     let mut rgba = vec![0; size.w as usize * size.h as usize * 4];
+    // On phones with separate display and GPU devices, the scanout buffer
+    // belongs to the display driver and may not be mappable by the GPU driver
+    // for a direct read. Copy it into a GPU-owned buffer and read that.
     // SAFETY: Called only on the compositor thread immediately after drawing
-    // the bound window target. The context is current, the destination is
-    // sized for RGBA8, and readback is confined to the requested framebuffer.
-    unsafe {
-        gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
-        gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
-        let target = if gl.get_parameter_i32(glow::FRAMEBUFFER_BINDING) == 0 {
+    // the bound target, with its context current. The temporary objects are
+    // deleted and the previous framebuffer binding restored on every path, and
+    // the destination is sized for RGBA8.
+    let error = unsafe {
+        let bound = gl.get_parameter_framebuffer(glow::FRAMEBUFFER_BINDING);
+        let storage = gl.create_renderbuffer().map_err(anyhow::Error::msg)?;
+        let copy = match gl.create_framebuffer() {
+            Ok(copy) => copy,
+            Err(error) => {
+                gl.delete_renderbuffer(storage);
+                anyhow::bail!(error);
+            }
+        };
+        gl.bind_renderbuffer(glow::RENDERBUFFER, Some(storage));
+        gl.renderbuffer_storage(glow::RENDERBUFFER, glow::RGBA8, size.w, size.h);
+        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(copy));
+        gl.framebuffer_renderbuffer(
+            glow::DRAW_FRAMEBUFFER,
+            glow::COLOR_ATTACHMENT0,
+            glow::RENDERBUFFER,
+            Some(storage),
+        );
+        gl.read_buffer(if bound.is_none() {
             glow::BACK
         } else {
             glow::COLOR_ATTACHMENT0
-        };
-        gl.read_buffer(target);
+        });
+        // A blit obeys the scissor, unlike a read.
+        let scissor = gl.is_enabled(glow::SCISSOR_TEST);
+        gl.disable(glow::SCISSOR_TEST);
+        let (w, h) = (size.w, size.h);
+        gl.blit_framebuffer(
+            0,
+            0,
+            w,
+            h,
+            0,
+            0,
+            w,
+            h,
+            glow::COLOR_BUFFER_BIT,
+            glow::NEAREST,
+        );
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(copy));
+        gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
+        gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+        gl.read_buffer(glow::COLOR_ATTACHMENT0);
         gl.read_pixels(
             0,
             0,
-            size.w,
-            size.h,
+            w,
+            h,
             glow::RGBA,
             glow::UNSIGNED_BYTE,
             glow::PixelPackData::Slice(Some(&mut rgba)),
         );
         let error = gl.get_error();
-        anyhow::ensure!(
-            error == glow::NO_ERROR,
-            "framebuffer readback GL error {error:#x}"
-        );
-    }
+        if scissor {
+            gl.enable(glow::SCISSOR_TEST);
+        }
+        gl.bind_framebuffer(glow::FRAMEBUFFER, bound);
+        gl.bind_renderbuffer(glow::RENDERBUFFER, None);
+        gl.delete_framebuffer(copy);
+        gl.delete_renderbuffer(storage);
+        error
+    };
+    anyhow::ensure!(
+        error == glow::NO_ERROR,
+        "framebuffer readback GL error {error:#x}"
+    );
     anyhow::ensure!(
         rgba.iter().any(|byte| *byte != 0),
         "empty framebuffer readback; see the documented NVIDIA rendering issue"

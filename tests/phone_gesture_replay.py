@@ -25,8 +25,11 @@ def request(control_path, command, **fields):
 
 
 class Touchscreen:
-    def __init__(self, guard):
+    """A temporary touchscreen addressed in logical units of the portrait panel."""
+
+    def __init__(self, guard, panel=(720, 1440), scale=2):
         self.guard = guard
+        self.scale = scale
         self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
         self.active = {}
         self.serial = 1
@@ -38,8 +41,9 @@ class Touchscreen:
                 fcntl.ioctl(self.fd, iow(100, 4), event)  # EV_KEY, EV_ABS
             fcntl.ioctl(self.fd, iow(101, 4), 0x14A)  # BTN_TOUCH
             fcntl.ioctl(self.fd, iow(110, 4), 1)  # INPUT_PROP_DIRECT
-            axes = ((0, 719), (1, 1439), (0x2F, 1), (0x35, 719),
-                    (0x36, 1439), (0x39, 65535))
+            right, bottom = panel[0] - 1, panel[1] - 1
+            axes = ((0, right), (1, bottom), (0x2F, 1), (0x35, right),
+                    (0x36, bottom), (0x39, 65535))
             for axis, maximum in axes:
                 fcntl.ioctl(self.fd, iow(103, 4), axis)
                 # uinput_abs_setup: u16 code, padding, input_absinfo (six i32s).
@@ -64,11 +68,11 @@ class Touchscreen:
 
     def position(self, slot, x, y):
         self.event(3, 0x2F, slot)
-        self.event(3, 0x35, round(x * 2))
-        self.event(3, 0x36, round(y * 2))
+        self.event(3, 0x35, round(x * self.scale))
+        self.event(3, 0x36, round(y * self.scale))
         if slot == 0:
-            self.event(3, 0, round(x * 2))
-            self.event(3, 1, round(y * 2))
+            self.event(3, 0, round(x * self.scale))
+            self.event(3, 1, round(y * self.scale))
 
     def down(self, x, y, slot=0):
         self.guard()

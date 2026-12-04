@@ -196,6 +196,9 @@ pub fn start(
     })
 }
 
+/// Bounds each inventory. A MediaTek phone exposes over forty devices.
+const MAX_DEVICES: usize = 256;
+
 #[derive(Default)]
 struct Registry {
     owner: String,
@@ -205,6 +208,9 @@ struct Registry {
     seen: HashSet<String>,
     /// The current daemon's GetPermissions answer, until it signals a change.
     permissions: Option<HashMap<String, String>>,
+    /// Devices of the current daemon known not to be Wi-Fi. A device's type is
+    /// fixed, so phones with dozens of modem channels read each only once.
+    other_devices: HashSet<OwnedObjectPath>,
 }
 impl Registry {
     fn bind(&mut self, owner: &str) {
@@ -212,6 +218,7 @@ impl Registry {
             self.owner = owner.to_owned();
             self.ids.clear();
             self.permissions = None;
+            self.other_devices.clear();
             self.epoch += 1;
         }
         self.seen.clear();
@@ -220,6 +227,16 @@ impl Registry {
         self.owner.clear();
         self.ids.clear();
         self.permissions = None;
+        self.other_devices.clear();
+    }
+    /// The devices whose type must still be read, forgetting any that left.
+    fn unclassified(&mut self, devices: Vec<OwnedObjectPath>) -> Result<Vec<OwnedObjectPath>> {
+        ensure!(devices.len() <= MAX_DEVICES, "Too many network devices");
+        self.other_devices.retain(|known| devices.contains(known));
+        Ok(devices
+            .into_iter()
+            .filter(|path| !self.other_devices.contains(path))
+            .collect())
     }
     fn id(&mut self, key: String) -> Result<u64> {
         self.seen.insert(key.clone());
@@ -1041,12 +1058,13 @@ fn read_inventory(
     }
     let permissions = registry.permissions.clone().unwrap_or_default();
     let devices: Vec<OwnedObjectPath> = manager.call("GetDevices", &())?;
-    ensure!(devices.len() <= 32, "Too many network devices");
     let mut wifi_devices = Vec::new();
-    for path in devices {
+    for path in registry.unclassified(devices)? {
         let values = properties(connection, &owner, path.as_str(), DEVICE)?;
         if values.get("DeviceType").map(u32::try_from).transpose()? == Some(2) {
             wifi_devices.push((path, values));
+        } else {
+            registry.other_devices.insert(path);
         }
     }
     ensure!(wifi_devices.len() == 1, "A single Wi-Fi device is required");
@@ -1243,6 +1261,32 @@ fn read_inventory(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn many_other_devices_are_read_once_and_forgotten_when_they_leave() {
+        let device = |n: usize| {
+            OwnedObjectPath::try_from(format!("/org/freedesktop/NetworkManager/Devices/{n}"))
+                .unwrap()
+        };
+        let mut registry = Registry::default();
+        registry.bind(":1.1");
+        let all: Vec<_> = (0..40).map(device).collect();
+        assert_eq!(registry.unclassified(all.clone()).unwrap(), all);
+        registry.other_devices.extend((1..40).map(device));
+        assert_eq!(registry.unclassified(all.clone()).unwrap(), [device(0)]);
+        // A device that left and returned is read again.
+        registry
+            .unclassified((0..39).map(device).collect())
+            .unwrap();
+        assert_eq!(
+            registry.unclassified(all.clone()).unwrap(),
+            [device(0), device(39)]
+        );
+        // Another daemon reuses paths for different devices.
+        registry.bind(":1.2");
+        assert_eq!(registry.unclassified(all).unwrap().len(), 40);
+        let flood = (0..=MAX_DEVICES).map(device).collect();
+        assert!(registry.unclassified(flood).is_err());
+    }
     #[test]
     fn owner_replacement_or_disappearing_rows_never_reuse_tokens() {
         let mut registry = Registry::default();

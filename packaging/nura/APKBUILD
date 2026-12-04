@@ -47,6 +47,9 @@ package() {
 	# Ends the greeter's leftover services at login; see the file for why.
 	install -Dm644 packaging/nura/40-tarot-greeter-cleanup.conf \
 		"$pkgdir/etc/elogind/logind.conf.d/40-tarot-greeter-cleanup.conf"
+	# Tarot handles the power key; elogind would shut the phone down.
+	install -Dm644 packaging/nura/45-tarot-power-key.conf \
+		"$pkgdir/etc/elogind/logind.conf.d/45-tarot-power-key.conf"
 	# Wi-Fi power saving off: with it on, the phone's Wi-Fi often fails to
 	# reconnect (after every suspend); see the file. /etc overrides it.
 	install -Dm644 packaging/nura/50-tarot-wifi-powersave.conf \

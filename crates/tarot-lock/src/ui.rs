@@ -146,32 +146,26 @@ impl View {
                         FontId::proportional(if compact { 12.0 } else { 14.0 }),
                         Color32::from_gray(210),
                     );
-                    let unlock = Rect::from_center_size(
-                        if compact {
-                            egui::pos2(center - 88.0, rect.bottom() - 24.0)
-                        } else {
-                            egui::pos2(center, rect.top() + 322.0)
-                        },
-                        if compact {
-                            Vec2::new(150.0, 38.0)
-                        } else {
-                            Vec2::new(180.0, 44.0)
-                        },
-                    );
+                    let (unlock, cancel) = if compact {
+                        button_row(rect)
+                    } else {
+                        (
+                            Rect::from_center_size(
+                                egui::pos2(center, rect.top() + 322.0),
+                                Vec2::new(180.0, 44.0),
+                            ),
+                            Rect::from_center_size(
+                                egui::pos2(center, rect.top() + 377.0),
+                                Vec2::new(140.0, 38.0),
+                            ),
+                        )
+                    };
                     if ui.put(unlock, egui::Button::new("Unlock")).clicked()
                         && ready
                         && frame.count > 0
                     {
                         actions.push(Action::Enter);
                     }
-                    let cancel = Rect::from_center_size(
-                        if compact {
-                            egui::pos2(center + 88.0, rect.bottom() - 24.0)
-                        } else {
-                            egui::pos2(center, rect.top() + 377.0)
-                        },
-                        Vec2::new(if compact { 120.0 } else { 140.0 }, 38.0),
-                    );
                     if ui.put(cancel, egui::Button::new("Cancel")).clicked()
                         && frame.status != Status::Checking
                     {
@@ -229,14 +223,40 @@ impl View {
     }
 }
 
+/// Unlock and Cancel side by side above the keyboard, narrowed together on
+/// panels below the 360-unit design width.
+fn button_row(rect: Rect) -> (Rect, Rect) {
+    let fit = (rect.width() / 360.0).min(1.0);
+    let button = |offset: f32, width: f32| {
+        Rect::from_center_size(
+            egui::pos2(rect.center().x + offset * fit, rect.bottom() - 24.0),
+            Vec2::new(width * fit, 38.0),
+        )
+    };
+    (button(-88.0, 150.0), button(88.0, 120.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_button_row_fits_every_supported_width() {
+        for width in [280.0, 320.0, 360.0, 570.0, 720.0] {
+            let rect = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(width, 330.0));
+            let (unlock, cancel) = button_row(rect);
+            for button in [unlock, cancel] {
+                assert!(rect.shrink(4.0).contains_rect(button), "{width}");
+            }
+            assert!(unlock.right() + 12.0 < cancel.left(), "{width}");
+            assert!(cancel.width() >= 88.0, "{width}");
+        }
+    }
     #[test]
     fn a_real_unlock_click_requires_presentation_and_no_pending_or_retry() {
         for (width, height, keyboard, position) in [
             (360.0, 720.0, false, egui::pos2(180.0, 330.0)),
             (720.0, 360.0, true, egui::pos2(272.0, 148.0)),
+            (320.0, 570.0, true, egui::pos2(82.0, 306.0)),
             (360.0, 240.0, true, egui::pos2(92.0, 88.0)),
         ] {
             for (status, retry, ack, expected) in [

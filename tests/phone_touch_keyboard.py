@@ -1,6 +1,8 @@
 """Touch the shared English keyboard without injecting text or recording keys.
 
-Coordinates match the phone's 360x720 logical layout with a 240-unit keyboard.
+Coordinates are measured on a 360x720 logical layout with a 240-unit keyboard,
+then moved to the actual layout: the keys keep their height and their distance
+from the bottom edge, and share the width inside fixed 5-unit margins.
 Keep this helper free of reports: callers may supply real credentials in memory.
 """
 
@@ -10,8 +12,8 @@ MORE=('`~^|\\[]{}$','+=<>:;\'",','É🙂?!/_.')
 
 
 class Keyboard:
-    def __init__(self,tap):
-        self.tap=tap
+    def __init__(self,tap,width=360,height=720):
+        self.tap=lambda x,y:tap(5+(x-5)*(width-10)/350,height-720+y)
         self.page=0
 
     def backspace(self):
