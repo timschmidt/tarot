@@ -19,11 +19,14 @@ struct Options {
     /// The installed Android image.
     #[arg(long, default_value = "/usr/share/lepton", global = true)]
     image: PathBuf,
+    /// Keep Android's early log in this file, for diagnosis.
+    #[arg(long, global = true)]
+    kernel_log: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
 
-#[derive(Subcommand)]
+#[derive(Clone, Subcommand)]
 enum Command {
     /// Describe an app package without installing it.
     Info { apk: PathBuf },
@@ -53,7 +56,7 @@ fn store() -> Result<Store> {
     Ok(Store::new(&data, &std::env::current_exe()?))
 }
 
-fn host() -> Result<Host> {
+fn host(kernel_log: Option<PathBuf>) -> Result<Host> {
     let runtime = runtime()?;
     let display = std::env::var_os("WAYLAND_DISPLAY").context("no Wayland session")?;
     let render_node = std::fs::read_dir("/sys/class/drm")?
@@ -76,6 +79,7 @@ fn host() -> Result<Host> {
         wayland: runtime.join(display),
         pulse: pulse.exists().then_some(pulse),
         render_node,
+        kernel_log,
         time_zone: zone.and_then(|path| {
             let path = path.to_str()?;
             Some(path.split_once("zoneinfo/")?.1.to_owned())
@@ -112,7 +116,8 @@ fn stay_awake(app: &str) -> Result<OwnedFd> {
         .into())
 }
 
-fn launch(app: &App, image: Image, notice: &mut Notice) -> Result<()> {
+fn launch(app: &App, options: Options, notice: &mut Notice) -> Result<()> {
+    let image = Image(options.image);
     let (store, runtime) = (store()?, runtime()?);
     if !store.base(&image.version()?).is_ready() {
         notice.show(
@@ -120,12 +125,12 @@ fn launch(app: &App, image: Image, notice: &mut Notice) -> Result<()> {
             "Preparing Android. This happens once and takes a few minutes.",
         );
     }
-    runner(&image, &store, &runtime).launch(app, &host()?)
+    runner(&image, &store, &runtime).launch(app, &host(options.kernel_log)?)
 }
 
 fn main() -> Result<()> {
     let options = Options::parse();
-    match options.command {
+    match options.command.clone() {
         Command::Info { apk } => {
             let info = Apk::read(File::open(apk)?)?.info;
             println!("{}", serde_json::to_string_pretty(&info)?);
@@ -152,7 +157,7 @@ fn main() -> Result<()> {
             let app = store()?.get(&package)?;
             let label = &app.info.label;
             let mut notice = Notice::new();
-            if let Err(error) = launch(&app, Image(options.image), &mut notice) {
+            if let Err(error) = launch(&app, options, &mut notice) {
                 notice.show(&format!("{label} stopped"), &format!("{error:#}"));
                 return Err(error);
             }
@@ -166,7 +171,7 @@ fn main() -> Result<()> {
             }
         }
         Command::Describe { package, directory } => {
-            let (store, host, image) = (store()?, host()?, Image(options.image));
+            let (store, host, image) = (store()?, host(options.kernel_log)?, Image(options.image));
             let (app, base) = (store.get(&package)?, store.base(&image.version()?));
             let container = Container {
                 image: &image,

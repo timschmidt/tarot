@@ -1,0 +1,41 @@
+From 44423b73ef7f25798d4ec3d2d325bd46eb5868e4 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Fri, 4 Dec 2026 12:14:19 -0500
+Subject: [PATCH] libprocessgroup: Do without control groups that cannot be
+ written
+
+Android's own path for kernels without control groups covers the rest.
+
+Change-Id: I7a6775373bd426b9aeb29a3b22f97fdee7d48cbe
+---
+ libprocessgroup/processgroup.cpp | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/libprocessgroup/processgroup.cpp b/libprocessgroup/processgroup.cpp
+index 94d9502..228810f 100644
+--- a/libprocessgroup/processgroup.cpp
++++ b/libprocessgroup/processgroup.cpp
+@@ -60,7 +60,10 @@ using namespace std::chrono_literals;
+ #define PROCESSGROUP_CGROUP_EVENTS_FILE "cgroup.events"
+ 
+ bool CgroupsAvailable() {
+-    static bool cgroups_available = access("/proc/cgroups", F_OK) == 0;
++    // Tarot's containers run as the phone's user, who has no control groups to
++    // give away. The container as a whole is what ends its processes.
++    static bool cgroups_available = access("/proc/cgroups", F_OK) == 0 &&
++                                    access("/sys/fs/cgroup/cgroup.procs", W_OK) == 0;
+     return cgroups_available;
+ }
+ 
+@@ -692,6 +695,8 @@ int createProcessGroup(uid_t uid, pid_t initialPid, bool memControl) {
+     CHECK_GE(uid, 0);
+     CHECK_GT(initialPid, 0);
+ 
++    if (!CgroupsAvailable()) return 0;
++
+     if (memControl && !UsePerAppMemcg()) {
+         LOG(ERROR) << "service memory controls are used without per-process memory cgroup support";
+         return -EINVAL;
+-- 
+2.56.1
+

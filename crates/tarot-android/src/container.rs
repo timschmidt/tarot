@@ -43,6 +43,8 @@ pub struct Host {
     pub pulse: Option<PathBuf>,
     pub render_node: PathBuf,
     pub time_zone: Option<String>,
+    /// A file for what Android writes to the kernel's log, for diagnosis.
+    pub kernel_log: Option<PathBuf>,
 }
 
 /// The container's own network, behind the phone's. Every app has a separate
@@ -200,6 +202,8 @@ impl Container<'_> {
         add(&["--pid=private", "--ipc=private", "--uts=private"]);
         add(&["--cgroups=disabled"]);
         add(&["--hostname", "android", "--cap-drop", "ALL"]);
+        // Android has its own, and Podman could not add them to the image.
+        add(&["--no-hosts", "--no-hostname", "--dns", "none"]);
         for capability in CAPABILITIES {
             add(&["--cap-add", capability]);
         }
@@ -228,8 +232,9 @@ impl Container<'_> {
             args.extend(bind(Path::new(&path), &path, "rw"));
         }
         // Android may write to its kernel log, not to the phone's.
+        let log = self.host.kernel_log.as_deref();
         for target in ["/dev/kmsg", "/dev/container_kmsg"] {
-            args.extend(bind(Path::new("/dev/null"), target, "rw"));
+            args.extend(bind(log.unwrap_or(Path::new("/dev/null")), target, "rw"));
         }
         let node = self.host.render_node.to_string_lossy();
         args.extend(bind(&self.host.render_node, &node, "rw"));
@@ -267,9 +272,9 @@ impl Container<'_> {
             "rw",
         ));
 
-        let mut root = self.image.root().into_os_string();
-        root.push(":O");
-        args.extend(["--rootfs".into(), root, "/init".into()]);
+        // Used as it is, without a layer of its own: it belongs to root, whom the
+        // container cannot name. So it has to contain every mount point.
+        args.extend(["--rootfs".into(), self.image.root().into(), "/init".into()]);
         args
     }
 }
@@ -345,6 +350,7 @@ mod tests {
             pulse: None,
             render_node: "/dev/dri/renderD128".into(),
             time_zone: Some("Europe/Berlin".into()),
+            kernel_log: None,
         }
     }
 
@@ -420,7 +426,7 @@ mod tests {
         ));
         assert_eq!(
             arguments[arguments.len() - 2..],
-            ["/usr/share/lepton/rootfs:O", "/init"]
+            ["/usr/share/lepton/rootfs", "/init"]
         );
         let name = arguments
             .iter()

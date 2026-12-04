@@ -63,6 +63,10 @@ flatten_modules "$root/vendor/apex"
 cp -a /lepton/compat_tool/images/rootfs_overlay/. "$root/"
 choose_graphics "$root"
 find "$root" -iname '*bluetooth*.apk' -delete
+# tarot-android mounts these over the image, which it cannot change.
+mkdir -p "$root"/{data,dev,proc,sys,tmp,var,run,waydroid/xdg}
+ln -sf /proc/mounts "$root/system/etc/mtab"
+touch "$root/vendor/waydroid.prop" "$root/vendor/etc/init/lepton_app_launch.rc"
 # The installed files belong to root, and containers run as the phone's user, so
 # nothing may depend on Android's owners and groups.
 chmod -R u+w,a+rX "$root"

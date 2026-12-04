@@ -408,6 +408,7 @@ esac
                 pulse: None,
                 render_node: "/dev/dri/renderD128".into(),
                 time_zone: None,
+                kernel_log: None,
             };
             let runner = Runner {
                 podman: &self.path("podman"),
