@@ -218,6 +218,7 @@ class Replay:
         """Real kernel suspend through login1, woken by the RTC."""
         self.request('lock')
         self.until(lambda s: s['lock']['phase'] == 'Locked' and s['lock']['last_presented_surface'])
+        ordinary_frames = self.status()['lock']['unprotected_presentations']
         stats = Path('/sys/power/suspend_stats/success')
         before = int(stats.read_text())
         boot, awake = time.clock_gettime(time.CLOCK_BOOTTIME), time.monotonic()
@@ -227,9 +228,12 @@ class Replay:
         await_value(lambda: int(stats.read_text()), lambda count: count > before, seconds=seconds+30)
         slept = (time.clock_gettime(time.CLOCK_BOOTTIME)-boot) - (time.monotonic()-awake)
         lock = self.status()['lock']
-        assert lock['phase'] == 'Locked' and lock['unprotected_presentations'] == 0, lock
+        assert lock['phase'] == 'Locked' and lock['unprotected_presentations'] == ordinary_frames, lock
         assert slept > seconds*.6, f'Only slept {slept:.1f} s'
         self.unlock()
+        # A display left unpowered or stalled shows only once frames flow again.
+        time.sleep(5)
+        assert self.status()['lock']['phase'] == 'Unlocked'
         return dict(slept_seconds=round(slept, 1))
 
     def close(self):

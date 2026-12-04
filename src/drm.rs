@@ -204,6 +204,22 @@ impl Device {
     }
 }
 
+/// Whether an earlier compositor left a display pipeline set up, which a new one
+/// clears before its own first frame.
+///
+/// Without one, clearing is not harmless. The Jelly Star's display driver keeps
+/// the bootloader's picture up outside the kernel's mode-setting state. When a
+/// commit says that this pipeline is off, the driver believes it without turning
+/// it off, powers it twice at the first frame and crashes after a suspend.
+fn left_configured(fd: &DrmDeviceFd) -> Result<bool> {
+    let configured = fd.resource_handles()?.crtcs().iter().any(|crtc| {
+        fd.get_crtc(*crtc)
+            .map_or(true, |info| info.mode().is_some())
+    });
+    tracing::info!(configured, "display pipeline before start");
+    Ok(configured)
+}
+
 pub fn init(
     event_loop: &mut EventLoop<CalloopData>,
     data: &mut CalloopData,
@@ -224,7 +240,8 @@ pub fn init(
             anyhow::anyhow!("opening {} through libseat: {error:?}", path.display())
         })?;
     let fd = DrmDeviceFd::new(DeviceFd::from(fd));
-    let (mut drm, drm_events) = DrmDevice::new(fd.clone(), true)?;
+    let reset = left_configured(&fd)?;
+    let (mut drm, drm_events) = DrmDevice::new(fd.clone(), reset)?;
     let resources = drm.resource_handles()?;
     let connector = resources
         .connectors()
