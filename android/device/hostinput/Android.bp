@@ -1,0 +1,15 @@
+// Waydroid's host keyboard input method: Android text fields are edited with
+// the host's own keyboard (zwp_text_input_v3 through the composer).
+android_app {
+    name: "WaydroidHostInput",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    manifest: "AndroidManifest.xml",
+    certificate: "platform",
+    platform_apis: true,
+    system_ext_specific: true,
+    static_libs: ["vendor.waydroid.window-V1.3-java"],
+    optimize: {
+        enabled: false,
+    },
+}

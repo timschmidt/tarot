@@ -41,7 +41,6 @@ and its container contract, with a small Rust program in place of the scripts:
 | A rootless container on the phone | Done: private PID and user namespaces, a read-only root with an overlay, its own binder devices, and the GPU's render node |
 | Reading app packages | Done: checked against `aapt` on three real apps, tested and fuzzed |
 | Android 14 sources | Downloading; Google limits anonymous fetches, so this takes long |
-| Image with Panfrost | Not started; needs the sources and a build of several hours |
 | App store and launcher entries | Done: install, update, list and remove, one private directory per app |
 | Android's first start | Done: the first app starts Android once alone and keeps that `/data` for every app. A new image makes it again; the apps' own files are kept apart and stay |
 | Container description | Done and checked on the Jelly Star with a small stand-in for the Android image: a read-only root and package, a private network, the GPU, Tarot's Wayland and audio sockets, its own binder devices, and data that stays with the app |

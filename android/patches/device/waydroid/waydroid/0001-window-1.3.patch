@@ -1,0 +1,13 @@
+manifest: vendor.waydroid.window@1.3 (text input and insets)
+
+--- a/manifest.xml
++++ b/manifest.xml
+@@ -128,7 +128,7 @@
+     <hal format="hidl">
+         <name>vendor.waydroid.window</name>
+         <transport>hwbinder</transport>
+-        <version>1.2</version>
++        <version>1.3</version>
+         <interface>
+             <name>IWaydroidWindow</name>
+             <instance>default</instance>

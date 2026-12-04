@@ -1,0 +1,18 @@
+# Builds Tarot's Android image. See README.md.
+FROM docker.io/library/ubuntu:22.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bc bison build-essential ca-certificates ccache curl e2fsprogs file flex g++-multilib \
+    gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+    lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev \
+    libxml2 libxml2-utils locales lzop ninja-build openjdk-11-jdk-headless pngcrush \
+    python-is-python3 python3 python3-mako python3-packaging python3-pip python3-pycparser \
+    python3-yaml rsync schedtool simg2img squashfs-tools squashfs-tools-ng unzip xsltproc zip \
+    zlib1g-dev zstd && locale-gen en_US.UTF-8 && rm -rf /var/lib/apt/lists/*
+# Mesa 26 needs newer ones than Ubuntu 22.04 has.
+RUN pip3 install --no-cache-dir meson==1.6.1 cmake==3.31.6
+RUN git clone --depth 1 -b 15.1.0 https://github.com/KhronosGroup/glslang.git /tmp/glslang \
+    && cmake -S /tmp/glslang -B /tmp/glslang/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DENABLE_OPT=OFF -DGLSLANG_TESTS=OFF -DCMAKE_INSTALL_PREFIX=/usr/local \
+    && ninja -C /tmp/glslang/build install && rm -rf /tmp/glslang
+ENV LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache

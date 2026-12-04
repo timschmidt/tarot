@@ -23,3 +23,10 @@ PRODUCT_PACKAGES += \
     libglapi \
     dri_gbm \
     vulkan.panfrost
+
+# Tarot's keyboard edits Android's text fields, and its notification area is an
+# inset inside the app.
+PRODUCT_PACKAGES += WaydroidHostInput
+PRODUCT_SYSTEM_PROPERTIES += \
+    persist.waydroid.host_keyboard=true \
+    persist.waydroid.host_insets=true

@@ -4,6 +4,15 @@ Additions to [Lepton](https://gitlab.steamos.cloud/frame-public/lepton)'s Androi
 image (`image-14`, at 4eab54e). The plan and status are in
 [docs/LEPTON.md](../docs/LEPTON.md). Nothing here has been built yet.
 
-- `device/` goes to `device/tarot` in the Android tree. It is Lepton's 64-bit
-  product for plain ARMv8.0 processors, with Mesa's Panfrost.
+- `build-image.sh` builds the image from a Lepton checkout and the Android
+  sources, in the container that `Containerfile` describes.
+- `device/` goes to `device/tarot` in the Android tree. `tarot_arm64` is Lepton's
+  64-bit product for plain ARMv8.0 processors, with Mesa's Panfrost. `hostinput`
+  is the input method that hands text fields to Tarot's keyboard.
 - `patches/PROJECT/` holds patches for that project, applied after Lepton's own.
+
+The Waydroid image needed five framework patches. Three kept several tasks on one
+display apart, which separate containers do not need. The keyboard's and
+notification area's inset now uses Android 14's system overlays instead of the
+fourth. The fifth, which keeps the phone awake while an app holds a wake lock,
+still has to be moved to a channel that Lepton's image has.
