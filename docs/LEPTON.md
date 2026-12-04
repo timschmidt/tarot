@@ -47,6 +47,6 @@ and its container contract, with a small Rust program in place of the scripts:
 | Starting, installing, bringing forward and ending an app | Done: `tarot-android launch`. Checked on the Jelly Star against a stand-in that follows Lepton's contract; the real image is still to be built |
 | Android image | `android/` has the product and Tarot's hwcomposer changes. Not built yet; the sources are being fetched |
 | Tarot's Android settings and card handling | Still Waydroid's |
-| PinePhone Pro | Not checked: its kernel needs the same options |
+| PinePhone Pro | Its kernel lacked only binderfs; the Nura fork enables it now. Not built or tried yet, because the phone was not reachable |
 
 Waydroid support is removed only after Lepton replaces it on both phones.
