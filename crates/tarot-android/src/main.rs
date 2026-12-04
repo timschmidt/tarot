@@ -7,6 +7,7 @@ use std::{
 use tarot_android::{
     apk::Apk,
     container::{Container, Graphics, Guest, Host, Image},
+    notice::Notice,
     run::Runner,
     store::Store,
 };
@@ -88,8 +89,17 @@ fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&info)?);
         }
         Command::Install { apk } => {
-            let app = store()?.install(File::open(apk)?)?;
-            println!("Installed {}", app.info.label);
+            let mut notice = Notice::new();
+            match File::open(apk)
+                .map_err(Into::into)
+                .and_then(|apk| store()?.install(apk))
+            {
+                Ok(app) => notice.show(&app.info.label, "Installed. It is in the launcher now."),
+                Err(error) => {
+                    notice.show("Android app not installed", &format!("{error:#}"));
+                    return Err(error);
+                }
+            }
         }
         Command::List => {
             for app in store()?.list()? {
@@ -105,7 +115,20 @@ fn main() -> Result<()> {
                 store: &store,
                 runtime: &runtime,
             };
-            runner.launch(&store.get(&package)?, &host()?)?;
+            let mut notice = Notice::new();
+            let app = store.get(&package)?;
+            let label = &app.info.label;
+            if !store.base(&runner.image.version()?).is_ready() {
+                notice.show(
+                    label,
+                    "Preparing Android. This happens once and takes a few minutes.",
+                );
+            }
+            let result = host().and_then(|host| runner.launch(&app, &host));
+            if let Err(error) = result {
+                notice.show(&format!("{label} stopped"), &format!("{error:#}"));
+                return Err(error);
+            }
         }
         Command::Remove { package } => store()?.remove(&package)?,
         Command::Describe { package, directory } => {

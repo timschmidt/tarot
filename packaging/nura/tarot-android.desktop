@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Android app
+Exec=tarot-android install %f
+TryExec=tarot-android
+MimeType=application/vnd.android.package-archive;
+NoDisplay=true

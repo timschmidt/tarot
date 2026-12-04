@@ -1,7 +1,7 @@
 # Local source-snapshot recipe. Keep Phosh installed as a recovery session.
 pkgname=tarot
 pkgver=0.1.0
-pkgrel=90
+pkgrel=91
 pkgdesc="Rust phone shell and Wayland compositor (development preview)"
 url="https://github.com/timschmidt/tarot"
 arch="aarch64"
@@ -10,7 +10,7 @@ depends="dbus tarot-session-bus elogind linux-pam polkit-elogind pulseaudio blue
 	wayland-libs-client wayland-libs-egl xkeyboard-config glib xdg-utils"
 makedepends="cargo clang lld pkgconf libinput-dev libseat-dev mesa-dev
 	wayland-dev libxkbcommon-dev eudev-dev pulseaudio-dev"
-subpackages="$pkgname-automatic-sleep:_automatic_sleep:noarch"
+subpackages="$pkgname-automatic-sleep:_automatic_sleep:noarch $pkgname-android"
 source="tarot-$pkgver.tar.gz"
 builddir="$srcdir/tarot-$pkgver"
 _rust_target=${TAROT_RUST_TARGET:-aarch64-alpine-linux-musl}
@@ -82,6 +82,16 @@ _automatic_sleep() {
 	depends="$pkgname=$pkgver-r$pkgrel elogind"
 	install -Dm644 "$builddir"/packaging/nura/50-tarot-automatic-sleep.conf \
 		"$subpkgdir"/etc/elogind/logind.conf.d/50-tarot-automatic-sleep.conf
+}
+
+android() {
+	pkgdesc="Android apps for Tarot, each in its own rootless container"
+	# The Android image is separate: it is large and changes rarely.
+	depends="$pkgname=$pkgver-r$pkgrel podman crun passt"
+	install -Dm755 "$builddir/target/$_rust_target/release/tarot-android" \
+		"$subpkgdir/usr/bin/tarot-android"
+	install -Dm644 "$builddir/packaging/nura/tarot-android.desktop" \
+		"$subpkgdir/usr/share/applications/tarot-android.desktop"
 }
 
 # The source-snapshot command appends the exact archive checksum to its staged
