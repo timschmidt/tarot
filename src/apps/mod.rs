@@ -3,6 +3,7 @@
 pub(crate) mod android;
 mod exec;
 pub(crate) mod uri;
+mod watch;
 
 use anyhow::{Context, Result, anyhow};
 use freedesktop_desktop_entry as desktop;
@@ -194,51 +195,17 @@ pub fn init(
     Ok(())
 }
 
-/// Rescan desktop entries after their folders change. The thread blocks on
-/// inotify, so an idle session gets no wakeups; a burst of changes is settled
-/// for half a second and scanned once, off the compositor loop.
+/// Rescan desktop entries after their folders change, off the compositor loop.
 fn watch_catalog(sender: smithay::reexports::calloop::channel::Sender<AppEvent>) {
-    use rustix::event::{PollFd, PollFlags, Timespec, poll};
-    use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
     let spawned = std::thread::Builder::new()
         .name("tarot-app-catalog".into())
         .spawn(move || {
-            let Ok(fd) = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK) else {
-                return;
-            };
-            let flags = WatchFlags::CREATE
-                | WatchFlags::DELETE
-                | WatchFlags::MOVED_FROM
-                | WatchFlags::MOVED_TO
-                | WatchFlags::CLOSE_WRITE
-                | WatchFlags::ATTRIB;
-            let watched = desktop::default_paths()
-                .filter(|dir| inotify::add_watch(&fd, dir.as_path(), flags).is_ok())
-                .count();
-            if watched == 0 {
-                return;
-            }
-            let mut buffer = [std::mem::MaybeUninit::<u8>::uninit(); 4096];
-            let settle = Timespec {
-                tv_sec: 0,
-                tv_nsec: 500_000_000,
-            };
+            let mut folders = watch::Folders::new(desktop::default_paths())?;
             loop {
-                if poll(&mut [PollFd::new(&fd, PollFlags::IN)], None).is_err() {
-                    return;
-                }
-                loop {
-                    let mut reader = inotify::Reader::new(&fd, &mut buffer);
-                    while reader.next().is_ok() {}
-                    match poll(&mut [PollFd::new(&fd, PollFlags::IN)], Some(&settle)) {
-                        Ok(0) => break,
-                        Ok(_) => continue,
-                        Err(_) => return,
-                    }
-                }
+                folders.changed()?;
                 let next = Registry::from_environment();
                 if sender.send(AppEvent::Catalog(Box::new(next))).is_err() {
-                    return;
+                    return rustix::io::Result::Ok(());
                 }
             }
         });
