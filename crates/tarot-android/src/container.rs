@@ -123,9 +123,9 @@ pub fn name(package: &str) -> String {
 impl Container<'_> {
     /// Files the container reads, relative to the runtime directory.
     pub fn files(&self) -> Vec<(&'static str, Vec<u8>)> {
-        let mut script = match self.guest {
-            Guest::Base(_) => String::new(),
-            Guest::App { app, .. } => init_script(&app.info),
+        let (mut script, app_script) = match self.guest {
+            Guest::Base(_) => (String::new(), String::new()),
+            Guest::App { app, .. } => (INIT_SCRIPT.to_owned(), app_script(&app.info)),
         };
         if self.host.kernel_log.is_some() {
             script.push_str(LOG_SCRIPT);
@@ -133,6 +133,7 @@ impl Container<'_> {
         vec![
             ("tarot.prop", self.properties().into_bytes()),
             ("tarot.rc", script.into_bytes()),
+            ("tarot.sh", app_script.into_bytes()),
             ("ipconfig.txt", network_configuration()),
         ]
     }
@@ -250,6 +251,7 @@ impl Container<'_> {
         for (file, target) in [
             ("tarot.prop", "/vendor/waydroid.prop"),
             ("tarot.rc", "/vendor/etc/init/lepton_app_launch.rc"),
+            ("tarot.sh", "/waydroid/xdg/tarot.sh"),
         ] {
             args.extend(bind(&self.runtime.join(file), target, "ro"));
         }
@@ -303,23 +305,33 @@ on post-fs-data
     start tarot-log
 ";
 
-/// Open the app once Android has booted and has it installed.
-///
-/// The composer reports a closed window as `waydroid.active_apps=none`. Going home
-/// lets the app save, and the image ends the app when only its home screen is
-/// left; the file covers an app that has not got that far.
-fn init_script(info: &Info) -> String {
-    // Android's init expands `$` before the shell does.
-    let component = info.quoted_component().replace('$', "$$");
-    format!(
-        "on property:sys.boot_completed=1 && property:ro.lepton.app_baked=1
-    exec -- /system/bin/sh -c \"am start -S {component}\"
+/// Open the app once Android has booted and has it installed, and end it when its
+/// window is closed, which the composer reports as `waydroid.active_apps=none`.
+/// Android's init has its own rules for `$` and quotes, so it only runs a script.
+const INIT_SCRIPT: &str = "\
+on property:sys.boot_completed=1 && property:ro.lepton.app_baked=1
+    exec -- /system/bin/sh /waydroid/xdg/tarot.sh open
 
 on property:waydroid.active_apps=none
-    exec_background -- /system/bin/sh -c \"case $$(getprop sys.boot_completed) in \
-1) input keyevent HOME; sleep 4;; esac; : > /data/lepton-on-app-exit\"
+    exec_background -- /system/bin/sh /waydroid/xdg/tarot.sh close
 
-"
+";
+
+/// Going home lets the app save. The image then ends the app, because only the
+/// home screen is left; the file covers an app that has not got that far.
+fn app_script(info: &Info) -> String {
+    format!(
+        "case $1 in
+open) am start -S {} ;;
+close)
+    if [ \"$(getprop sys.boot_completed)\" = 1 ]; then
+        input keyevent HOME
+        sleep 4
+    fi
+    : > /data/lepton-on-app-exit ;;
+esac
+",
+        info.quoted_component()
     )
 }
 
@@ -411,7 +423,10 @@ mod tests {
             .files()
             .into_iter()
             .map(|(_, data)| String::from_utf8_lossy(&data).into_owned());
-        (arguments, files.next().unwrap(), files.next().unwrap())
+        let properties = files.next().unwrap();
+        let init = files.next().unwrap();
+        assert!(!init.contains('$'), "init would expand it: {init}");
+        (arguments, properties, init + &files.next().unwrap())
     }
 
     #[test]
@@ -490,10 +505,10 @@ mod tests {
         ] {
             assert!(properties.lines().any(|found| found == line), "{line}");
         }
-        assert!(script.contains("active_apps=none") && script.contains("$$(getprop"));
+        assert!(script.contains("active_apps=none") && script.contains("keyevent HOME"));
         // The hwcomposer derives it from the compositor's scale.
         assert!(!properties.contains("lcd_density"));
-        assert!(script.contains("am start -S org.example.notes/org.example.notes.Main\\$$Inner\""));
+        assert!(script.contains("am start -S org.example.notes/org.example.notes.Main\\$Inner ;;"));
         let (_, properties, _) = describe(false);
         assert!(
             !properties.contains("app_baked"),
