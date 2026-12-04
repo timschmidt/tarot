@@ -1,0 +1,9 @@
+[package]
+name = "tarot-swipe"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+license.workspace = true
+description = "Word recognition for gesture typing on Tarot's keyboard"
+
+[dependencies]

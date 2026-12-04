@@ -40,6 +40,23 @@ struct Surrounding {
     anchor: usize,
 }
 impl Surrounding {
+    /// The bytes before the cursor are this many single-byte characters.
+    /// Swiped words and their spaces are ASCII.
+    fn erasable(&self, count: usize) -> bool {
+        self.cursor == self.anchor
+            && self
+                .cursor
+                .checked_sub(count)
+                .and_then(|start| self.text.as_bytes().get(start..self.cursor))
+                .is_some_and(<[u8]>::is_ascii)
+    }
+    fn ends_with(&self, word: &str) -> bool {
+        self.cursor == self.anchor
+            && self
+                .text
+                .get(..self.cursor)
+                .is_some_and(|before| before.ends_with(word))
+    }
     fn deletion(&self) -> Option<(usize, usize)> {
         if !self.text.is_char_boundary(self.cursor) || !self.text.is_char_boundary(self.anchor) {
             return None;
@@ -340,6 +357,28 @@ impl Keyboard {
         }
         self.dirty = true;
     }
+    /// Take back a swiped word with one edit when the field reports its text.
+    /// Without that, its Backspaces are sent one by one as key presses.
+    fn erase_word(&mut self, actions: &mut Vec<ui::Action>) {
+        let count = actions
+            .iter()
+            .take_while(|action| matches!(action, ui::Action::Backspace))
+            .count();
+        let known = self
+            .surrounding
+            .as_ref()
+            .is_some_and(|text| text.erasable(count));
+        if count < 2 || !self.active || self.terminal_mode() || !known {
+            return;
+        }
+        actions.drain(..count);
+        let method = self.method.as_ref().unwrap();
+        method.delete_surrounding_text(count as u32, 0);
+        // A replacement word follows in the same edit.
+        if !matches!(actions.first(), Some(ui::Action::Text(_))) {
+            method.commit(self.serial);
+        }
+    }
     fn action(&mut self, action: ui::Action) {
         self.metadata(
             match &action {
@@ -483,6 +522,7 @@ impl Keyboard {
         for key in terminal_keys {
             self.terminal_key(key);
         }
+        self.erase_word(&mut actions);
         for action in actions {
             self.action(action);
         }
@@ -518,6 +558,15 @@ impl Keyboard {
             self.ui.reset();
         }
         if let Some(surrounding) = self.pending_surrounding.take() {
+            // The cursor moved or the app edited the text: suggestions for the
+            // last swiped word no longer refer to what is before the cursor.
+            if self
+                .ui
+                .swiped_word()
+                .is_some_and(|word| !surrounding.ends_with(word))
+            {
+                self.ui.forget_word();
+            }
             self.surrounding = Some(surrounding);
         }
         if !self.active || self.secure() {

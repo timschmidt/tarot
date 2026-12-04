@@ -41,6 +41,7 @@ class Session:
                    __EGL_VENDOR_LIBRARY_FILENAMES='/usr/share/glvnd/egl_vendor.d/50_mesa.json')
         env.pop('WAYLAND_DISPLAY', None)
         env.pop('WAYLAND_SOCKET', None)
+        self.env = env
         command = [root/'target/debug/tarot', '--width', device['width'], '--height', device['height'],
                    '--scale', device['scale'], '--config-file', directory/'settings.toml',
                    '--control-socket', self.control, '--exit-after-ms', 120000, *arguments]

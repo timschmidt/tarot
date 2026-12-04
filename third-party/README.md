@@ -14,6 +14,10 @@ Tarot's shell model, UI, rendering bridge, and provisioning helpers are new proj
 
 `freedesktop-desktop-entry` 0.8.4 is used as a Cargo dependency for desktop-file metadata decoding, with its optional gettext feature disabled. Its upstream license is MPL-2.0; its source has not been copied into Tarot. Tarot's own Exec-to-argv implementation handles field-code expansion separately and never invokes a shell implicitly. [Packaged source and license metadata](https://docs.rs/crate/freedesktop-desktop-entry/0.8.4/source/Cargo.toml)
 
+## English word list
+
+`crates/tarot-swipe/assets/en_US.txt` is derived from the English dictionary of the Android Open Source Project's LatinIME keyboard, Copyright (c) 2008 The Android Open Source Project, under the Apache License 2.0. `scripts/build-lexicon.py` pins the source checksum and describes the selection. [Upstream dictionaries](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/+/refs/heads/main/dictionaries/)
+
 ## Smithay GLES damage backport
 
 `smithay/` is the published Smithay 0.7.0 crate source under its original [MIT license](smithay/LICENSE.txt), with the upstream bounds-clipping backport and local session-protection changes described below. Cargo's local patch uses this source; it is excluded from Tarot's workspace members. Its packaged source checksum was `740cea6927892bc182d5bf70c8f79806c8bc9f68f2fb96e55a30be171b63af98`. The original manifest, source notices, examples and build probes are retained; the upstream lockfile and Cargo's local cache marker are omitted.

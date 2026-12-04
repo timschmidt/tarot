@@ -3214,12 +3214,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tarot-swipe"
+version = "0.1.0"
+
+[[package]]
 name = "tarot-ui"
 version = "0.1.0"
 dependencies = [
  "egui",
  "png",
  "tarot-core",
+ "tarot-swipe",
 ]
 
 [[package]]

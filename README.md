@@ -45,7 +45,8 @@ intended look, including screens that are not built yet.
   [compatibility record](docs/APPLICATION_COMPATIBILITY.md) tracks what has
   been tested.
 - **Tarot's own on-screen keyboard.** A trusted Rust keyboard types into apps,
-  terminals (with Ctrl/Alt and arrows) and password fields.
+  terminals (with Ctrl/Alt and arrows) and password fields, by tapping or by
+  [swiping whole words](docs/GESTURE_TYPING.md).
 - **Notifications and media.** A standard freedesktop notification server with
   banners, a dashboard, actions, do-not-disturb and preview hiding, plus
   play/pause and track controls for any MPRIS media player.

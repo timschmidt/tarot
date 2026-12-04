@@ -60,3 +60,20 @@ fn context_reset_cancels_held_and_queued_clicks_but_keeps_the_next_click() {
         assert_eq!(frame(&mut state), vec![ui::Action::Text("x".into())]);
     }
 }
+
+#[test]
+fn a_swiped_word_is_erased_at_once_only_where_the_field_confirms_plain_text() {
+    let field = |text: &str, cursor: usize, anchor: usize| Surrounding {
+        text: text.into(),
+        cursor,
+        anchor,
+    };
+    assert!(field("say hello", 9, 9).erasable(6));
+    assert!(field("say hello", 9, 9).ends_with("hello"));
+    assert!(!field("say hello", 8, 8).ends_with("hello"), "cursor moved");
+    assert!(!field("say hello", 9, 4).ends_with("hello"), "selection");
+    assert!(!field("say hello", 9, 4).erasable(5), "selection");
+    assert!(!field("hello", 5, 5).erasable(6), "older than the word");
+    assert!(!field("caf\u{e9} hello", 11, 11).erasable(7), "other text");
+    assert!(!field("h\u{e9}", 2, 2).ends_with("h"), "inside a character");
+}

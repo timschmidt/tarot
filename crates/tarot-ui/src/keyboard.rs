@@ -1,5 +1,9 @@
 pub use tarot_core::KeyboardAction as Action;
+mod swipe;
 pub mod terminal;
+
+use egui::Rect;
+use swipe::{Contact, Swipe};
 
 /// Retain the order of taps that arrived while the native keyboard waited for
 /// a frame callback. egui widgets expose one click per frame: giving them two
@@ -23,20 +27,35 @@ pub fn take_pointer_frame(events: &mut Vec<egui::Event>) -> Vec<egui::Event> {
     events.drain(..end).collect()
 }
 
+/// What one frame of typing can change.
 #[derive(Clone, Default)]
-pub struct KeyboardUi {
+struct State {
     shift: bool,
     symbols: bool,
     symbols_more: bool,
-    frame_start: Option<(u64, bool, bool, bool)>,
+    swipe: Swipe,
+}
+
+#[derive(Clone, Default)]
+pub struct KeyboardUi {
+    state: State,
+    /// egui may run a frame's layout twice; the second run starts from here.
+    frame_start: Option<(u64, State)>,
 }
 
 impl KeyboardUi {
     pub fn reset(&mut self) {
-        self.shift = false;
-        self.symbols = false;
-        self.symbols_more = false;
-        self.frame_start = None;
+        *self = Self::default();
+    }
+
+    /// The swiped word that suggestions or Backspace would still replace.
+    pub fn swiped_word(&self) -> Option<&str> {
+        self.state.swipe.word()
+    }
+
+    /// Call when the text before the cursor changed for another reason.
+    pub fn forget_word(&mut self) {
+        self.state.swipe.forget();
     }
 
     pub fn show(&mut self, ctx: &egui::Context, numeric: bool, secure: bool) -> Vec<Action> {
@@ -54,6 +73,7 @@ impl KeyboardUi {
             ui,
             numeric,
             if secure { "Private entry" } else { "English" },
+            !numeric && !secure,
         )
     }
 
@@ -68,36 +88,43 @@ impl KeyboardUi {
             .frame(egui::Frame::new().fill(PANEL).inner_margin(5.0))
             .show(ctx, |ui| {
                 keys = controls.show(ui);
-                actions = self.show_layout(ui, false, controls.label());
+                actions = self.show_layout(ui, false, controls.label(), false);
             });
         (actions, keys)
     }
 
-    fn show_layout(&mut self, ui: &mut egui::Ui, numeric: bool, label: &str) -> Vec<Action> {
+    fn show_layout(
+        &mut self,
+        ui: &mut egui::Ui,
+        numeric: bool,
+        label: &str,
+        swipes: bool,
+    ) -> Vec<Action> {
         crate::theme::install(ui.ctx());
         let frame = ui.ctx().cumulative_frame_nr();
-        if let Some((previous, shift, symbols, symbols_more)) = self
-            .frame_start
-            .filter(|(previous, _, _, _)| *previous == frame)
-        {
-            let _ = previous;
-            self.shift = shift;
-            self.symbols = symbols;
-            self.symbols_more = symbols_more;
-        } else {
-            self.frame_start = Some((frame, self.shift, self.symbols, self.symbols_more));
+        match &self.frame_start {
+            Some((previous, state)) if *previous == frame => self.state = state.clone(),
+            _ => self.frame_start = Some((frame, self.state.clone())),
         }
         let mut actions = Vec::new();
         key_style(ui);
-        ui.label(
-            egui::RichText::new(label)
-                .size(12.0)
-                .color(crate::theme::APP_TEXT),
-        );
+        if swipes {
+            self.state.swipe.bar(ui, label, &mut actions);
+        } else {
+            ui.label(
+                egui::RichText::new(label)
+                    .size(12.0)
+                    .color(crate::theme::APP_TEXT),
+            );
+        }
+        // Swipes run over the letters page only.
+        let mut letters = Vec::new();
+        let shifted = self.state.shift;
+        let mut typed = Vec::new();
         let row_height = ((ui.available_height() - 12.0) / 4.0).max(20.0);
         if numeric {
             for row in ["123", "456", "789"] {
-                self.row(ui, row, row_height, &mut actions);
+                self.row(ui, row, row_height, &mut typed, &mut letters);
             }
             ui.horizontal(|ui| {
                 let w = (ui.available_width() - 12.0) / 4.0;
@@ -108,34 +135,36 @@ impl KeyboardUi {
                     ("Enter", Action::Enter),
                 ] {
                     if key(ui, label, w, row_height) {
-                        actions.push(action);
+                        typed.push(action);
                     }
                 }
             });
         } else {
             self.row(
                 ui,
-                if self.symbols && self.symbols_more {
+                if self.state.symbols && self.state.symbols_more {
                     "`~^|\\[]{}$"
-                } else if self.symbols {
+                } else if self.state.symbols {
                     "1234567890"
                 } else {
                     "qwertyuiop"
                 },
                 row_height,
-                &mut actions,
+                &mut typed,
+                &mut letters,
             );
             self.row(
                 ui,
-                if self.symbols && self.symbols_more {
+                if self.state.symbols && self.state.symbols_more {
                     "+=<>:;'\","
-                } else if self.symbols {
+                } else if self.state.symbols {
                     "@#€%&*()-"
                 } else {
                     "asdfghjkl"
                 },
                 row_height,
-                &mut actions,
+                &mut typed,
+                &mut letters,
             );
             ui.horizontal(|ui| {
                 let width = ui.available_width();
@@ -143,9 +172,13 @@ impl KeyboardUi {
                 let letter = (width - side * 2.0 - 32.0) / 7.0;
                 if key(
                     ui,
-                    if self.symbols {
-                        if self.symbols_more { "123" } else { "#+=" }
-                    } else if self.shift {
+                    if self.state.symbols {
+                        if self.state.symbols_more {
+                            "123"
+                        } else {
+                            "#+="
+                        }
+                    } else if self.state.shift {
                         "SHIFT"
                     } else {
                         "Shift"
@@ -153,15 +186,15 @@ impl KeyboardUi {
                     side,
                     row_height,
                 ) {
-                    if self.symbols {
-                        self.symbols_more = !self.symbols_more;
+                    if self.state.symbols {
+                        self.state.symbols_more = !self.state.symbols_more;
                     } else {
-                        self.shift = !self.shift;
+                        self.state.shift = !self.state.shift;
                     }
                 }
-                for ch in (if self.symbols && self.symbols_more {
+                for ch in (if self.state.symbols && self.state.symbols_more {
                     "É🙂?!/_."
-                } else if self.symbols {
+                } else if self.state.symbols {
                     "é🙂?!/_."
                 } else {
                     "zxcvbnm"
@@ -169,58 +202,103 @@ impl KeyboardUi {
                 .chars()
                 {
                     let text = self.character(ch);
-                    if key(ui, &text, letter, row_height) {
-                        actions.push(Action::Text(text));
-                        self.shift = false;
+                    let response = key_response(ui, &text, letter, row_height);
+                    letters.push((ch, response.rect));
+                    if response.clicked() {
+                        typed.push(Action::Text(text));
+                        self.state.shift = false;
                     }
                 }
                 if key(ui, "Bksp", side, row_height) {
-                    actions.push(Action::Backspace);
+                    typed.push(Action::Backspace);
                 }
             });
             ui.horizontal(|ui| {
                 let w = ui.available_width();
                 if key(
                     ui,
-                    if self.symbols { "ABC" } else { "?123" },
+                    if self.state.symbols { "ABC" } else { "?123" },
                     w * 0.15,
                     row_height,
                 ) {
-                    self.symbols = !self.symbols;
-                    self.symbols_more = false;
-                    self.shift = false;
+                    self.state.symbols = !self.state.symbols;
+                    self.state.symbols_more = false;
+                    self.state.shift = false;
                 }
                 if key(ui, "space", w * 0.45 - 4.0, row_height) {
-                    actions.push(Action::Text(" ".into()));
+                    typed.push(Action::Text(" ".into()));
                 }
                 if key(ui, "Enter", w * 0.18 - 4.0, row_height) {
-                    actions.push(Action::Enter);
+                    typed.push(Action::Enter);
                 }
                 if key(ui, "Hide", w * 0.22 - 4.0, row_height) {
-                    actions.push(Action::Hide);
+                    typed.push(Action::Hide);
                 }
             });
         }
 
+        if !swipes {
+            return typed;
+        }
+        let contact = if self.state.symbols {
+            self.state.swipe.follow(&[], &[], false, &mut actions)
+        } else {
+            let events = ui.input(|input| input.events.clone());
+            self.state
+                .swipe
+                .follow(&events, &letters, shifted, &mut actions)
+        };
+        match contact {
+            Some(Contact::Word) => self.state.shift = false,
+            // A finger that moved a little on one key is no click to egui.
+            Some(Contact::Tap(letter)) if typed.is_empty() => {
+                typed.push(Action::Text(self.character(letter)));
+                self.state.shift = false;
+            }
+            _ => {}
+        }
+        for action in typed {
+            match action {
+                Action::Text(text) => {
+                    let space = self.state.swipe.typed(&text);
+                    actions.push(Action::Text(format!("{space}{text}")));
+                }
+                Action::Backspace => self.state.swipe.backspace(&mut actions),
+                other => {
+                    self.state.swipe.forget();
+                    actions.push(other);
+                }
+            }
+        }
+        self.state.swipe.trail(ui.painter());
         actions
     }
 
     fn character(&self, ch: char) -> String {
-        if self.shift {
+        if self.state.shift {
             ch.to_uppercase().collect()
         } else {
             ch.to_string()
         }
     }
-    fn row(&mut self, ui: &mut egui::Ui, row: &str, height: f32, actions: &mut Vec<Action>) {
+    fn row(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: &str,
+        height: f32,
+        actions: &mut Vec<Action>,
+        letters: &mut Vec<(char, Rect)>,
+    ) {
         ui.horizontal(|ui| {
             let count = row.chars().count() as f32;
             let width = (ui.available_width() - 4.0 * (count - 1.0)) / count;
             for ch in row.chars() {
                 let text = self.character(ch);
-                if key(ui, &text, width, height) {
+                let response = key_response(ui, &text, width, height);
+                letters.push((ch, response.rect));
+                if response.clicked() {
                     actions.push(Action::Text(text));
-                    self.shift = false;
+                    self.state.shift = false;
                 }
             }
         });
@@ -333,6 +411,11 @@ fn glyph_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> bool {
 }
 
 fn plain_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> bool {
+    key_response(ui, label, width, height).clicked()
+}
+
+fn key_response(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui::Response {
+    let label = if label == "🙂" { ":)" } else { label };
     ui.add_sized(
         [width, height],
         egui::Button::new(
@@ -344,7 +427,6 @@ fn plain_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> bool {
         )
         .corner_radius(5.0),
     )
-    .clicked()
 }
 
 #[cfg(test)]
@@ -511,5 +593,205 @@ mod input_tests {
                 (Action::Text("q".into()), terminal::Modifiers::default())
             ]
         );
+    }
+
+    const WIDTH: f32 = 360.0;
+
+    /// Key centres of the letters page at 360x240.
+    fn center(letter: char) -> Pos2 {
+        let (row, first, pitch, letters) = [
+            (62.0, 20.7, 35.4, "qwertyuiop"),
+            (112.0, 22.67, 39.33, "asdfghjkl"),
+            (162.0, 69.2, 36.93, "zxcvbnm"),
+        ]
+        .into_iter()
+        .find(|row| row.3.contains(letter))
+        .unwrap();
+        egui::pos2(first + pitch * letters.find(letter).unwrap() as f32, row)
+    }
+
+    fn press(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    /// The pointer events of a finger drawn straight through these keys.
+    fn swipe(word: &str) -> Vec<Event> {
+        let route: Vec<Pos2> = word.chars().map(center).collect();
+        let mut events = vec![Event::PointerMoved(route[0]), press(route[0], true)];
+        for pair in route.windows(2) {
+            events.extend((1..=12).map(|step| {
+                Event::PointerMoved(pair[0] + (pair[1] - pair[0]) * (step as f32 / 12.0))
+            }));
+        }
+        events.push(press(route[route.len() - 1], false));
+        events.push(Event::PointerGone);
+        events
+    }
+
+    struct Typist {
+        ctx: Context,
+        keyboard: KeyboardUi,
+        text: String,
+    }
+    impl Typist {
+        fn new() -> Self {
+            let ctx = Context::default();
+            let mut keyboard = KeyboardUi::default();
+            for _ in 0..3 {
+                assert!(frame(&ctx, &mut keyboard, vec![]).is_empty());
+            }
+            Self {
+                ctx,
+                keyboard,
+                text: String::new(),
+            }
+        }
+        /// Deliver events a few at a time, as frames do, and apply the edits.
+        fn play(&mut self, events: Vec<Event>) {
+            for events in events.chunks(7) {
+                let mut events = events.to_vec();
+                for action in queued(&self.ctx, &mut self.keyboard, &mut events) {
+                    match action {
+                        Action::Text(text) => self.text.push_str(&text),
+                        Action::Backspace => {
+                            self.text.pop();
+                        }
+                        other => panic!("{other:?}"),
+                    }
+                }
+            }
+        }
+        fn tap(&mut self, pos: Pos2) {
+            let mut events = Vec::new();
+            tap(&mut events, pos.x, pos.y);
+            self.play(events);
+        }
+    }
+
+    #[test]
+    fn swiped_words_are_spaced_and_mix_with_taps() {
+        let mut typist = Typist::new();
+        typist.play(swipe("hello"));
+        assert_eq!(typist.text, "hello");
+        typist.play(swipe("world"));
+        assert_eq!(typist.text, "hello world");
+        // A tapped letter starts a new word; the next ones join it.
+        for letter in "ok".chars() {
+            typist.tap(center(letter));
+        }
+        assert_eq!(typist.text, "hello world ok");
+        // A typed space is not doubled by the next swipe.
+        typist.tap(egui::pos2(140.0, 217.0));
+        typist.play(swipe("phone"));
+        assert_eq!(typist.text, "hello world ok phone");
+        // Shift capitalizes one word.
+        typist.tap(egui::pos2(23.0, 165.0));
+        typist.play(swipe("hello"));
+        typist.play(swipe("world"));
+        assert_eq!(typist.text, "hello world ok phone Hello world");
+    }
+
+    #[test]
+    fn backspace_takes_back_a_whole_swiped_word_once() {
+        let mut typist = Typist::new();
+        typist.play(swipe("hello"));
+        typist.play(swipe("world"));
+        let backspace = egui::pos2(333.0, 165.0);
+        typist.tap(backspace);
+        assert_eq!(typist.text, "hello ");
+        assert_eq!(typist.keyboard.swiped_word(), None);
+        typist.play(swipe("phone"));
+        assert_eq!(typist.text, "hello phone");
+        typist.tap(backspace);
+        typist.tap(backspace);
+        typist.tap(backspace);
+        assert_eq!(typist.text, "hell");
+    }
+
+    #[test]
+    fn a_suggestion_replaces_only_the_swiped_word() {
+        let mut typist = Typist::new();
+        typist.play(swipe("hello"));
+        typist.play(swipe("pot"));
+        let offers = typist.keyboard.state.swipe.offers.clone();
+        assert!(offers.len() > 1, "{offers:?}");
+        assert_eq!(typist.text, format!("hello {}", offers[0]));
+        let cell = (WIDTH - 10.0) / offers.len() as f32;
+        let offer = |index: usize| egui::pos2(5.0 + cell * (index as f32 + 0.5), 20.0);
+        typist.tap(offer(1));
+        assert_eq!(typist.text, format!("hello {}", offers[1]));
+        typist.tap(offer(0));
+        assert_eq!(typist.text, format!("hello {}", offers[0]));
+        // After the caller reports another edit nothing is replaced any more.
+        typist.keyboard.forget_word();
+        typist.tap(offer(1));
+        assert_eq!(typist.text, format!("hello {}", offers[0]));
+    }
+
+    #[test]
+    fn cancelled_and_meaningless_swipes_type_nothing() {
+        let mut typist = Typist::new();
+        let mut cancelled = swipe("hello");
+        cancelled.truncate(cancelled.len() - 2);
+        cancelled.push(Event::PointerGone);
+        typist.play(cancelled);
+        assert_eq!(typist.text, "");
+        // Press on a letter and leave the keyboard.
+        let start = center('q');
+        let away = egui::pos2(-80.0, -200.0);
+        typist.play(vec![
+            press(start, true),
+            Event::PointerMoved(away),
+            press(away, false),
+            Event::PointerGone,
+        ]);
+        assert_eq!(typist.text, "");
+        typist.tap(center('q'));
+        assert_eq!(typist.text, "q");
+    }
+
+    #[test]
+    fn a_tap_that_drifts_on_its_key_still_types_it_once() {
+        let mut typist = Typist::new();
+        let start = center('g');
+        let end = start + egui::vec2(9.0, 12.0);
+        typist.play(vec![
+            Event::PointerMoved(start),
+            press(start, true),
+            Event::PointerMoved(end),
+            press(end, false),
+            Event::PointerGone,
+        ]);
+        assert_eq!(typist.text, "g");
+    }
+
+    #[test]
+    fn private_and_numeric_entry_never_recognize_swipes() {
+        for (numeric, secure) in [(false, true), (true, false), (true, true)] {
+            let ctx = Context::default();
+            let mut keyboard = KeyboardUi::default();
+            let mut show = |events: Vec<Event>| {
+                let mut actions = Vec::new();
+                let input = RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(WIDTH, 240.0))),
+                    events,
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| actions = keyboard.show(ctx, numeric, secure));
+                assert!(keyboard.swiped_word().is_none());
+                actions
+            };
+            for _ in 0..3 {
+                show(vec![]);
+            }
+            for event in swipe("hello") {
+                assert!(show(vec![event]).is_empty(), "{numeric} {secure}");
+            }
+        }
     }
 }
