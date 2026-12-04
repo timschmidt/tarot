@@ -13,3 +13,5 @@ AUDIOSERVER_MULTILIB := first
 
 BOARD_MESA3D_GALLIUM_DRIVERS := panfrost
 BOARD_MESA3D_VULKAN_DRIVERS := panfrost
+# Panfrost's helper shaders are compiled with prebuilts/mesa-tools.
+BOARD_MESA3D_MESON_ARGS += -Dmesa-clc=system -Dprecomp-compiler=system

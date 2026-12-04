@@ -22,29 +22,33 @@ place() {
     rm -rf "$staged"
 }
 
+patches_for() { ls "$series/$1"/*.patch /tarot/patches/"$1"/*.patch 2>/dev/null || true; }
+
 # Patch each project from its fetched revision, once for a given set of patches.
+# Projects whose patches did not change keep their files, and so their builds.
 apply_patches() {
-    local stamp project patch
-    stamp=$(cat $(find "$series" /tarot/patches -name '*.patch' | sort) | sha256sum)
-    [ "$(cat out/patches.stamp 2>/dev/null)" != "$stamp" ] || return 0
-    rm -f out/patches.stamp
+    local project stamp patch digest
+    mkdir -p out/patches
     for project in $( (cd "$series" && find . -name '*.patch'
                        cd /tarot/patches && find . -name '*.patch') |
                       xargs -n1 dirname | sed 's|^\./||' | sort -u); do
         case $project in hardware/waydroid|device/waydroid/waydroid) continue ;; esac
+        stamp=out/patches/${project//\//_}
+        digest=$(cat $(patches_for "$project") | sha256sum | cut -d' ' -f1)
+        [ "$(cat "$stamp" 2>/dev/null)" != "$digest" ] || continue
         echo "Patching $project"
+        rm -f "$stamp"
         git -C "$project" am --abort 2>/dev/null || true
         git -C "$project" checkout -qf --detach "$revision"
         git -C "$project" clean -qfd
-        for patch in "$series/$project"/*.patch /tarot/patches/"$project"/*.patch; do
-            [ -e "$patch" ] || continue
+        for patch in $(patches_for "$project"); do
             git -C "$project" am -q -3 "$patch" || {
                 echo "$patch does not apply" >&2
                 exit 1
             }
         done
+        echo "$digest" > "$stamp"
     done
-    printf '%s\n' "$stamp" > out/patches.stamp
 }
 
 # The container has no loop devices or apexd, so every module is a directory.
@@ -126,5 +130,5 @@ choose_graphics "$root"
 find "$root" -iname '*bluetooth*.apk' -delete
 rm -rf /output/rootfs && mv "$root" /output/rootfs
 cp /lepton/compat_tool/liblepton/lepton.seccomp.json /output/seccomp.json
-printf '%s %s\n' "$(get_build_var BUILD_NUMBER)" "$(cat out/patches.stamp | cut -c1-12)" > /output/version
+printf '%s %s\n' "$(get_build_var BUILD_NUMBER)" "$(cat out/patches/* | sha256sum | cut -c1-12)" > /output/version
 du -sh /output/rootfs

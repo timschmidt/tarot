@@ -4,4 +4,7 @@
   <remove-project name="platform/external/minigbm" />
   <project path="external/minigbm" name="WayDroid/android_external_minigbm" remote="ghub"
            revision="e5a7769a4892cd1b6c61c56a8bedfc9b93584704" upstream="refs/heads/lineage-18.1" />
+  <!-- Mesa compiles Panfrost's helper shaders with these on the build machine. -->
+  <project path="prebuilts/mesa-tools" name="WayDroid/android_prebuilts_mesa-tools" remote="ghub"
+           clone-depth="1" revision="b5de4e0af2f1e76b53b000fb70c18f1757c7e28f" upstream="refs/heads/main" />
 </manifest>
