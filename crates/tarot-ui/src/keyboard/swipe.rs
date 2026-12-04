@@ -22,7 +22,18 @@ pub struct Swipe {
     swiping: bool,
     /// The swiped word before the cursor, while nothing else has been typed.
     word: Option<String>,
+    /// The text before the cursor ends in a way that a new word needs a space.
+    joins: bool,
+    /// An address has no spaces, so words in it are never set apart.
+    pub(super) address: bool,
     pub(super) offers: Vec<String>,
+}
+
+/// Whether a word that follows this text needs a space first.
+fn ends_word(text: &str) -> bool {
+    text.chars()
+        .next_back()
+        .is_some_and(|last| last.is_alphanumeric() || ",;:.!?)".contains(last))
 }
 
 /// What a finished contact on the letters means.
@@ -39,8 +50,21 @@ impl Swipe {
         self.offers.clear();
     }
 
-    pub fn word(&self) -> Option<&str> {
-        self.word.as_deref()
+    /// The field reports the text before the cursor. If that no longer ends in the
+    /// last swiped word, the cursor moved or the app edited it.
+    pub fn follows(&mut self, before: &str) {
+        if self
+            .word
+            .as_ref()
+            .is_some_and(|word| !before.ends_with(word))
+        {
+            self.forget();
+        }
+        self.joins = ends_word(before);
+    }
+
+    fn space(&self) -> &'static str {
+        if self.joins && !self.address { " " } else { "" }
     }
 
     /// Follow this frame's pointer events over the drawn letter keys.
@@ -133,10 +157,11 @@ impl Swipe {
         let Some(word) = offers.next() else {
             return false;
         };
-        let space = if self.word.is_some() { " " } else { "" };
+        let space = self.space();
         actions.push(Action::Text(format!("{space}{word}")));
         self.offers = std::iter::once(word.clone()).chain(offers).collect();
         self.word = Some(word);
+        self.joins = true;
         true
     }
 
@@ -144,11 +169,12 @@ impl Swipe {
     pub fn typed(&mut self, text: &str) -> &'static str {
         let joins = text.chars().next().is_some_and(char::is_alphanumeric);
         let space = if self.word.is_some() && joins {
-            " "
+            self.space()
         } else {
             ""
         };
         self.forget();
+        self.joins = ends_word(text);
         space
     }
 
@@ -157,6 +183,7 @@ impl Swipe {
     pub fn backspace(&mut self, actions: &mut Vec<Action>) {
         let count = self.word.as_ref().map_or(1, |word| word.chars().count());
         actions.extend(std::iter::repeat_n(Action::Backspace, count));
+        self.joins &= self.word.is_none();
         self.forget();
     }
 

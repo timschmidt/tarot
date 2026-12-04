@@ -48,14 +48,16 @@ impl KeyboardUi {
         *self = Self::default();
     }
 
-    /// The swiped word that suggestions or Backspace would still replace.
-    pub fn swiped_word(&self) -> Option<&str> {
-        self.state.swipe.word()
+    /// Call when the field reports its text before the cursor. Swiped words are
+    /// spaced from it, and suggestions end when it changed for another reason.
+    pub fn text_before(&mut self, before: &str) {
+        self.state.swipe.follows(before);
     }
 
-    /// Call when the text before the cursor changed for another reason.
-    pub fn forget_word(&mut self) {
-        self.state.swipe.forget();
+    /// Whether the field holds a web or e-mail address, where words are not spaced.
+    /// Lasts until `reset`.
+    pub fn set_address(&mut self, address: bool) {
+        self.state.swipe.address = address;
     }
 
     pub fn show(&mut self, ctx: &egui::Context, numeric: bool, secure: bool) -> Vec<Action> {
@@ -265,7 +267,7 @@ impl KeyboardUi {
                 }
                 Action::Backspace => self.state.swipe.backspace(&mut actions),
                 other => {
-                    self.state.swipe.forget();
+                    self.state.swipe.follows("");
                     actions.push(other);
                 }
             }
@@ -697,6 +699,40 @@ mod input_tests {
     }
 
     #[test]
+    fn a_swiped_word_is_set_apart_from_whatever_is_before_it() {
+        let mut typist = Typist::new();
+        for letter in "ok".chars() {
+            typist.tap(center(letter));
+        }
+        typist.play(swipe("hello"));
+        assert_eq!(typist.text, "ok hello");
+        // Text that was there before, as the field reports it.
+        for (before, expected) in [
+            ("", "hello"),
+            ("Dear", "Dear hello"),
+            ("Dear ", "Dear hello"),
+            ("Dear,", "Dear, hello"),
+            ("Yes.", "Yes. hello"),
+            ("(", "(hello"),
+            ("line\n", "line\nhello"),
+        ] {
+            let mut typist = Typist::new();
+            typist.text = before.into();
+            typist.keyboard.text_before(before);
+            typist.play(swipe("hello"));
+            assert_eq!(typist.text, expected);
+        }
+        // An address has no spaces.
+        let mut typist = Typist::new();
+        typist.keyboard.set_address(true);
+        for word in ["hello", "world"] {
+            typist.play(swipe(word));
+        }
+        typist.tap(center('a'));
+        assert_eq!(typist.text, "helloworlda");
+    }
+
+    #[test]
     fn backspace_takes_back_a_whole_swiped_word_once() {
         let mut typist = Typist::new();
         typist.play(swipe("hello"));
@@ -704,7 +740,7 @@ mod input_tests {
         let backspace = egui::pos2(333.0, 165.0);
         typist.tap(backspace);
         assert_eq!(typist.text, "hello ");
-        assert_eq!(typist.keyboard.swiped_word(), None);
+        assert!(typist.keyboard.state.swipe.offers.is_empty());
         typist.play(swipe("phone"));
         assert_eq!(typist.text, "hello phone");
         typist.tap(backspace);
@@ -728,7 +764,9 @@ mod input_tests {
         typist.tap(offer(0));
         assert_eq!(typist.text, format!("hello {}", offers[0]));
         // After the caller reports another edit nothing is replaced any more.
-        typist.keyboard.forget_word();
+        typist.keyboard.text_before(&typist.text.clone());
+        assert!(!typist.keyboard.state.swipe.offers.is_empty());
+        typist.keyboard.text_before("hello");
         typist.tap(offer(1));
         assert_eq!(typist.text, format!("hello {}", offers[0]));
     }
@@ -783,7 +821,7 @@ mod input_tests {
                     ..Default::default()
                 };
                 let _ = ctx.run(input, |ctx| actions = keyboard.show(ctx, numeric, secure));
-                assert!(keyboard.swiped_word().is_none());
+                assert!(keyboard.state.swipe.offers.is_empty());
                 actions
             };
             for _ in 0..3 {

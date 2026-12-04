@@ -50,12 +50,10 @@ impl Surrounding {
                 .and_then(|start| self.text.as_bytes().get(start..self.cursor))
                 .is_some_and(<[u8]>::is_ascii)
     }
-    fn ends_with(&self, word: &str) -> bool {
-        self.cursor == self.anchor
-            && self
-                .text
-                .get(..self.cursor)
-                .is_some_and(|before| before.ends_with(word))
+    /// The text before the cursor or the selection.
+    fn before(&self) -> &str {
+        let end = self.cursor.min(self.anchor);
+        self.text.get(..end).unwrap_or_default()
     }
     fn deletion(&self) -> Option<(usize, usize)> {
         if !self.text.is_char_boundary(self.cursor) || !self.text.is_char_boundary(self.anchor) {
@@ -557,16 +555,9 @@ impl Keyboard {
             self.hide_surface();
             self.ui.reset();
         }
+        self.ui.set_address(matches!(self.purpose, 5 | 6));
         if let Some(surrounding) = self.pending_surrounding.take() {
-            // The cursor moved or the app edited the text: suggestions for the
-            // last swiped word no longer refer to what is before the cursor.
-            if self
-                .ui
-                .swiped_word()
-                .is_some_and(|word| !surrounding.ends_with(word))
-            {
-                self.ui.forget_word();
-            }
+            self.ui.text_before(surrounding.before());
             self.surrounding = Some(surrounding);
         }
         if !self.active || self.secure() {
