@@ -3,9 +3,10 @@
 # Usage: android/build-image.sh LEPTON_CHECKOUT ANDROID_TREE OUTPUT_DIRECTORY
 #
 # ANDROID_TREE holds the sources that Lepton's image-14/.buildscripts/
-# update_repositories.sh fetches, with manifests/ added. The output is what tarot-android expects in
-# /usr/share/lepton: rootfs/, seccomp.json and version. A first build takes hours
-# and about 100 GB; later ones reuse ANDROID_TREE/out.
+# update_repositories.sh fetches, with manifests/ added. The output is what
+# tarot-android expects in /usr/share/lepton: rootfs/, seccomp.json and version.
+# A first build takes hours and about 100 GB; later ones reuse ANDROID_TREE/out.
+# KEEP_GOING=1 collects every error instead of stopping at the first.
 set -eu
 [ "$#" -eq 3 ] || { sed -n '2,3s/^# //p' "$0" >&2; exit 2; }
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
