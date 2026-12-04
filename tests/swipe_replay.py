@@ -12,31 +12,8 @@ import time
 
 from device_geometry_replay import DEVICES, Session, programs
 from notification_replay import await_value
+from phone_touch_keyboard import Keys
 from x11_replay_input import X11Input
-
-ROWS = ('qwertyuiop', 'asdfghjkl', 'zxcvbnm')
-
-
-class Keys:
-    """Key centres of the letters page inside Tarot's reported keyboard rectangle."""
-
-    def __init__(self, rect):
-        self.left, self.top, self.width = rect['x']+5, rect['y']+5, rect['width']-10
-        self.row = (rect['height']-10-34-12)/4
-
-    def letter(self, letter):
-        row = next(index for index, letters in enumerate(ROWS) if letter in letters)
-        count, column = len(ROWS[row]), ROWS[row].index(letter)
-        side = self.width*.125+4 if row == 2 else 0
-        key = (self.width-2*side-4*(count-1))/count
-        return self.left+side+key/2+column*(key+4), self.top+34+self.row/2+row*(self.row+4)
-
-    def backspace(self):
-        return self.left+self.width*.9375, self.letter('m')[1]
-
-    def offer(self, index, count):
-        return self.left+self.width*(index+.5)/count, self.top+15
-
 
 def run(folder, device):
     scale = device['scale']

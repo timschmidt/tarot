@@ -21,7 +21,7 @@ import time
 
 from notification_replay import await_value
 from phone_gesture_replay import Touchscreen, request
-from phone_touch_keyboard import Keyboard
+from phone_touch_keyboard import Keyboard, Keys
 
 KEY_POWER = 116
 
@@ -140,6 +140,28 @@ class Replay:
                     audio_outputs=len(s['audio']['outputs']), audio_inputs=len(s['audio']['inputs']),
                     wifi_radio=s['network']['radio'], wifi_permission=s['network']['control_permission'])
 
+    def gesture_typing(self):
+        """Swipe two words into Just type on the shell's own keyboard."""
+        width, height = self.size
+        self.request('home')
+        self.until(lambda s: s['view'] == 'Home')
+        self.tap(width/2, 60)
+        self.until(lambda s: s['shell_text_focus'])
+        time.sleep(1)
+        keys = Keys(dict(x=0, y=height-36-240, width=width, height=240))
+        for word, wanted in (('hello', 'hello'), ('world', 'hello world')):
+            route = [keys.letter(letter) for letter in word]
+            self.touch.down(*route[0])
+            for start, end in zip(route, route[1:]):
+                for step in range(1, 9):
+                    self.touch.move(*(a+(b-a)*step/8 for a, b in zip(start, end)), delay=.012)
+            self.touch.up()
+            self.until(lambda s: s['launcher_query'] == wanted, seconds=5)
+        self.capture('gesture-typing')
+        self.tap(*keys.backspace())
+        self.until(lambda s: s['launcher_query'] == 'hello ', seconds=5)
+        self.request('home')
+
     def application(self, app):
         before = {card['id'] for card in self.status()['cards']}
         started = time.monotonic()
@@ -229,6 +251,7 @@ def main():
         replay.check('unlock', replay.unlock)
         replay.check('services', replay.services)
         replay.check('views', replay.views)
+        replay.check('gesture-typing', replay.gesture_typing)
         replay.check('application', lambda: replay.application(args.app))
         replay.check('rotation', replay.rotation)
         replay.check('panel-off-and-on', replay.panel_off_and_on)
