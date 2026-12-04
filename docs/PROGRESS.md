@@ -7,6 +7,14 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**Tarot runs on a second phone.** Revisions 88 to 90 bring it to the [Unihertz Jelly Star](JELLY_STAR.md), a 3-inch phone with a 480×854 panel. The same package serves both phones: a small [device profile](PACKAGING.md#device-profiles) sets the display scale, which can now be fractional, and the sound server. On the handset Tarot boots to its lock screen, unlocks by touch, finds every standard service, opens apps, rotates and turns its panel off and on with the power key. Suspend without USB power is still to be checked. The PinePhone Pro's behavior is unchanged in the nested checks; it has not run these revisions yet.
+
+**Gesture typing.** Swipe through a word's letters in any ordinary text field or in Just type, and pick another word from the row above the keys. [Details](GESTURE_TYPING.md).
+
+**Fuzzing and sanitizers.** Eight fuzz targets cover what other programs, files and fingers can feed Tarot, and the whole test suite runs under AddressSanitizer and LeakSanitizer. [Testing](TESTING.md).
+
+**Android support is moving to Lepton**, Valve's rootless Android runtime. The kernel groundwork and the app package reader are done; apps do not run through it yet. [Design and status](LEPTON.md).
+
 **Keep Android ready** is implemented, at the owner's request: a new switch under **Android apps** in the device menu, off by default and offered only where Waydroid is set up. When it is on, Android starts in the background as soon as you log in, with no card or notification, so Android apps open without waiting about 24 s for Android to boot; it costs about 1.4 GB of memory. Switching it off stops Android unless an Android app is still open. It has not been checked on the phone yet. [Details](WAYDROID.md#keep-android-ready).
 
 Android apps working in the background now keep the phone awake: when an Android app holds a wakelock (a download, a sync), Waydroid tells the phone, which holds a sleep block named "Waydroid" until the app is done. This needed patches inside Android and a patched build of the phone's `waydroid` package; both are installed on the phone. [Details](WAYDROID_PATCHES.md#6-fixed-app-wakelocks-hold-off-sleep-november-2-2026).

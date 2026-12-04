@@ -625,6 +625,11 @@ Keep this plan in the repository. After each milestone, update the decision regi
 
 ## M6A Android applications as cards through Waydroid
 
+> **Changed December 4, 2026 by the owner: Tarot moves from Waydroid to
+> [Lepton](LEPTON.md).** The goals below stay: an Android app is an ordinary
+> card, types with Tarot's keyboard and respects locking and sleep. Where they
+> name Waydroid, its service or its image, the Lepton page takes precedence.
+
 **Order and dependency:** requested October 30, 2026 by the owner. Scheduled
 after M6 and **before** the M7 Fx0 and M8 Pre3 extensions. It depends on:
 - M2 native window management
@@ -784,6 +789,10 @@ rather than fork the shell model or copy the PinePhone-specific setup scripts.
   or whole-application accessibility acceptance.
 
 ### M7.2 Establish a reusable device capability boundary
+
+> Started December 4, 2026 with the [Jelly Star port](JELLY_STAR.md), at the
+> owner's request and ahead of this milestone. Device profiles choose scale,
+> sound server and sleep behavior; the rest of this section is still open.
 
 - Inventory current hardware assumptions in discovery, rendering, output mode,
   scale/transform, input mapping, keys, backlight, sensors, audio/modem policy,

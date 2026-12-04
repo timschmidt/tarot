@@ -16,6 +16,7 @@ Plain `cargo test` covers only the root package; always pass `--workspace`.
 
 | Target | Input | Beyond crashes, checks that |
 | --- | --- | --- |
+| `apk` | Android app packages | names are safe in paths and commands, and labels are one line |
 | `desktop_exec` | `Exec` lines of desktop entries | a launch always has a real program, and expansion is bounded |
 | `device` | `deviceinfo` and device profiles | names stay file names, and every layout covers its panel |
 | `icon` | PNG and SVG icons | rasters have the requested size |

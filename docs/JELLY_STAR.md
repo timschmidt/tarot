@@ -1,0 +1,65 @@
+# Unihertz Jelly Star
+
+The Jelly Star has a 3-inch 480×854 panel, a MediaTek Helio G99 (MT6789) with a
+Mali-G57 GPU, 8 GB of memory and a 2,000 mAh battery. Tarot runs on the Nura
+port in the separate `jellystar` repository: postmarketOS 26.06 with an Android
+16 GKI kernel (6.12.69) and Panfrost.
+
+| Cards | Launcher | Terminal | Typing |
+| :---: | :---: | :---: | :---: |
+| <img src="recordings/jellystar/overview.png" alt="A terminal card in card view" width="200"> | <img src="recordings/jellystar/launcher.png" alt="Launcher with four applications" width="200"> | <img src="recordings/jellystar/application.png" alt="The foot terminal above Tarot's terminal keyboard" width="200"> | <img src="recordings/jellystar/gesture-typing.png" alt="hello world swiped into Just type" width="200"> |
+
+## Status
+
+Checked on the handset with `tests/phone_port_replay.py` on December 4, 2026
+(Tarot r90, kernel package r60; [result](recordings/jellystar/result.json)):
+
+| Area | Result |
+| --- | --- |
+| Boot | Cold boot goes straight to a locked Tarot through greetd; the first frame is the lock screen |
+| Display | Native DRM on the MediaTek display driver, GLES on Panfrost, scale 1.5 |
+| Unlock | Swipe, password by touch, PAM |
+| Services | Battery, brightness, audio through PipeWire, Bluetooth, Wi-Fi through NetworkManager and vibration are all found by Tarot's standard adapters |
+| Apps, card view, rotation | Pass; a terminal's card appears in 0.1–0.2 s |
+| Gesture typing | Pass by real touch |
+| Power key | Panel off and locked, then on; unlock works again |
+| Rotation sensor | Reports through iio-sensor-proxy and turned the screen in an ordinary session |
+
+Not checked yet: kernel suspend with Tarot, real Wi-Fi association and audible
+sound through Tarot, calls and SMS, the camera, and daily battery life.
+
+Suspend was attempted over USB and refused by the kernel: the USB connection,
+the charger and the lit panel each hold a wake lock. Tarot now turns the panel
+off first on this device; the check without USB power is prepared and waits for
+the cable to be unplugged.
+
+## What the port needed from Tarot
+
+- **A fractional scale.** 480×854 at scale 1 makes targets too small, at scale 2
+  only 240 units remain. At 1.5 the canvas is 320×570. See
+  [packaging](PACKAGING.md#device-profiles).
+- **A device profile** ([`unihertz-jellystar.toml`](../packaging/devices/unihertz-jellystar.toml)):
+  scale 1.5, PipeWire, and the panel off before sleep.
+- **More than 32 network devices.** The modem adds 22 data channels.
+- **Screen capture through a GPU buffer.** The GPU driver cannot map the display
+  driver's buffers. Only diagnostics used that path.
+- **elogind must ignore the power key.** Its default shuts the phone down at the
+  first press. Tarot's package now ships that setting.
+
+## Setting up a phone
+
+1. Install the port's packages and boot image as its README describes. If the
+   root filesystem was not assembled as root, run its
+   `diagnostics/check-package-modes.py`: password checks fail without the setgid
+   bit on `unix_chkpwd` and the `shadow` group on `/etc/shadow`.
+2. Remove `device-unihertz-jellystar-weston`, then install `elogind`,
+   `polkit-elogind`, `greetd-phrog`, `networkmanager-wifi`, `upower`,
+   `pipewire-pulse` and Tarot's packages.
+3. Give the account a password, set `cfgfile="/etc/phrog/greetd-config.toml"` in
+   `/etc/conf.d/greetd`, and enable `elogind`, `networkmanager` and `greetd`.
+   Disable `seatd`.
+4. Choose Tarot at startup in **Power & display**, or run
+   `PKEXEC_UID=1000 /usr/libexec/tarot-boot-destination set tarot` as root.
+
+A phone that is shut down while USB supplies power starts its charging screen.
+Hold the power key for two seconds to boot from there.

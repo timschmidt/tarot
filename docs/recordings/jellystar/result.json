@@ -1,0 +1,62 @@
+{
+  "passed": true,
+  "panel": [
+    480,
+    854
+  ],
+  "scale": 1.5,
+  "kernel": "6.12.69-4k-g86dc53cfe87f",
+  "finished": "2026-12-04T11:04:01.500824+00:00",
+  "results": {
+    "protected-start": {
+      "passed": true,
+      "seconds": 0.01,
+      "detail": null
+    },
+    "unlock": {
+      "passed": true,
+      "seconds": 4.4,
+      "detail": null
+    },
+    "services": {
+      "passed": true,
+      "seconds": 0.03,
+      "detail": {
+        "battery_percent": 100,
+        "backlight": "jellystar-backlight",
+        "audio_outputs": 1,
+        "audio_inputs": 1,
+        "wifi_radio": true,
+        "wifi_permission": "Yes"
+      }
+    },
+    "views": {
+      "passed": true,
+      "seconds": 3.65,
+      "detail": null
+    },
+    "gesture-typing": {
+      "passed": true,
+      "seconds": 6.22,
+      "detail": null
+    },
+    "application": {
+      "passed": true,
+      "seconds": 2.54,
+      "detail": {
+        "app": "foot.desktop",
+        "seconds_to_card": 0.13
+      }
+    },
+    "rotation": {
+      "passed": true,
+      "seconds": 1.4,
+      "detail": null
+    },
+    "panel-off-and-on": {
+      "passed": true,
+      "seconds": 6.2,
+      "detail": null
+    }
+  }
+}

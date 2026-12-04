@@ -9,7 +9,7 @@ notifications that stay out of the way, and **Just Type** search. Underneath,
 it runs ordinary Linux applications such as GTK, Qt, terminals and Firefox, each
 as its own card.
 
-Tarot is developed on a **PinePhone Pro** running Nura. Its shell is drawn with
+Tarot runs on the **PinePhone Pro** and the **Unihertz Jelly Star** under Nura. Its shell is drawn with
 [egui](https://github.com/emilk/egui) on a [Smithay](https://smithay.github.io/)
 compositor, and its visual design, **Nocturne**, is an original design system
 modeled on the Pre 2-era webOS 2.x interaction style.
@@ -90,11 +90,12 @@ TAROT_SOFTWARE_RENDERER=1 ./scripts/run-nested.sh -- gtk3-demo
 
 Run the test suite with `cargo test --workspace`.
 
-### Install it on a PinePhone Pro
+### Install it on a phone
 
 Tarot installs as an ordinary Nura package next to the existing Phosh session,
 which stays available as a fallback. You pick **Tarot** in the login screen's
-session list. See [packaging and installation](docs/PACKAGING.md) for building
+session list. One package serves every supported phone; the
+[Jelly Star page](docs/JELLY_STAR.md) covers that phone's setup and status. See [packaging and installation](docs/PACKAGING.md) for building
 the package, and [building and diagnostics](docs/BUILDING.md) for
 cross-compilation, device access and recovery.
 
@@ -121,8 +122,8 @@ protocols.
 | **M4** | **Shell alpha: services, keyboard, locking and power (in progress)** |
 | M5 | Phone, Messages and Contacts apps with real calls and SMS |
 | M6 | Beta: performance, accessibility, compatibility and endurance |
-| M6A | Android apps as Tarot cards through Waydroid |
-| M7 | Gold theme, LG Fx0 support and a reusable device layer |
+| M6A | Android apps as Tarot cards, [moving from Waydroid to Lepton](docs/LEPTON.md) |
+| M7 | Gold theme, LG Fx0 support and a reusable device layer (started with the Jelly Star) |
 | M8 | HP Pre3 |
 
 The [development plan](docs/DEVELOPMENT_PLAN.md) defines each milestone's full
@@ -136,6 +137,7 @@ scope and acceptance criteria.
 - [Architecture](docs/ARCHITECTURE.md) and [interaction design](docs/INTERACTION_DESIGN.md)
 - [Design application](docs/DESIGN_APPLICATION.md): how the Nocturne packet maps to the implementation
 - [Building](docs/BUILDING.md), [packaging](docs/PACKAGING.md) and [testing](docs/TESTING.md)
+- [Jelly Star](docs/JELLY_STAR.md): setup and status on the second phone
 - [Device baseline](docs/DEVICE_BASELINE.md) and [research notes](docs/RESEARCH.md)
 
 ## License
