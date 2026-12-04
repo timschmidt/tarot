@@ -117,16 +117,24 @@ fn stay_awake(app: &str) -> Result<OwnedFd> {
         .into())
 }
 
+const PREPARING: &str = "Setting it up for Android. This takes a moment.";
+
 fn launch(app: &App, options: Options, notice: &mut Notice) -> Result<()> {
     let image = Image(options.image);
     let (store, runtime) = (store()?, runtime()?);
-    if !store.base(&image.version()?).is_ready() {
-        notice.show(
-            &app.info.label,
-            "Preparing Android. This happens once and takes a few minutes.",
-        );
+    let runner = runner(&image, &store, &runtime);
+    if !runner.is_ready(app)? {
+        notice.show(&app.info.label, PREPARING);
     }
-    runner(&image, &store, &runtime).launch(app, &host(options.kernel_log)?)
+    runner.launch(app, &host(options.kernel_log)?)
+}
+
+fn install(apk: &Path, options: Options, notice: &mut Notice) -> Result<App> {
+    let image = Image(options.image);
+    let (store, runtime) = (store()?, runtime()?);
+    let apk = File::open(apk)?;
+    notice.show(&Apk::read(&apk)?.info.label, PREPARING);
+    runner(&image, &store, &runtime).install(apk, &host(options.kernel_log)?)
 }
 
 fn main() -> Result<()> {
@@ -138,10 +146,7 @@ fn main() -> Result<()> {
         }
         Command::Install { apk } => {
             let mut notice = Notice::new();
-            match File::open(apk)
-                .map_err(Into::into)
-                .and_then(|apk| store()?.install(apk))
-            {
+            match install(&apk, options, &mut notice) {
                 Ok(app) => notice.show(&app.info.label, "Installed. It is in the launcher now."),
                 Err(error) => {
                     notice.show("Android app not installed", &format!("{error:#}"));
@@ -179,7 +184,6 @@ fn main() -> Result<()> {
                 guest: Guest::App {
                     app: &app,
                     base: &base,
-                    installed: app.is_installed(),
                 },
                 host: &host,
                 runtime: &directory,

@@ -5,7 +5,8 @@
 //! ended. While apps hold a wake lock, `tarot-awake` exists and the phone must not
 //! sleep. Waiting for all of them costs no wake-ups.
 use crate::{
-    container::{Container, Guest, Host, Image, PRIVATE, name},
+    apk::Apk,
+    container::{Container, Guest, Host, Image, name},
     store::{App, Base, Store},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -26,7 +27,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 const STARTED: &str = "lepton-onboot";
@@ -36,6 +37,8 @@ const AWAKE: &str = "tarot-awake";
 const START_TIMEOUT: Duration = Duration::from_secs(300);
 /// Android saves its package list some seconds after it has started.
 const SAVE_TIMEOUT: Duration = Duration::from_secs(60);
+/// An app has four seconds to save when its window is closed.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 8 });
 
 pub struct Runner<'a> {
     pub podman: &'a Path,
@@ -54,33 +57,62 @@ impl Runner<'_> {
         let Some(_lock) = Lock::take(&directory, FlockOperation::NonBlockingLockExclusive)? else {
             return self.bring_forward(app);
         };
-        let image = self.image.version()?;
-        let base = self.prepare(&image, host)?;
-        if !app.belongs_to(&image) {
-            app.reset(&image)?;
-        }
-        let guest = Guest::App {
-            app,
-            base: &base,
-            installed: app.is_installed(),
-        };
+        let base = self.make_ready(app, host, &directory)?;
+        let guest = Guest::App { app, base: &base };
         self.run(guest, host, &directory, &app.data(), |android| {
-            if !app.is_installed() {
-                android.wait_for(STARTED, START_TIMEOUT)?;
-                self.install(app)?;
-            }
             ensure!(android.wait(ENDED, None)?, "Android stopped");
             Ok(())
         })
         .with_context(|| format!("running {}", app.info.label))
     }
 
+    /// Install or update an app from its package, in Android as well.
+    pub fn install(&self, source: File, host: &Host) -> Result<App> {
+        let info = Apk::read(&source)?.info;
+        let directory = self.directory(&info.package)?;
+        let _lock = Lock::of_closed_app(&directory, &info.label)?;
+        let update = self.store.get(&info.package).is_ok();
+        let app = self.store.install(source)?;
+        if let Err(error) = self.make_ready(&app, host, &directory) {
+            // An app that Android refuses has no data yet, unless it is an update.
+            if !update {
+                self.store.remove(&info.package)?;
+            }
+            return Err(error);
+        }
+        Ok(app)
+    }
+
+    /// Whether Android or the app has to be set up before the app can open.
+    pub fn is_ready(&self, app: &App) -> Result<bool> {
+        let image = self.image.version()?;
+        Ok(self.store.base(&image).is_ready() && app.belongs_to(&image) && app.is_installed())
+    }
+
+    /// Have Android know the app, so that it can be opened with the user's files.
+    fn make_ready(&self, app: &App, host: &Host, directory: &Path) -> Result<Base> {
+        let image = self.image.version()?;
+        let base = self.prepare(&image, host)?;
+        if !app.belongs_to(&image) {
+            app.reset(&image)?;
+        }
+        if !app.is_installed() {
+            let guest = Guest::Install { app, base: &base };
+            self.run(guest, host, directory, &app.data(), |android| {
+                android.wait_for(STARTED, START_TIMEOUT)?;
+                self.install_package(app)
+            })
+            .with_context(|| format!("installing {}", app.info.label))?;
+            app.mark_installed()?;
+        }
+        Ok(base)
+    }
+
     /// Remove an app and its data, unless it is running.
     pub fn remove(&self, package: &str) -> Result<()> {
         let app = self.store.get(package)?;
         let directory = self.directory(&app.info.package)?;
-        let lock = Lock::take(&directory, FlockOperation::NonBlockingLockExclusive)?;
-        ensure!(lock.is_some(), "{} is open; close it first", app.info.label);
+        let _lock = Lock::of_closed_app(&directory, &app.info.label)?;
         self.store.remove(package)
     }
 
@@ -101,12 +133,7 @@ impl Runner<'_> {
             |android| {
                 android.wait_for(STARTED, START_TIMEOUT)?;
                 let packages = base.data().join("system/packages.xml");
-                let deadline = Instant::now() + SAVE_TIMEOUT;
-                while !packages.exists() {
-                    ensure!(Instant::now() < deadline, "Android did not save its state");
-                    thread::sleep(Duration::from_secs(1));
-                }
-                Ok(())
+                wait_until_saved(|| packages.exists())
             },
         )
         .context("starting Android for the first time")?;
@@ -166,7 +193,7 @@ impl Runner<'_> {
                     awake: RefCell::new(None),
                     stay_awake: &|| match guest {
                         Guest::App { app, .. } => (self.stay_awake)(&app.info.label),
-                        Guest::Base(_) => bail!("no app"),
+                        _ => bail!("no app is open"),
                     },
                 })
             });
@@ -176,29 +203,22 @@ impl Runner<'_> {
         result.with_context(|| format!("the container ended with {status}"))
     }
 
-    /// Install the stored package inside Android, then let it open the app.
-    fn install(&self, app: &App) -> Result<()> {
+    /// Install the stored package and wait until Android has saved that.
+    fn install_package(&self, app: &App) -> Result<()> {
+        let before = SystemTime::now();
         let output = self.android(app, "/system/bin/pm install -r /data/steam_app/base.apk")?;
         ensure!(
             output.lines().any(|line| line.trim() == "Success"),
-            "Android refused to install {}: {}",
-            app.info.label,
+            "Android refused it: {}",
             output.trim()
         );
-        // The app's own files are kept apart from Android's. Removing a link does
-        // not touch what it leads to.
-        let package = &app.info.package;
-        self.android(
-            app,
-            &format!(
-                "set -e; for at in data/data:user data/user_de/0:user_de; do \
-                 rm -rf /${{at%:*}}/{package}; \
-                 ln -s {PRIVATE}/${{at#*:}} /${{at%:*}}/{package}; done"
-            ),
-        )?;
-        app.mark_installed()?;
-        self.android(app, "/system/bin/setprop ro.lepton.app_baked 1")?;
-        Ok(())
+        let system = app.data().join("system");
+        let line = format!("{} ", app.info.package);
+        wait_until_saved(|| {
+            let saved = fs::metadata(system.join("packages.xml")).and_then(|file| file.modified());
+            let list = fs::read_to_string(system.join("packages.list")).unwrap_or_default();
+            saved.is_ok_and(|saved| saved >= before) && list.lines().any(|l| l.starts_with(&line))
+        })
     }
 
     fn bring_forward(&self, app: &App) -> Result<()> {
@@ -241,10 +261,34 @@ impl Lock {
     }
 }
 
+impl Lock {
+    /// For work on an app that must not be running. One that has just been closed
+    /// needs a moment to end.
+    fn of_closed_app(directory: &Path, label: &str) -> Result<Self> {
+        let deadline = Instant::now() + CLOSE_TIMEOUT;
+        loop {
+            match Self::take(directory, FlockOperation::NonBlockingLockExclusive)? {
+                Some(lock) => return Ok(lock),
+                None if Instant::now() < deadline => thread::sleep(Duration::from_millis(100)),
+                None => bail!("{label} is open; close it first"),
+            }
+        }
+    }
+}
+
 impl Drop for Lock {
     fn drop(&mut self) {
         let _ = flock(&self.0, FlockOperation::Unlock);
     }
+}
+
+fn wait_until_saved(saved: impl Fn() -> bool) -> Result<()> {
+    let deadline = Instant::now() + SAVE_TIMEOUT;
+    while !saved() {
+        ensure!(Instant::now() < deadline, "Android did not save its state");
+        thread::sleep(Duration::from_millis(250));
+    }
+    Ok(())
 }
 
 fn remove_file(path: &Path) -> io::Result<()> {
@@ -321,7 +365,7 @@ impl Android<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::apk::Info;
+    use crate::{apk::Info, fixture};
     use std::{
         io::Read,
         os::unix::{fs::PermissionsExt, net::UnixStream},
@@ -336,15 +380,17 @@ case "$1" in run) echo "run $*" ;; *) echo "$1 $2 $5" ;; esac >> calls
 case "$1" in
 run)
     [ ! -e broken ] || exit 125
+    data=app/data
     case "$*" in
-    *org.example.notes*) data=app/data ;;
-    *) data=home/tarot/android/.base/data; mkdir $data/system; touch $data/system/packages.xml ;;
+    */data/data/org.example.notes*) ;;
+    *org.example.notes*)
+        touch $data/lepton-onboot
+        while [ ! -e killed ]; do sleep .02; done; rm killed; exit ;;
+    *)
+        data=home/tarot/android/.base/data
+        mkdir $data/system; touch $data/system/packages.xml $data/lepton-onboot
+        while [ ! -e killed ]; do sleep .02; done; rm killed; exit ;;
     esac
-    touch $data/lepton-onboot
-    if [ $data != app/data ]; then
-        while [ ! -e killed ]; do sleep .02; done; rm killed; exit
-    fi
-    while [ ! -e app/installed ] && [ ! -e killed ]; do sleep .02; done
     if [ -e wake ]; then
         touch $data/tarot-awake
         while [ ! -e held ]; do sleep .02; done
@@ -354,7 +400,13 @@ run)
     [ ! -e busy ] || while [ -e busy ]; do sleep .02; done
     touch app/data/lepton-on-app-exit
     while [ ! -e killed ]; do sleep .02; done ;;
-exec) case "$5" in *pm\ install*) cat answer ;; esac ;;
+exec)
+    case "$5" in *pm\ install*)
+        cat answer
+        mkdir -p app/data/system
+        echo "org.example.notes 10087 0" > app/data/system/packages.list
+        touch app/data/system/packages.xml ;;
+    esac ;;
 kill) touch killed ;;
 esac
 "#;
@@ -378,8 +430,10 @@ esac
                 min_sdk: 26,
                 abis: Vec::new(),
             },
-            directory: root.join("app"),
+            directory: root.join("home/tarot/android/org.example.notes"),
         };
+        // Podman's stand-in knows the app by this shorter name.
+        std::os::unix::fs::symlink(&app.directory, root.join("app")).unwrap();
         fs::create_dir_all(app.data()).unwrap();
         fs::write(root.join("podman"), PODMAN).unwrap();
         fs::set_permissions(root.join("podman"), fs::Permissions::from_mode(0o755)).unwrap();
@@ -403,6 +457,17 @@ esac
             self.directory.path().join(name)
         }
         fn launch(&self) -> Result<()> {
+            self.with_runner(|runner, host| runner.launch(&self.app, host))
+        }
+        /// Install a package of the app, as a browser would hand it over.
+        fn install(&self) -> Result<App> {
+            let manifest = fixture::manifest("org.example.notes", ".Main");
+            let package = fixture::package(&[("AndroidManifest.xml", &manifest)]);
+            fs::write(self.path("notes.apk"), package).unwrap();
+            let source = File::open(self.path("notes.apk")).unwrap();
+            self.with_runner(|runner, host| runner.install(source, host))
+        }
+        fn with_runner<T>(&self, work: impl FnOnce(&Runner, &Host) -> Result<T>) -> Result<T> {
             let host = Host {
                 wayland: "/run/user/1000/wayland-1".into(),
                 pulse: None,
@@ -422,11 +487,14 @@ esac
                     Ok(inhibitor.context("held twice")?.into())
                 },
             };
-            runner.launch(&self.app, &host)
+            work(&runner, &host)
+        }
+        fn forget_calls(&self) {
+            let _ = fs::remove_file(self.path("killed"));
+            fs::remove_file(self.path("calls")).unwrap();
         }
         fn again(&self) {
-            fs::remove_file(self.path("calls")).unwrap();
-            fs::remove_file(self.path("killed")).unwrap();
+            self.forget_calls();
             self.launch().unwrap();
         }
         fn calls(&self) -> String {
@@ -446,32 +514,23 @@ esac
             "kill tarot-android ",
             "destination=/data/steam_app,ro",
             "pm install -r /data/steam_app/base.apk",
-            "ln -s /data/tarot/",
-            "setprop ro.lepton.app_baked 1",
+            "kill tarot-android-org.example.notes",
+            "destination=/data/data/org.example.notes,rw",
             "kill tarot-android-org.example.notes",
         ]) {
             assert!(step.contains(expected), "{expected}: {calls}");
         }
         assert_eq!(steps.len(), 7, "{calls}");
+        // Android empties the folder of an app it does not know.
+        assert!(!steps[2].contains("/data/data/"), "{calls}");
         assert!(
             !phone
                 .path("home/tarot/android/.base/data/lepton-onboot")
                 .exists()
         );
-        let properties = phone.path("run/tarot-android/org.example.notes/tarot.prop");
-        assert!(
-            !fs::read_to_string(&properties)
-                .unwrap()
-                .contains("app_baked")
-        );
 
         phone.again();
         assert_eq!(phone.calls().lines().count(), 2, "{}", phone.calls());
-        assert!(
-            fs::read_to_string(&properties)
-                .unwrap()
-                .contains("app_baked")
-        );
     }
 
     #[test]
@@ -497,12 +556,12 @@ esac
         fs::write(phone.path("busy"), "").unwrap();
         thread::scope(|scope| {
             let first = scope.spawn(|| phone.launch());
-            while !phone.calls().contains("steam_app") && !first.is_finished() {
+            while !phone.calls().contains("/data/data/") && !first.is_finished() {
                 thread::sleep(Duration::from_millis(5));
             }
             phone.launch().unwrap();
             let calls = phone.calls();
-            assert_eq!(calls.matches("steam_app,ro").count(), 1, "{calls}");
+            assert_eq!(calls.matches("/data/data/").count(), 1, "{calls}");
             assert!(calls.contains("am start org.example.notes/org.example.notes.Main\\$Inner"));
             fs::remove_file(phone.path("busy")).unwrap();
             first.join().unwrap().unwrap();
@@ -551,6 +610,43 @@ esac
             assert!(phone.path("held").exists());
             app.join().unwrap().unwrap();
         });
+    }
+
+    #[test]
+    fn an_app_is_ready_to_open_once_it_is_installed() {
+        let phone = phone();
+        let app = phone.install().unwrap();
+        assert!(phone.calls().contains("pm install"), "{}", phone.calls());
+        assert!(
+            phone
+                .with_runner(|runner, _| runner.is_ready(&app))
+                .unwrap()
+        );
+        phone.again();
+        assert!(!phone.calls().contains("pm install"), "{}", phone.calls());
+        // An update is installed over it and keeps the user's files.
+        fs::write(app.private().join("user/photo"), "").unwrap();
+        phone.forget_calls();
+        phone.install().unwrap();
+        assert!(phone.calls().contains("pm install"), "{}", phone.calls());
+        assert!(app.private().join("user/photo").exists());
+    }
+
+    #[test]
+    fn an_app_that_android_refuses_leaves_nothing_but_an_update_keeps_the_app() {
+        let phone = phone();
+        let success = fs::read(phone.path("answer")).unwrap();
+        fs::write(phone.path("answer"), "Failure [INSTALL_FAILED_OLDER_SDK]\n").unwrap();
+        let error = format!("{:#}", phone.install().unwrap_err());
+        assert!(error.contains("OLDER_SDK"), "{error}");
+        assert!(!phone.app.directory.exists());
+
+        fs::write(phone.path("answer"), success).unwrap();
+        let app = phone.install().unwrap();
+        fs::write(app.private().join("user/photo"), "").unwrap();
+        fs::write(phone.path("answer"), "Failure [INSTALL_FAILED_OLDER_SDK]\n").unwrap();
+        assert!(phone.install().is_err());
+        assert!(app.private().join("user/photo").exists());
     }
 
     #[test]

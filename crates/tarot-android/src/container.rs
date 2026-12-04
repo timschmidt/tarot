@@ -87,19 +87,18 @@ const CAPABILITIES: [&str; 25] = [
 pub enum Guest<'a> {
     /// Android's first start, without an app, to fill the base.
     Base(&'a Base),
-    App {
-        app: &'a App,
-        base: &'a Base,
-        /// Android has installed the app into its data before.
-        installed: bool,
-    },
+    /// Installing an app, without a window and without the user's files: Android
+    /// empties the data folder of an app it does not know.
+    Install { app: &'a App, base: &'a Base },
+    /// Running an app that is installed.
+    App { app: &'a App, base: &'a Base },
 }
 
 impl Guest<'_> {
     pub fn name(&self) -> String {
         match self {
             Self::Base(_) => "tarot-android".into(),
-            Self::App { app, .. } => name(&app.info.package),
+            Self::Install { app, .. } | Self::App { app, .. } => name(&app.info.package),
         }
     }
 }
@@ -113,9 +112,6 @@ pub struct Container<'a> {
     pub runtime: &'a Path,
 }
 
-/// Where Android finds the app's own files. `/data/data/PACKAGE` leads here.
-pub const PRIVATE: &str = "/data/tarot";
-
 pub fn name(package: &str) -> String {
     format!("tarot-android-{package}")
 }
@@ -124,7 +120,7 @@ impl Container<'_> {
     /// Files the container reads, relative to the runtime directory.
     pub fn files(&self) -> Vec<(&'static str, Vec<u8>)> {
         let (mut script, app_script) = match self.guest {
-            Guest::Base(_) => (String::new(), String::new()),
+            Guest::Base(_) | Guest::Install { .. } => (String::new(), String::new()),
             Guest::App { app, .. } => (INIT_SCRIPT.to_owned(), app_script(&app.info)),
         };
         if self.host.kernel_log.is_some() {
@@ -167,8 +163,10 @@ impl Container<'_> {
             ("debug.stagefright.c2-poolmask", "0xfc0000"),
         ];
         match self.guest {
-            Guest::Base(_) => properties.push(("lepton.headless", "true")),
-            Guest::App { app, installed, .. } => {
+            Guest::Base(_) | Guest::Install { .. } => {
+                properties.push(("lepton.headless", "true"));
+            }
+            Guest::App { app, .. } => {
                 let package = app.info.package.as_str();
                 properties.extend([
                     ("lepton.headless", "false"),
@@ -180,10 +178,8 @@ impl Container<'_> {
                     ("ro.tarot.app_name", app.info.label.as_str()),
                     // Seconds until an app that shows no sign of life is given up.
                     ("lepton.active_app_launch_timeout", "120"),
+                    ("ro.lepton.app_baked", "1"),
                 ]);
-                if installed {
-                    properties.push(("ro.lepton.app_baked", "1"));
-                }
             }
         }
         if let Some(zone) = &self.host.time_zone {
@@ -261,15 +257,14 @@ impl Container<'_> {
 
         match self.guest {
             Guest::Base(base) => args.extend(bind(&base.data(), "/data", "rw")),
-            Guest::App { app, base, .. } => {
-                let mut data = OsString::from(base.data());
-                data.push(":/data:O,upperdir=");
-                data.push(app.data());
-                data.push(",workdir=");
-                data.push(app.work());
-                args.extend(["--volume".into(), data]);
-                args.extend(bind(&app.package(), "/data/steam_app", "ro"));
-                args.extend(bind(&app.private(), PRIVATE, "rw"));
+            Guest::Install { app, base } => args.extend(android_data(app, base)),
+            Guest::App { app, base } => {
+                args.extend(android_data(app, base));
+                // Mounts, not links: Android empties a data folder that is a link.
+                for (files, target) in [("user", "/data/data"), ("user_de", "/data/user_de/0")] {
+                    let target = format!("{target}/{}", app.info.package);
+                    args.extend(bind(&app.private().join(files), &target, "rw"));
+                }
                 args.extend(bind(&app.storage(), "/data/media/0", "rw"));
             }
         }
@@ -284,6 +279,18 @@ impl Container<'_> {
         args.extend(["--rootfs".into(), self.image.root().into(), "/init".into()]);
         args
     }
+}
+
+/// The app's own copy of Android's data, and the package to install from.
+fn android_data(app: &App, base: &Base) -> Vec<OsString> {
+    let mut data = OsString::from(base.data());
+    data.push(":/data:O,upperdir=");
+    data.push(app.data());
+    data.push(",workdir=");
+    data.push(app.work());
+    let mut args = vec!["--volume".into(), data];
+    args.extend(bind(&app.package(), "/data/steam_app", "ro"));
+    args
 }
 
 fn bind(source: &Path, target: &str, mode: &str) -> [OsString; 2] {
@@ -393,12 +400,11 @@ mod tests {
         }
     }
 
-    fn describe(installed: bool) -> (Vec<String>, String, String) {
+    fn describe() -> (Vec<String>, String, String) {
         let (app, base) = (app(), base());
         describe_guest(Guest::App {
             app: &app,
             base: &base,
-            installed,
         })
     }
 
@@ -431,7 +437,7 @@ mod tests {
 
     #[test]
     fn the_container_is_unprivileged_and_sees_only_its_own_app() {
-        let (arguments, ..) = describe(true);
+        let (arguments, ..) = describe();
         let all = arguments.join("\n");
         for required in [
             "--read-only",
@@ -470,6 +476,12 @@ mod tests {
             arguments[arguments.len() - 2..],
             ["/usr/share/lepton/rootfs", "/init"]
         );
+        for mount in [
+            "/private/user,destination=/data/data/org.example.notes,rw",
+            "/private/user_de,destination=/data/user_de/0/org.example.notes,rw",
+        ] {
+            assert!(all.contains(mount), "{mount}");
+        }
         let name = arguments
             .iter()
             .position(|argument| argument == "--name")
@@ -483,7 +495,7 @@ mod tests {
         let (arguments, properties, script) = describe_guest(Guest::Base(&base));
         let all = arguments.join("\n");
         assert!(all.contains("source=/home/a/tarot/android/.base/data,destination=/data,rw"));
-        assert!(!all.contains("steam_app") && !all.contains(PRIVATE));
+        assert!(!all.contains("steam_app") && !all.contains("/private/"));
         assert!(!properties.contains("app_id") && !properties.contains("app_baked"));
         assert!(properties.contains("lepton.headless=true"));
         assert!(!properties.contains("wayland_display"));
@@ -492,7 +504,7 @@ mod tests {
 
     #[test]
     fn android_gets_this_phones_graphics_and_time_zone() {
-        let (_, properties, script) = describe(true);
+        let (_, properties, script) = describe();
         for line in [
             "ro.hardware.vulkan=panfrost",
             "ro.hardware.gralloc=minigbm_gbm_mesa",
@@ -509,11 +521,23 @@ mod tests {
         // The hwcomposer derives it from the compositor's scale.
         assert!(!properties.contains("lcd_density"));
         assert!(script.contains("am start -S org.example.notes/org.example.notes.Main\\$Inner ;;"));
-        let (_, properties, _) = describe(false);
+    }
+
+    #[test]
+    fn installing_shows_nothing_and_does_not_touch_the_users_files() {
+        let (app, base) = (app(), base());
+        let (arguments, properties, script) = describe_guest(Guest::Install {
+            app: &app,
+            base: &base,
+        });
+        let all = arguments.join("\n");
+        assert!(all.contains("destination=/data/steam_app,ro"));
         assert!(
-            !properties.contains("app_baked"),
-            "the first start installs it"
+            !all.contains("/private/") && !all.contains("/data/media/0"),
+            "{all}"
         );
+        assert!(properties.contains("lepton.headless=true"));
+        assert!(!properties.contains("app_baked") && script.is_empty());
     }
 
     #[test]

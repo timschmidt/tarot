@@ -1,0 +1,29 @@
+{
+  "install": "",
+  "first-start": {
+    "seconds_to_window": 1.6,
+    "seconds_to_text_field": 7.5
+  },
+  "type": null,
+  "close": {
+    "seconds": 2.4
+  },
+  "saved": null,
+  "second-start": {
+    "seconds_to_window": 1.7,
+    "seconds_to_text_field": 7.1
+  },
+  "close-again": {
+    "seconds": 2.4
+  },
+  "still-saved": null,
+  "after-a-new-image": {
+    "seconds_to_window": 11.4,
+    "seconds_to_text_field": 17.5
+  },
+  "close-last": {
+    "seconds": 2.4
+  },
+  "saved-across-images": null,
+  "remove": ""
+}
