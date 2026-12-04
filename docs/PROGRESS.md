@@ -7,7 +7,7 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
-**Tarot runs on a second phone.** Revisions 88 to 90 bring it to the [Unihertz Jelly Star](JELLY_STAR.md), a 3-inch phone with a 480×854 panel. The same package serves both phones: a small [device profile](PACKAGING.md#device-profiles) sets the display scale, which can now be fractional, and the sound server. On the handset Tarot boots to its lock screen, unlocks by touch, finds every standard service, opens apps, rotates and turns its panel off and on with the power key. Suspend without USB power is still to be checked. The PinePhone Pro's behavior is unchanged in the nested checks; it has not run these revisions yet.
+**Tarot runs on a second phone.** Revisions 88 to 92 bring it to the [Unihertz Jelly Star](JELLY_STAR.md), a 3-inch phone with a 480×854 panel. The same package serves both phones: a small [device profile](PACKAGING.md#device-profiles) sets the display scale, which can now be fractional, and the sound server. On the handset Tarot boots to its lock screen, unlocks by touch, finds every standard service, opens apps, rotates and turns its panel off and on with the power key. It also sleeps on battery and wakes up locked; until revision 92 the first sleep crashed the phone, because Tarot cleared a display that nothing had set up. The PinePhone Pro's behavior is unchanged in the nested checks; it has not run these revisions yet.
 
 **Gesture typing.** Swipe through a word's letters in any ordinary text field or in Just type, and pick another word from the row above the keys. [Details](GESTURE_TYPING.md).
 

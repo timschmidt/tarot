@@ -6,7 +6,7 @@
   ],
   "scale": 1.5,
   "kernel": "6.12.69-4k-g86dc53cfe87f",
-  "finished": "2026-12-04T11:04:01.500824+00:00",
+  "finished": "2026-12-04T15:51:53.993844+00:00",
   "results": {
     "protected-start": {
       "passed": true,
@@ -15,12 +15,12 @@
     },
     "unlock": {
       "passed": true,
-      "seconds": 4.4,
+      "seconds": 4.23,
       "detail": null
     },
     "services": {
       "passed": true,
-      "seconds": 0.03,
+      "seconds": 0.02,
       "detail": {
         "battery_percent": 100,
         "backlight": "jellystar-backlight",
@@ -32,31 +32,43 @@
     },
     "views": {
       "passed": true,
-      "seconds": 3.65,
+      "seconds": 3.62,
       "detail": null
     },
     "gesture-typing": {
       "passed": true,
-      "seconds": 6.22,
+      "seconds": 5.34,
       "detail": null
     },
     "application": {
       "passed": true,
-      "seconds": 2.54,
+      "seconds": 2.56,
       "detail": {
         "app": "foot.desktop",
-        "seconds_to_card": 0.13
+        "seconds_to_card": 0.19
       }
     },
     "rotation": {
       "passed": true,
-      "seconds": 1.4,
+      "seconds": 1.42,
       "detail": null
     },
     "panel-off-and-on": {
       "passed": true,
-      "seconds": 6.2,
+      "seconds": 6.04,
       "detail": null
+    },
+    "unplugged": {
+      "passed": true,
+      "seconds": 117.87,
+      "detail": null
+    },
+    "suspend": {
+      "passed": true,
+      "seconds": 10.48,
+      "detail": {
+        "slept_seconds": 24.7
+      }
     }
   }
 }

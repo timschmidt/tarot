@@ -12,7 +12,7 @@ port in the separate `jellystar` repository: postmarketOS 26.06 with an Android
 ## Status
 
 Checked on the handset with `tests/phone_port_replay.py` on December 4, 2026
-(Tarot r90, kernel package r60; [result](recordings/jellystar/result.json)):
+(the code of Tarot r92, kernel package r61 and device package r79; [result](recordings/jellystar/result.json)):
 
 | Area | Result |
 | --- | --- |
@@ -21,17 +21,17 @@ Checked on the handset with `tests/phone_port_replay.py` on December 4, 2026
 | Unlock | Swipe, password by touch, PAM |
 | Services | Battery, brightness, audio through PipeWire, Bluetooth, Wi-Fi through NetworkManager and vibration are all found by Tarot's standard adapters |
 | Apps, card view, rotation | Pass; a terminal's card appears in 0.1–0.2 s |
-| Gesture typing | Pass by real touch |
+| Gesture typing | Pass with simulated touches on the phone; not yet judged with real fingers |
 | Power key | Panel off and locked, then on; unlock works again |
+| Sleep on battery | Lock, panel off, 24.7 seconds in hardware suspend, woken by the clock, still locked, unlock works |
 | Rotation sensor | Reports through iio-sensor-proxy and turned the screen in an ordinary session |
 
-Not checked yet: kernel suspend with Tarot, real Wi-Fi association and audible
-sound through Tarot, calls and SMS, the camera, and daily battery life.
+Not checked yet: standby for hours and what it costs, real Wi-Fi association and
+audible sound through Tarot, calls and SMS, the camera, and daily battery life.
 
-Suspend was attempted over USB and refused by the kernel: the USB connection,
-the charger and the lit panel each hold a wake lock. Tarot now turns the panel
-off first on this device; the check without USB power is prepared and waits for
-the cable to be unplugged.
+The kernel refuses suspend while USB is attached. The port's
+`diagnostics/suspend-stages.sh` runs every phase except the hardware's own sleep
+with the cable in.
 
 ## What the port needed from Tarot
 
@@ -43,6 +43,10 @@ the cable to be unplugged.
 - **More than 32 network devices.** The modem adds 22 data channels.
 - **Screen capture through a GPU buffer.** The GPU driver cannot map the display
   driver's buffers. Only diagnostics used that path.
+- **Do not clear a display that nothing has set up.** Tarot's first commit used to
+  say that the display is off. The driver believed it without turning off the
+  bootloader's picture, powered the pipeline twice and crashed the kernel after
+  the first suspend.
 - **elogind must ignore the power key.** Its default shuts the phone down at the
   first press. Tarot's package now ships that setting.
 
