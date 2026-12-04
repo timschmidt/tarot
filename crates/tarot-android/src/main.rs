@@ -80,6 +80,7 @@ fn host(kernel_log: Option<PathBuf>) -> Result<Host> {
         wayland: runtime.join(display),
         pulse: pulse.exists().then_some(pulse),
         render_node,
+        density: tarot_android::output::density().context("reading the phone's scale")?,
         kernel_log,
         time_zone: zone.and_then(|path| {
             let path = path.to_str()?;

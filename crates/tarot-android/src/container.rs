@@ -42,6 +42,8 @@ pub struct Host {
     pub wayland: PathBuf,
     pub pulse: Option<PathBuf>,
     pub render_node: PathBuf,
+    /// The screen's dots per inch, as Android should see it.
+    pub density: u32,
     pub time_zone: Option<String>,
     /// A file for what Android writes to the kernel's log, for diagnosis.
     pub kernel_log: Option<PathBuf>,
@@ -135,7 +137,10 @@ impl Container<'_> {
     }
 
     fn properties(&self) -> String {
+        let density = self.host.density.to_string();
         let mut properties = vec![
+            // Android reads it once, before its composer knows the window.
+            ("ro.sf.lcd_density", density.as_str()),
             // The image's single-user mode: no eBPF loader and no ueventd.
             ("bpf.progs_loaded", "1"),
             ("ro.cold_boot_done", "true"),
@@ -398,6 +403,7 @@ mod tests {
             wayland: "/run/user/1000/wayland-1".into(),
             pulse: None,
             render_node: "/dev/dri/renderD128".into(),
+            density: 240,
             time_zone: Some("Europe/Berlin".into()),
             kernel_log: None,
         }
@@ -509,6 +515,7 @@ mod tests {
     fn android_gets_this_phones_graphics_and_time_zone() {
         let (_, properties, script) = describe();
         for line in [
+            "ro.sf.lcd_density=240",
             "ro.hardware.vulkan=panfrost",
             "ro.hardware.gralloc=minigbm_gbm_mesa",
             "persist.sys.timezone=Europe/Berlin",
@@ -521,8 +528,6 @@ mod tests {
             assert!(properties.lines().any(|found| found == line), "{line}");
         }
         assert!(script.contains("active_apps=none") && script.contains("keyevent HOME"));
-        // The hwcomposer derives it from the compositor's scale.
-        assert!(!properties.contains("lcd_density"));
         assert!(script.contains("am start -S org.example.notes/org.example.notes.Main\\$Inner ;;"));
     }
 

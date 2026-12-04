@@ -6,6 +6,7 @@ mod drawable;
 #[cfg(test)]
 mod fixture;
 pub mod notice;
+pub mod output;
 pub mod run;
 pub mod store;
 mod table;

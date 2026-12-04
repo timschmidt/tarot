@@ -310,7 +310,8 @@ fn android_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Co
         .show(ui, |ui| {
             let installed = model.android_apps().next().is_some();
             if !model.android.available && !installed {
-                ui.label("Android apps are not set up on this phone.");
+                // The page is offered only with apps, so the last one was removed.
+                ui.label("No Android apps are installed. Open an .apk file to install one.");
                 return;
             }
             for app in model.android_apps() {

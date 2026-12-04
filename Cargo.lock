@@ -3194,6 +3194,8 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "wayland-client",
+ "wayland-protocols",
  "zbus",
  "zip",
 ]

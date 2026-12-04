@@ -472,6 +472,7 @@ esac
                 wayland: "/run/user/1000/wayland-1".into(),
                 pulse: None,
                 render_node: "/dev/dri/renderD128".into(),
+                density: 240,
                 time_zone: None,
                 kernel_log: None,
             };

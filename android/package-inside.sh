@@ -66,6 +66,9 @@ flatten_modules "$root/vendor/apex"
 cp -a /lepton/compat_tool/images/rootfs_overlay/. "$root/"
 choose_graphics "$root"
 find "$root" -iname '*bluetooth*.apk' -delete
+# It needs the kernel's memory pressure files, which a container does not get, and
+# would start and fail every five seconds. The phone has its own.
+rm "$root/system/etc/init/lmkd.rc"
 # tarot-android mounts these over the image, which it cannot change.
 mkdir -p "$root"/{data,dev,proc,sys,tmp,var,run,waydroid/xdg}
 ln -sf /proc/mounts "$root/system/etc/mtab"

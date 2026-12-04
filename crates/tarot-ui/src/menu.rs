@@ -1018,6 +1018,11 @@ mod tests {
             tap(&mut model, "Remove Notes"),
             [Command::AndroidApp(AppAction::ConfirmRemove(id))]
         );
+        model.set_applications(Vec::new());
+        position(
+            &settle(&ctx, &model, size),
+            "No Android apps are installed. Open an .apk file to install one.",
+        );
     }
 
     #[test]

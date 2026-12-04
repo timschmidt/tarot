@@ -91,6 +91,9 @@ class Android:
         card, window = self.wait('the window', lambda: self.card(package), seconds)
         assert card['title'] == label, card
         self.wait('the text field', lambda: self.replay.status()['keyboard_visible'], seconds)
+        # One of Android's units is one of Tarot's, whichever part of Android was first.
+        density = self.inside(package, 'wm density')
+        assert density == f'Physical density: {round(160*self.replay.scale)}', density
         return dict(seconds_to_window=window, seconds_to_text_field=round(time.monotonic()-start, 1))
 
     def close(self, package):
@@ -189,6 +192,13 @@ class Android:
         assert self.file(package, 'text') == text
         return dict(seconds=seconds, width=turned['width'], height=turned['height'])
 
+    def stays_on(self, package):
+        """Android does not go to sleep while the app is in front and untouched."""
+        for _ in range(4):
+            time.sleep(20)
+            self.replay.tap(self.replay.size[0]/2, 8)  # Tarot's own bar keeps Tarot awake.
+        assert 'mWakefulness=Awake' in self.inside(package, 'dumpsys power')
+
     def saved(self, package):
         """The app's own files, outside Android, hold what was typed."""
         text = self.file(package, 'text')
@@ -241,6 +251,7 @@ def main():
         check('sound', android.sound, package)
         check('back', android.back, package)
         check('rotation', android.rotation, package)
+        check('stays-on', android.stays_on, package)
         check('close', android.close, package)
         check('saved', android.saved, package)
         check('second-start', android.open, package, label, 60)
