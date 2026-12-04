@@ -14,5 +14,5 @@ image (`image-14`, at 4eab54e). The plan and status are in
 The Waydroid image needed five framework patches. Three kept several tasks on one
 display apart, which separate containers do not need. The keyboard's and
 notification area's inset now uses Android 14's system overlays instead of the
-fourth. The fifth, which keeps the phone awake while an app holds a wake lock,
-still has to be moved to a channel that Lepton's image has.
+fourth. The fifth, which keeps the phone awake while an app holds a wake lock, now
+tells the host through a file that `tarot-android` watches.

@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::{
     fs::File,
+    os::fd::OwnedFd,
     path::{Path, PathBuf},
 };
 use tarot_android::{
@@ -81,6 +82,21 @@ fn host() -> Result<Host> {
     })
 }
 
+/// An elogind lock, held until the result is closed.
+fn stay_awake(app: &str) -> Result<OwnedFd> {
+    let reply = zbus::blocking::Connection::system()?.call_method(
+        Some("org.freedesktop.login1"),
+        "/org/freedesktop/login1",
+        Some("org.freedesktop.login1.Manager"),
+        "Inhibit",
+        &("sleep:idle", app, "An Android app is working", "block"),
+    )?;
+    Ok(reply
+        .body()
+        .deserialize::<zbus::zvariant::OwnedFd>()?
+        .into())
+}
+
 fn main() -> Result<()> {
     let options = Options::parse();
     match options.command {
@@ -114,6 +130,7 @@ fn main() -> Result<()> {
                 image: &Image(options.image),
                 store: &store,
                 runtime: &runtime,
+                stay_awake: &stay_awake,
             };
             let mut notice = Notice::new();
             let app = store.get(&package)?;

@@ -2,7 +2,8 @@
 //!
 //! Android and the host talk through files in Android's data. Android creates
 //! `lepton-onboot` when it has started and `lepton-on-app-exit` when the app has
-//! ended. Waiting for them costs no wake-ups.
+//! ended. While apps hold a wake lock, `tarot-awake` exists and the phone must not
+//! sleep. Waiting for all of them costs no wake-ups.
 use crate::{
     container::{Container, Guest, Host, Image, PRIVATE, name},
     store::{App, Base, Store},
@@ -14,6 +15,7 @@ use rustix::{
     process::{Pid, PidfdFlags, pidfd_open},
 };
 use std::{
+    cell::RefCell,
     fs::{self, File},
     io,
     mem::MaybeUninit,
@@ -29,6 +31,7 @@ use std::{
 
 const STARTED: &str = "lepton-onboot";
 const ENDED: &str = "lepton-on-app-exit";
+const AWAKE: &str = "tarot-awake";
 /// Android's first start, or an app's, also sets up data.
 const START_TIMEOUT: Duration = Duration::from_secs(300);
 /// Android saves its package list some seconds after it has started.
@@ -40,6 +43,8 @@ pub struct Runner<'a> {
     pub store: &'a Store,
     /// The session's private directory, `XDG_RUNTIME_DIR`.
     pub runtime: &'a Path,
+    /// Keeps the phone awake for the named app until the result is dropped.
+    pub stay_awake: &'a dyn Fn(&str) -> Result<OwnedFd>,
 }
 
 impl Runner<'_> {
@@ -119,12 +124,14 @@ impl Runner<'_> {
         data: &Path,
         follow: impl FnOnce(&Android) -> Result<()>,
     ) -> Result<()> {
-        for file in [STARTED, ENDED] {
+        for file in [STARTED, ENDED, AWAKE] {
             remove_file(&data.join(file))?;
         }
         // Watch before starting, so no file can be missed.
         let events = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK)?;
-        let flags = inotify::WatchFlags::CREATE | inotify::WatchFlags::MOVED_TO;
+        let flags = inotify::WatchFlags::CREATE
+            | inotify::WatchFlags::MOVED_TO
+            | inotify::WatchFlags::DELETE;
         inotify::add_watch(&events, data, flags)?;
         let container = Container {
             image: self.image,
@@ -147,6 +154,11 @@ impl Runner<'_> {
                     data,
                     events,
                     process,
+                    awake: RefCell::new(None),
+                    stay_awake: &|| match guest {
+                        Guest::App { app, .. } => (self.stay_awake)(&app.info.label),
+                        Guest::Base(_) => bail!("no app"),
+                    },
                 })
             });
         // Android has no more work to save once the app's process has ended.
@@ -238,12 +250,27 @@ struct Android<'a> {
     data: &'a Path,
     events: OwnedFd,
     process: OwnedFd,
+    awake: RefCell<Option<OwnedFd>>,
+    stay_awake: &'a dyn Fn() -> Result<OwnedFd>,
 }
 
 impl Android<'_> {
     fn wait_for(&self, file: &str, limit: Duration) -> Result<()> {
         ensure!(self.wait(file, Some(limit))?, "Android did not start");
         Ok(())
+    }
+
+    /// Hold or release the phone's sleep as Android asks.
+    fn follow_wake_lock(&self) {
+        let mut awake = self.awake.borrow_mut();
+        if !self.data.join(AWAKE).exists() {
+            *awake = None;
+        } else if awake.is_none() {
+            match (self.stay_awake)() {
+                Ok(inhibitor) => *awake = Some(inhibitor),
+                Err(error) => eprintln!("cannot keep the phone awake: {error:#}"),
+            }
+        }
     }
 
     /// Wait until a file exists. False if the container ended or time ran out.
@@ -277,6 +304,7 @@ impl Android<'_> {
             let mut buffer = [MaybeUninit::uninit(); 4096];
             let mut events = inotify::Reader::new(&self.events, &mut buffer);
             while events.next().is_ok() {}
+            self.follow_wake_lock();
         }
     }
 }
@@ -285,7 +313,11 @@ impl Android<'_> {
 mod tests {
     use super::*;
     use crate::{apk::Info, container::Graphics};
-    use std::{os::unix::fs::PermissionsExt, thread};
+    use std::{
+        io::Read,
+        os::unix::{fs::PermissionsExt, net::UnixStream},
+        sync::Mutex,
+    };
 
     /// A stand-in for Podman. It records its arguments, and its container plays
     /// Android: it starts, waits to be allowed to open the app, then ends.
@@ -304,6 +336,12 @@ run)
         while [ ! -e killed ]; do sleep .02; done; rm killed; exit
     fi
     while [ ! -e app/installed ] && [ ! -e killed ]; do sleep .02; done
+    if [ -e wake ]; then
+        touch $data/tarot-awake
+        while [ ! -e held ]; do sleep .02; done
+        rm $data/tarot-awake
+        while [ ! -e released ]; do sleep .02; done
+    fi
     [ ! -e busy ] || while [ -e busy ]; do sleep .02; done
     touch app/data/lepton-on-app-exit
     while [ ! -e killed ]; do sleep .02; done ;;
@@ -316,6 +354,7 @@ esac
         directory: tempfile::TempDir,
         app: App,
         image: Image,
+        inhibitor: Mutex<Option<UnixStream>>,
     }
 
     fn phone() -> Phone {
@@ -345,6 +384,7 @@ esac
         Phone {
             app,
             image: Image(root.join("image")),
+            inhibitor: Mutex::new(None),
             directory,
         }
     }
@@ -366,6 +406,12 @@ esac
                 image: &self.image,
                 store: &Store::new(&self.path("home"), Path::new("/usr/bin/tarot-android")),
                 runtime: &self.path("run"),
+                stay_awake: &|label| {
+                    assert_eq!(label, "Notes");
+                    fs::write(self.path("held"), "")?;
+                    let inhibitor = self.inhibitor.lock().unwrap().take();
+                    Ok(inhibitor.context("held twice")?.into())
+                },
             };
             runner.launch(&self.app, &host)
         }
@@ -451,6 +497,25 @@ esac
             assert!(calls.contains("am start org.example.notes/org.example.notes.Main\\$Inner"));
             fs::remove_file(phone.path("busy")).unwrap();
             first.join().unwrap().unwrap();
+        });
+    }
+
+    #[test]
+    fn the_phone_stays_awake_while_the_app_holds_a_wake_lock() {
+        let phone = phone();
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        ours.set_read_timeout(Some(Duration::from_secs(20)))
+            .unwrap();
+        *phone.inhibitor.lock().unwrap() = Some(theirs);
+        fs::write(phone.path("wake"), "").unwrap();
+        thread::scope(|scope| {
+            let app = scope.spawn(|| phone.launch());
+            // The inhibitor is closed when Android lets go, not when the app ends.
+            let released = (&ours).read(&mut [0]);
+            fs::write(phone.path("released"), "").unwrap();
+            assert_eq!(released.unwrap(), 0);
+            assert!(phone.path("held").exists());
+            app.join().unwrap().unwrap();
         });
     }
 
