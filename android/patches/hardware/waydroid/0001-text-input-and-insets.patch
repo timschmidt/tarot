@@ -1,0 +1,839 @@
+Text input, insets and focus through Tarot's compositor
+
+Tarot's keyboard is the only keyboard. A focused field in an Android app uses
+the compositor's text-input protocol, and the keyboard's height becomes an
+inset inside that app's window instead of a resize, which would restart every
+app on Android's one display. Merged from the Waydroid series in
+docs/WAYDROID_PATCHES.md onto Lepton's copy of hardware/waydroid.
+
+diff --git a/hwcomposer/Android.bp b/hwcomposer/Android.bp
+index 4e9f4da..f165244 100644
+--- a/hwcomposer/Android.bp
++++ b/hwcomposer/Android.bp
+@@ -41,6 +41,7 @@ cc_library_shared {
+         "vendor.waydroid.window@1.0",
+         "vendor.waydroid.window@1.1",
+         "vendor.waydroid.window@1.2",
++        "vendor.waydroid.window@1.3",
+         "android.hardware.graphics.mapper@4.0",
+         "libgralloctypes",
+     ],
+@@ -57,6 +58,7 @@ cc_library_shared {
+         "wayland-hwc.cpp",
+         "WaydroidClipboard.cpp",
+         "WaydroidWindow.cpp",
++        "text-input.cpp",
+         "egl-tools.cpp",
+         "modes/waydroid_mode.cpp",
+         "modes/closed.cpp",
+diff --git a/hwcomposer/WaydroidWindow.cpp b/hwcomposer/WaydroidWindow.cpp
+index f45bc81..375d74d 100644
+--- a/hwcomposer/WaydroidWindow.cpp
++++ b/hwcomposer/WaydroidWindow.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "WaydroidWindow.h"
++#include "text-input.h"
+ 
+ #include <cutils/properties.h>
+ #include <log/log.h>
+@@ -151,4 +152,79 @@ Return<void> WaydroidWindow::setIdleInhibit(const hidl_string& task, bool enable
+     return Void();
+ }
+ 
++// Methods from ::vendor::waydroid::window::V1_3::IWaydroidWindow follow.
++static text_input_state from_hidl(const V1_3::TextInputState& state) {
++    text_input_state s;
++    s.hint = state.contentHint;
++    s.purpose = state.contentPurpose;
++    s.text = state.surroundingText;
++    s.cursor = state.cursor;
++    s.anchor = state.anchor;
++    s.x = state.cursorX;
++    s.y = state.cursorY;
++    s.width = state.cursorWidth;
++    s.height = state.cursorHeight;
++    return s;
++}
++
++namespace {
++// Passes the host's edits to the input method that enabled text input.
++struct HidlTextInputSink : public text_input_sink {
++    explicit HidlTextInputSink(const sp<V1_3::IWaydroidTextInputCallback>& callback)
++        : mCallback(callback) {}
++    void done(uint32_t before, uint32_t after, const std::string &commit,
++              const std::string &preedit, int32_t begin, int32_t end) override {
++        auto ret = mCallback->done(before, after, commit, preedit, begin, end);
++        if (!ret.isOk())
++            ALOGW("text input: callback failed: %s", ret.description().c_str());
++    }
++    void left() override {
++        auto ret = mCallback->left();
++        if (!ret.isOk())
++            ALOGW("text input: callback failed: %s", ret.description().c_str());
++    }
++    void inset(int32_t height) override {
++        auto ret = mCallback->keyboardInset(height);
++        if (!ret.isOk())
++            ALOGW("text input: callback failed: %s", ret.description().c_str());
++    }
++    sp<V1_3::IWaydroidTextInputCallback> mCallback;
++};
++}  // namespace
++
++Return<void> WaydroidWindow::enableTextInput(const V1_3::TextInputState& state,
++                                             const sp<V1_3::IWaydroidTextInputCallback>& callback) {
++    if (callback == nullptr)
++        return Void();
++    text_input_enable(mDisplay, from_hidl(state), std::make_shared<HidlTextInputSink>(callback));
++    return Void();
++}
++
++Return<void> WaydroidWindow::updateTextInput(const V1_3::TextInputState& state) {
++    text_input_update(mDisplay, from_hidl(state));
++    return Void();
++}
++
++Return<void> WaydroidWindow::disableTextInput() {
++    text_input_disable(mDisplay);
++    return Void();
++}
++
++namespace {
++struct HidlInsetsSink : public insets_sink {
++    explicit HidlInsetsSink(const sp<V1_3::IWaydroidInsetsCallback>& callback) : mCallback(callback) {}
++    void bottom(int32_t height) override {
++        auto ret = mCallback->bottomInset(height);
++        if (!ret.isOk())
++            ALOGW("host insets: callback failed: %s", ret.description().c_str());
++    }
++    sp<V1_3::IWaydroidInsetsCallback> mCallback;
++};
++}  // namespace
++
++Return<void> WaydroidWindow::setInsetsCallback(const sp<V1_3::IWaydroidInsetsCallback>& callback) {
++    host_insets_set_sink(mDisplay, callback == nullptr ? nullptr : std::make_shared<HidlInsetsSink>(callback));
++    return Void();
++}
++
+ }  // namespace vendor::waydroid::window::implementation
+diff --git a/hwcomposer/WaydroidWindow.h b/hwcomposer/WaydroidWindow.h
+index 8e7592c..62630b9 100644
+--- a/hwcomposer/WaydroidWindow.h
++++ b/hwcomposer/WaydroidWindow.h
+@@ -16,7 +16,7 @@
+ 
+ #pragma once
+ 
+-#include <vendor/waydroid/window/1.2/IWaydroidWindow.h>
++#include <vendor/waydroid/window/1.3/IWaydroidWindow.h>
+ #include <hidl/MQDescriptor.h>
+ #include <hidl/Status.h>
+ 
+@@ -32,7 +32,7 @@ using ::android::hardware::Return;
+ using ::android::hardware::Void;
+ using ::android::sp;
+ 
+-struct WaydroidWindow : public V1_2::IWaydroidWindow {
++struct WaydroidWindow : public V1_3::IWaydroidWindow {
+   public:
+     WaydroidWindow(struct display *display);
+     // Methods from ::vendor::waydroid::window::V1_0::IWaydroidWindow follow.
+@@ -43,6 +43,13 @@ struct WaydroidWindow : public V1_2::IWaydroidWindow {
+ 
+     // Methods from ::vendor::waydroid::window::V1_2::IWaydroidWindow follow.
+     Return<void> setIdleInhibit(const hidl_string& packageName, bool enabled) override;
++
++    // Methods from ::vendor::waydroid::window::V1_3::IWaydroidWindow follow.
++    Return<void> enableTextInput(const V1_3::TextInputState& state,
++                                 const sp<V1_3::IWaydroidTextInputCallback>& callback) override;
++    Return<void> updateTextInput(const V1_3::TextInputState& state) override;
++    Return<void> disableTextInput() override;
++    Return<void> setInsetsCallback(const sp<V1_3::IWaydroidInsetsCallback>& callback) override;
+   private:
+     struct display *mDisplay;
+ };
+diff --git a/hwcomposer/modes/multi-window.cpp b/hwcomposer/modes/multi-window.cpp
+index bfc251a..ed08b9b 100644
+--- a/hwcomposer/modes/multi-window.cpp
++++ b/hwcomposer/modes/multi-window.cpp
+@@ -45,6 +45,17 @@ window *multi_window_mode::get_window(waydroid_hwc_composer_device_1 *pdev, laye
+         }
+     } else if (layer_info.type == LayerSplitType::RawName) {
+         if (layer_info.aid == "InputMethod") {
++            // persist.waydroid.ime_in_task: draw Android's keyboard inside the
++            // window of the task that has keyboard focus, at its place on the
++            // display, instead of in a window of its own. Layers are placed at
++            // display coordinates, so this fits a task that fills the display
++            // (persist.waydroid.launch_maximized).
++            if (!pdev->display->focused_task.empty()
++                    && property_get_bool("persist.waydroid.ime_in_task", false)) {
++                auto task = windows.find(pdev->display->focused_task);
++                if (task != windows.end())
++                    return task->second.get();
++            }
+             auto it = windows.find("InputMethod");
+             if (it != windows.end()) {
+                 return it->second.get();
+diff --git a/hwcomposer/text-input.cpp b/hwcomposer/text-input.cpp
+new file mode 100644
+index 0000000..a6669e7
+--- /dev/null
++++ b/hwcomposer/text-input.cpp
+@@ -0,0 +1,265 @@
++/*
++ * Copyright © 2026 Waydroid Project.
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining
++ * a copy of this software and associated documentation files (the
++ * "Software"), to deal in the Software without restriction, including
++ * without limitation the rights to use, copy, modify, merge, publish,
++ * distribute, sublicense, and/or sell copies of the Software, and to
++ * permit persons to whom the Software is furnished to do so, subject to
++ * the following conditions:
++ *
++ * The above copyright notice and this permission notice (including the
++ * next paragraph) shall be included in all copies or substantial
++ * portions of the Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++ * EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
++ * MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
++ * NONINFRINGEMENT.  IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
++ * BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
++ * ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
++ * CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++ * SOFTWARE.
++ */
++
++#include "text-input.h"
++#include "wayland-hwc.h"
++
++#include <algorithm>
++#include <cmath>
++#include <log/log.h>
++#include <wayland-client.h>
++#include "text-input-unstable-v3-client-protocol.h"
++
++struct text_input_client {
++    std::mutex mutex;
++    struct zwp_text_input_manager_v3 *manager = nullptr;
++    struct zwp_text_input_v3 *text_input = nullptr;
++    // The surface the host's text input entered (the focused task's window).
++    struct wl_surface *surface = nullptr;
++    bool wanted = false;
++    bool enabled = false;
++    text_input_state state;
++    std::shared_ptr<text_input_sink> sink;
++    // Events gathered until the host's "done".
++    uint32_t delete_before = 0, delete_after = 0;
++    std::string commit, preedit;
++    int32_t preedit_begin = 0, preedit_end = 0;
++    int32_t inset = 0;
++    // The host's own bottom band, outside text input.
++    std::shared_ptr<insets_sink> insets;
++    int32_t bottom = 0;
++};
++
++static text_input_client *client_of(struct display *display) {
++    if (!display->text_input)
++        display->text_input = new text_input_client();
++    return display->text_input;
++}
++
++// Sends the wanted state; the caller holds client->mutex.
++static void apply(struct display *display, text_input_client *c, bool enable_now) {
++    if (!c->text_input)
++        return;
++    if (c->wanted && c->surface) {
++        if (!c->enabled || enable_now) {
++            // enable resets the host's state, so everything below follows it.
++            zwp_text_input_v3_enable(c->text_input);
++            c->enabled = true;
++        }
++        const auto &s = c->state;
++        zwp_text_input_v3_set_surrounding_text(c->text_input, s.text.c_str(), s.cursor, s.anchor);
++        zwp_text_input_v3_set_content_type(c->text_input, s.hint, s.purpose);
++        if (s.width > 0 || s.height > 0) {
++            double scale = display->scale > 0 ? display->scale : 1;
++            zwp_text_input_v3_set_cursor_rectangle(c->text_input,
++                    (int32_t)std::floor(s.x / scale), (int32_t)std::floor(s.y / scale),
++                    std::max(1, (int32_t)std::ceil(s.width / scale)),
++                    std::max(1, (int32_t)std::ceil(s.height / scale)));
++        }
++        zwp_text_input_v3_commit(c->text_input);
++    } else if (c->enabled) {
++        zwp_text_input_v3_disable(c->text_input);
++        zwp_text_input_v3_commit(c->text_input);
++        c->enabled = false;
++    }
++    wl_display_flush(display->display);
++}
++
++static void handle_enter(void *data, struct zwp_text_input_v3 *, struct wl_surface *surface) {
++    auto *display = static_cast<struct display *>(data);
++    auto *c = client_of(display);
++    std::scoped_lock lock(c->mutex);
++    c->surface = surface;
++    c->enabled = false;
++    apply(display, c, true);
++}
++
++static void handle_leave(void *data, struct zwp_text_input_v3 *, struct wl_surface *) {
++    auto *display = static_cast<struct display *>(data);
++    auto *c = client_of(display);
++    std::shared_ptr<text_input_sink> sink;
++    {
++        std::scoped_lock lock(c->mutex);
++        c->surface = nullptr;
++        // The host now treats the text input as disabled.
++        c->enabled = false;
++        sink = c->sink;
++    }
++    if (sink)
++        sink->left();
++}
++
++static void handle_preedit(void *data, struct zwp_text_input_v3 *, const char *text,
++                           int32_t begin, int32_t end) {
++    auto *c = client_of(static_cast<struct display *>(data));
++    std::scoped_lock lock(c->mutex);
++    c->preedit = text ? text : "";
++    c->preedit_begin = begin;
++    c->preedit_end = end;
++}
++
++static void handle_commit(void *data, struct zwp_text_input_v3 *, const char *text) {
++    auto *c = client_of(static_cast<struct display *>(data));
++    std::scoped_lock lock(c->mutex);
++    c->commit = text ? text : "";
++}
++
++static void handle_delete(void *data, struct zwp_text_input_v3 *, uint32_t before, uint32_t after) {
++    auto *c = client_of(static_cast<struct display *>(data));
++    std::scoped_lock lock(c->mutex);
++    c->delete_before = before;
++    c->delete_after = after;
++}
++
++static void handle_done(void *data, struct zwp_text_input_v3 *, uint32_t) {
++    auto *c = client_of(static_cast<struct display *>(data));
++    std::shared_ptr<text_input_sink> sink;
++    uint32_t before, after;
++    std::string commit, preedit;
++    int32_t preedit_begin, preedit_end;
++    {
++        std::scoped_lock lock(c->mutex);
++        sink = c->wanted ? c->sink : nullptr;
++        before = c->delete_before;
++        after = c->delete_after;
++        commit.swap(c->commit);
++        preedit.swap(c->preedit);
++        preedit_begin = c->preedit_begin;
++        preedit_end = c->preedit_end;
++        c->delete_before = c->delete_after = 0;
++        c->preedit_begin = c->preedit_end = 0;
++    }
++    if (sink && (before || after || !commit.empty() || !preedit.empty()))
++        sink->done(before, after, commit, preedit, preedit_begin, preedit_end);
++}
++
++static const struct zwp_text_input_v3_listener text_input_listener = {
++    handle_enter,
++    handle_leave,
++    handle_preedit,
++    handle_commit,
++    handle_delete,
++    handle_done,
++};
++
++void text_input_bind(struct display *display, struct wl_registry *registry, uint32_t id) {
++    auto *c = client_of(display);
++    std::scoped_lock lock(c->mutex);
++    c->manager = (struct zwp_text_input_manager_v3 *)wl_registry_bind(
++            registry, id, &zwp_text_input_manager_v3_interface, 1);
++    if (display->seat && !c->text_input) {
++        c->text_input = zwp_text_input_manager_v3_get_text_input(c->manager, display->seat);
++        zwp_text_input_v3_add_listener(c->text_input, &text_input_listener, display);
++    }
++}
++
++void text_input_seat_ready(struct display *display) {
++    auto *c = client_of(display);
++    std::scoped_lock lock(c->mutex);
++    if (c->manager && display->seat && !c->text_input) {
++        c->text_input = zwp_text_input_manager_v3_get_text_input(c->manager, display->seat);
++        zwp_text_input_v3_add_listener(c->text_input, &text_input_listener, display);
++    }
++}
++
++void text_input_enable(struct display *display, const text_input_state &state,
++                       std::shared_ptr<text_input_sink> sink) {
++    auto *c = client_of(display);
++    std::scoped_lock lock(c->mutex);
++    ALOGI("text input: enable (purpose %u, hint 0x%x, host %s)", state.purpose, state.hint,
++          c->text_input ? (c->surface ? "focused" : "not focused") : "unavailable");
++    c->wanted = true;
++    c->state = state;
++    c->sink = std::move(sink);
++    apply(display, c, true);
++    if (c->inset)
++        c->sink->inset(c->inset);
++}
++
++void text_input_update(struct display *display, const text_input_state &state) {
++    auto *c = client_of(display);
++    std::scoped_lock lock(c->mutex);
++    if (!c->wanted)
++        return;
++    c->state = state;
++    apply(display, c, false);
++}
++
++bool text_input_active(struct display *display) {
++    auto *c = client_of(display);
++    std::scoped_lock lock(c->mutex);
++    return c->wanted && c->enabled && c->surface;
++}
++
++void text_input_set_inset(struct display *display, int32_t height) {
++    auto *c = client_of(display);
++    std::shared_ptr<text_input_sink> sink;
++    {
++        std::scoped_lock lock(c->mutex);
++        if (c->inset == height)
++            return;
++        c->inset = height;
++        sink = c->sink;
++    }
++    ALOGI("text input: keyboard inset %d", height);
++    if (sink)
++        sink->inset(height);
++}
++
++void host_insets_set_sink(struct display *display, std::shared_ptr<insets_sink> sink) {
++    auto *c = client_of(display);
++    int32_t bottom;
++    {
++        std::scoped_lock lock(c->mutex);
++        c->insets = sink;
++        bottom = c->bottom;
++    }
++    if (sink)
++        sink->bottom(bottom);
++}
++
++void host_insets_set(struct display *display, int32_t height) {
++    auto *c = client_of(display);
++    std::shared_ptr<insets_sink> sink;
++    {
++        std::scoped_lock lock(c->mutex);
++        if (c->bottom == height)
++            return;
++        c->bottom = height;
++        sink = c->insets;
++    }
++    ALOGI("host insets: bottom %d", height);
++    if (sink)
++        sink->bottom(height);
++}
++
++void text_input_disable(struct display *display) {
++    auto *c = client_of(display);
++    std::scoped_lock lock(c->mutex);
++    ALOGI("text input: disable");
++    c->wanted = false;
++    c->sink = nullptr;
++    apply(display, c, false);
++}
+diff --git a/hwcomposer/text-input.h b/hwcomposer/text-input.h
+new file mode 100644
+index 0000000..a884507
+--- /dev/null
++++ b/hwcomposer/text-input.h
+@@ -0,0 +1,79 @@
++/*
++ * Copyright © 2026 Waydroid Project.
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining
++ * a copy of this software and associated documentation files (the
++ * "Software"), to deal in the Software without restriction, including
++ * without limitation the rights to use, copy, modify, merge, publish,
++ * distribute, sublicense, and/or sell copies of the Software, and to
++ * permit persons to whom the Software is furnished to do so, subject to
++ * the following conditions:
++ *
++ * The above copyright notice and this permission notice (including the
++ * next paragraph) shall be included in all copies or substantial
++ * portions of the Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++ * EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
++ * MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
++ * NONINFRINGEMENT.  IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
++ * BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
++ * ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
++ * CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++ * SOFTWARE.
++ */
++
++#pragma once
++
++// Text input through the host's keyboard (zwp_text_input_v3). An input
++// method in Android describes the focused field through IWaydroidWindow@1.3;
++// the host's keyboard edits it, and each "done" goes back to that input method.
++
++#include <cstdint>
++#include <memory>
++#include <mutex>
++#include <string>
++
++struct display;
++struct wl_registry;
++struct wl_surface;
++
++struct text_input_state {
++    uint32_t hint = 0;
++    uint32_t purpose = 0;
++    std::string text;
++    int32_t cursor = 0;
++    int32_t anchor = 0;
++    // Cursor rectangle in Android display pixels; width and height 0 if unknown.
++    int32_t x = 0, y = 0, width = 0, height = 0;
++};
++
++struct text_input_sink {
++    virtual ~text_input_sink() {}
++    virtual void done(uint32_t delete_before, uint32_t delete_after, const std::string &commit,
++                      const std::string &preedit, int32_t preedit_begin, int32_t preedit_end) = 0;
++    virtual void left() = 0;
++    virtual void inset(int32_t height) = 0;
++};
++
++struct text_input_client;
++
++void text_input_bind(struct display *display, struct wl_registry *registry, uint32_t id);
++void text_input_seat_ready(struct display *display);
++void text_input_enable(struct display *display, const text_input_state &state,
++                       std::shared_ptr<text_input_sink> sink);
++void text_input_update(struct display *display, const text_input_state &state);
++void text_input_disable(struct display *display);
++// A field has the host's text input (enabled and focused on the host).
++bool text_input_active(struct display *display);
++// The host's keyboard now covers `height` display pixels at the bottom.
++void text_input_set_inset(struct display *display, int32_t height);
++
++// A band of the host's own (not its keyboard) covers `height` display pixels
++// at the bottom of task windows; reported to the sink set below.
++struct insets_sink {
++    virtual ~insets_sink() {}
++    virtual void bottom(int32_t height) = 0;
++};
++void host_insets_set_sink(struct display *display, std::shared_ptr<insets_sink> sink);
++void host_insets_set(struct display *display, int32_t height);
+diff --git a/hwcomposer/wayland-hwc.cpp b/hwcomposer/wayland-hwc.cpp
+index 21b3711..688f3ef 100644
+--- a/hwcomposer/wayland-hwc.cpp
++++ b/hwcomposer/wayland-hwc.cpp
+@@ -79,6 +79,7 @@
+ #include "relative-pointer-unstable-v1-client-protocol.h"
+ #include "idle-inhibit-unstable-v1-client-protocol.h"
+ //#include "fractional-scale-v1-client-protocol.h"
++#include "text-input.h"
+ 
+ using ::android::hardware::hidl_string;
+ 
+@@ -240,6 +241,36 @@ xdg_toplevel_handle_configure(void *data, struct xdg_toplevel *,
+     display->req_height = height;
+ 
+     if (display->height && display->width) {
++        // persist.waydroid.host_keyboard: every task window shares Android's
++        // one display, so resizing it recreates every app's window. When only
++        // the height changes (the host's keyboard, or a band of its own such as
++        // a notification well), keep the display: the window geometry follows
++        // the host, and while a field has the host's text input the difference
++        // is room for its keyboard, made inside Android by the input method
++        // (text-input.cpp). Only a new width (rotation) resizes the display.
++        bool focused;
++        {
++            std::scoped_lock lock(display->windowsMutex);
++            focused = display->focused_task == window->taskID;
++        }
++        if (width == display->width && property_get_bool("persist.waydroid.host_keyboard", false)) {
++            int visible = std::min(height, display->height);
++            if (display->wm_base)
++                xdg_surface_set_window_geometry(window->xdg_surface, 0, 0, display->width, visible);
++            int32_t room = (int32_t)floor((display->height - visible) * display->scale);
++            // Only the window with keyboard focus carries the keyboard's room.
++            bool keyboard = focused && room > 0 && text_input_active(display);
++            if (focused)
++                text_input_set_inset(display, keyboard ? room : 0);
++            // Outside text input the band is the host's own (a notification
++            // well), the same for every window: Android apps fit above it as
++            // above a navigation bar.
++            if (!keyboard)
++                host_insets_set(display, room);
++            return;
++        }
++        text_input_set_inset(display, 0);
++        host_insets_set(display, 0);
+         choose_width_height(display, width, height);
+         if (display->wm_base)
+             xdg_surface_set_window_geometry(window->xdg_surface, 0, 0, display->width, display->height);
+@@ -837,8 +868,9 @@ keyboard_handle_enter(void *data, struct wl_keyboard *,
+     if (!window)
+         return; // Window was destroyed in hwc_set
+ 
+-    if (display->task != nullptr) {
+-        if (window->taskID != "none" && window->taskID != "0") {
++    if (window->taskID != "none" && window->taskID != "0") {
++        display->focused_task = window->taskID;
++        if (display->task != nullptr) {
+             window->display->task->setFocusedTask(stoi(window->taskID));
+         }
+     }
+@@ -1932,6 +1964,7 @@ registry_handle_global(void *data, struct wl_registry *registry,
+         d->seat = (struct wl_seat*)wl_registry_bind(registry, id,
+                 &wl_seat_interface, std::min(version, (uint32_t)WL_POINTER_AXIS_SOURCE_SINCE_VERSION));
+         wl_seat_add_listener(d->seat, &seat_listener, d);
++        text_input_seat_ready(d);
+         if (d->tablet_manager && !d->tablet_seat)
+             add_tablet_seat(d);
+         if (d->data_device_manager && !d->data_device)
+@@ -1990,6 +2023,8 @@ registry_handle_global(void *data, struct wl_registry *registry,
+                 &wl_data_device_manager_interface, std::min(version,  3U));
+         if (d->data_device_manager && d->seat)
+             d->data_device = wl_data_device_manager_get_data_device(d->data_device_manager, d->seat);
++    } else if (strcmp(interface, "zwp_text_input_manager_v3") == 0) {
++        text_input_bind(d, registry, id);
+     } else if (strcmp(interface, "gtk_shell1") == 0) {
+         if (version < 6)
+             d->supports_cursor_viewport = false;
+diff --git a/hwcomposer/wayland-hwc.h b/hwcomposer/wayland-hwc.h
+index c1c387a..51228db 100644
+--- a/hwcomposer/wayland-hwc.h
++++ b/hwcomposer/wayland-hwc.h
+@@ -300,6 +300,8 @@ struct cursor_handler {
+     virtual int on_cursor_enter(display *display) = 0;
+ };
+ 
++struct text_input_client;
++
+ struct display {
+     pthread_t wayland_thread; // constant after init
+     bool wayland_thread_created;
+@@ -326,6 +328,8 @@ struct display {
+     struct zwp_relative_pointer_manager_v1 *relative_pointer_manager;
+     struct zwp_relative_pointer_v1 *relative_pointer;
+     struct zwp_idle_inhibit_manager_v1 *idle_manager;
++    // Text input through the host's keyboard (text-input.cpp).
++    struct text_input_client *text_input = nullptr;
+     struct wp_fractional_scale_manager_v1 *fractional_scale_manager;
+     struct wl_data_device_manager *data_device_manager;
+     struct wl_data_device *data_device;
+@@ -356,6 +360,8 @@ struct display {
+     uint32_t keyboard_enter_serial;
+     // Serial of the most recent input event, used to set the clipboard selection
+     uint32_t clipboard_serial;
++    // Task ID of the window that last had keyboard focus (under windowsMutex).
++    std::string focused_task;
+     std::string clipboard;
+     std::list<std::string> clipboard_offer_mime_types;
+     uint32_t pointer_enter_serial;
+diff --git a/interfaces/window/1.3/Android.bp b/interfaces/window/1.3/Android.bp
+new file mode 100644
+index 0000000..655f910
+--- /dev/null
++++ b/interfaces/window/1.3/Android.bp
+@@ -0,0 +1,20 @@
++// This file is autogenerated by hidl-gen -Landroidbp.
++
++hidl_interface {
++    name: "vendor.waydroid.window@1.3",
++    root: "vendor.waydroid",
++    system_ext_specific: true,
++    srcs: [
++        "types.hal",
++        "IWaydroidTextInputCallback.hal",
++        "IWaydroidInsetsCallback.hal",
++        "IWaydroidWindow.hal",
++    ],
++    interfaces: [
++        "android.hidl.base@1.0",
++        "vendor.waydroid.window@1.0",
++        "vendor.waydroid.window@1.1",
++        "vendor.waydroid.window@1.2",
++    ],
++    gen_java: true,
++}
+diff --git a/interfaces/window/1.3/IWaydroidInsetsCallback.hal b/interfaces/window/1.3/IWaydroidInsetsCallback.hal
+new file mode 100644
+index 0000000..51c86a3
+--- /dev/null
++++ b/interfaces/window/1.3/IWaydroidInsetsCallback.hal
+@@ -0,0 +1,26 @@
++/*
++ * Copyright (C) 2026 The Waydroid Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package vendor.waydroid.window@1.3;
++
++/** Room the host takes at the bottom of task windows outside text input. */
++interface IWaydroidInsetsCallback {
++    /**
++     * Height, in Android display pixels, of a band the host draws over the
++     * bottom of the task windows (0 when none). The display keeps its size.
++     */
++    oneway bottomInset(int32_t height);
++};
+diff --git a/interfaces/window/1.3/IWaydroidTextInputCallback.hal b/interfaces/window/1.3/IWaydroidTextInputCallback.hal
+new file mode 100644
+index 0000000..6c2f9be
+--- /dev/null
++++ b/interfaces/window/1.3/IWaydroidTextInputCallback.hal
+@@ -0,0 +1,43 @@
++/*
++ * Copyright (C) 2026 The Waydroid Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package vendor.waydroid.window@1.3;
++
++/**
++ * One zwp_text_input_v3 "done" from the host, applied in the protocol's
++ * order: remove the preedit, delete around the cursor, commit, then set the
++ * new preedit.
++ */
++interface IWaydroidTextInputCallback {
++    /**
++     * @param deleteBefore, deleteAfter UTF-8 byte counts around the cursor,
++     *        relative to the surrounding text last sent.
++     * @param commit text to insert at the cursor (may be empty).
++     * @param preedit new composing text (may be empty).
++     */
++    oneway done(uint32_t deleteBefore, uint32_t deleteAfter, string commit,
++                string preedit, int32_t preeditCursorBegin, int32_t preeditCursorEnd);
++
++    /** The host's text input left the task (focus moved elsewhere). */
++    oneway left();
++
++    /**
++     * Height, in Android display pixels, that the host's keyboard covers at
++     * the bottom of the task's window (0 when hidden). The display keeps its
++     * size; the input method makes this room inside Android.
++     */
++    oneway keyboardInset(int32_t height);
++};
+diff --git a/interfaces/window/1.3/IWaydroidWindow.hal b/interfaces/window/1.3/IWaydroidWindow.hal
+new file mode 100644
+index 0000000..c953709
+--- /dev/null
++++ b/interfaces/window/1.3/IWaydroidWindow.hal
+@@ -0,0 +1,39 @@
++/*
++ * Copyright (C) 2026 The Waydroid Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package vendor.waydroid.window@1.3;
++
++import vendor.waydroid.window@1.2;
++import IWaydroidTextInputCallback;
++import IWaydroidInsetsCallback;
++
++/**
++ * Text input through the host: an input method in Android reports the focused
++ * field, and the host's own keyboard edits it.
++ */
++interface IWaydroidWindow extends @1.2::IWaydroidWindow {
++    /** A field took focus and wants the host's keyboard. */
++    enableTextInput(TextInputState state, IWaydroidTextInputCallback callback);
++
++    /** The focused field's text, selection or cursor changed. */
++    updateTextInput(TextInputState state);
++
++    /** The field lost focus or no longer wants a keyboard. */
++    disableTextInput();
++
++    /** Receives the host's bottom band (see IWaydroidInsetsCallback); null stops. */
++    setInsetsCallback(IWaydroidInsetsCallback callback);
++};
+diff --git a/interfaces/window/1.3/types.hal b/interfaces/window/1.3/types.hal
+new file mode 100644
+index 0000000..649ace1
+--- /dev/null
++++ b/interfaces/window/1.3/types.hal
+@@ -0,0 +1,38 @@
++/*
++ * Copyright (C) 2026 The Waydroid Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package vendor.waydroid.window@1.3;
++
++/**
++ * The focused text field, as the host's text-input protocol
++ * (zwp_text_input_v3) describes it.
++ */
++struct TextInputState {
++    /** zwp_text_input_v3 content_hint bits. */
++    uint32_t contentHint;
++    /** zwp_text_input_v3 content_purpose. */
++    uint32_t contentPurpose;
++    /** Text around the cursor, UTF-8, at most 4000 bytes. */
++    string surroundingText;
++    /** Cursor and selection anchor, as byte offsets into surroundingText. */
++    int32_t cursor;
++    int32_t anchor;
++    /** Cursor rectangle in Android display pixels; width 0 when unknown. */
++    int32_t cursorX;
++    int32_t cursorY;
++    int32_t cursorWidth;
++    int32_t cursorHeight;
++};
