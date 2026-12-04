@@ -60,6 +60,36 @@ flatten_modules() {
     done
 }
 
+# Lepton's image can choose between Qualcomm and software drivers. A phone image
+# has one: Mesa's, with its buffers allocated through Mesa as well.
+choose_graphics() {
+    local vendor=$1/vendor init=$1/vendor/etc/init manifest=$1/vendor/etc/vintf/manifest
+    local service=android.hardware.graphics.allocator@4.0-service.minigbm_gbm_mesa
+    rm -f "$vendor"/bin/hw/*minigbm_msm "$init"/*minigbm_msm.rc \
+        "$vendor"/bin/hw/vendor.qti.hardware.display.allocator-service \
+        "$init"/vendor.qti.hardware.display.allocator-service.rc \
+        "$vendor"/bin/hw/android.hardware.graphics.allocator@2.0-service \
+        "$init"/android.hardware.graphics.allocator@2.0-service.rc \
+        "$manifest"/*qti* "$manifest"/android.hardware.graphics.{allocator,mapper}@4.0.xml
+    test -x "$vendor/bin/hw/$service"
+    mkdir -p "$manifest"
+    mv "$vendor"/etc/vintf/manifest.disabled/gbm_mesa.*.xml "$manifest/"
+    # It waits for a property, so that Waydroid can choose. Here it always runs.
+    sed -i -e '/^    disabled$/d' -e '/^on early-init/,$d' "$init/$service.rc"
+    python3 - "$vendor/etc/vintf/manifest.xml" <<'PYTHON'
+import sys
+import xml.etree.ElementTree as tree
+
+manifest = tree.parse(sys.argv[1])
+root = manifest.getroot()
+for hal in root.findall('hal'):
+    if hal.findtext('name') in ('android.hardware.graphics.allocator',
+                                'android.hardware.graphics.mapper'):
+        root.remove(hal)
+manifest.write(sys.argv[1])
+PYTHON
+}
+
 mkdir -p out
 place "$image/android_device_valve_lepton" device/waydroid/waydroid
 place "$image/android_hardware_waydroid" hardware/waydroid
@@ -92,6 +122,7 @@ flatten_modules "$root/system/apex"
 flatten_modules "$root/vendor/apex"
 # Scripts and services that Lepton lays over its image.
 cp -a /lepton/compat_tool/images/rootfs_overlay/. "$root/"
+choose_graphics "$root"
 find "$root" -iname '*bluetooth*.apk' -delete
 rm -rf /output/rootfs && mv "$root" /output/rootfs
 cp /lepton/compat_tool/liblepton/lepton.seccomp.json /output/seccomp.json

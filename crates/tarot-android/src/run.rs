@@ -321,7 +321,7 @@ impl Android<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{apk::Info, container::Graphics};
+    use crate::apk::Info;
     use std::{
         io::Read,
         os::unix::{fs::PermissionsExt, net::UnixStream},
@@ -407,7 +407,6 @@ esac
                 wayland: "/run/user/1000/wayland-1".into(),
                 pulse: None,
                 render_node: "/dev/dri/renderD128".into(),
-                graphics: Graphics::Panfrost,
                 time_zone: None,
             };
             let runner = Runner {

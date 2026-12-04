@@ -33,34 +33,8 @@ impl Image {
     }
 }
 
-/// Android's graphics drivers for the kernel driver of the host's GPU.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Graphics {
-    Panfrost,
-    Freedreno,
-}
-
-impl Graphics {
-    pub fn for_kernel_driver(name: &str) -> Option<Self> {
-        match name {
-            "panfrost" | "panthor" => Some(Self::Panfrost),
-            "msm" | "msm_dpu" | "msm_drm" => Some(Self::Freedreno),
-            _ => None,
-        }
-    }
-    fn vulkan(self) -> &'static str {
-        match self {
-            Self::Panfrost => "panfrost",
-            Self::Freedreno => "freedreno",
-        }
-    }
-    fn gralloc(self) -> &'static str {
-        match self {
-            Self::Panfrost => "minigbm_gbm_mesa",
-            Self::Freedreno => "minigbm_msm",
-        }
-    }
-}
+/// Kernel drivers of the GPUs that the image's Mesa supports.
+pub const GPU_DRIVERS: [&str; 2] = ["panfrost", "panthor"];
 
 /// What the session offers the container.
 #[derive(Clone, Debug)]
@@ -68,7 +42,6 @@ pub struct Host {
     pub wayland: PathBuf,
     pub pulse: Option<PathBuf>,
     pub render_node: PathBuf,
-    pub graphics: Graphics,
     pub time_zone: Option<String>,
 }
 
@@ -170,8 +143,8 @@ impl Container<'_> {
             ("dalvik.vm.usejit", "true"),
             ("ro.opengles.version", "196609"),
             ("ro.hardware.egl", "mesa"),
-            ("ro.hardware.vulkan", self.host.graphics.vulkan()),
-            ("ro.hardware.gralloc", self.host.graphics.gralloc()),
+            ("ro.hardware.vulkan", "panfrost"),
+            ("ro.hardware.gralloc", "minigbm_gbm_mesa"),
             ("service.sf.present_timestamp", "0"),
             ("debug.sf.nobootanimation", "1"),
             ("config.disable_cameraservice", "true"),
@@ -363,7 +336,6 @@ mod tests {
             wayland: "/run/user/1000/wayland-1".into(),
             pulse: None,
             render_node: "/dev/dri/renderD128".into(),
-            graphics: Graphics::Panfrost,
             time_zone: Some("Europe/Berlin".into()),
         }
     }
@@ -480,19 +452,6 @@ mod tests {
             !properties.contains("app_baked"),
             "the first start installs it"
         );
-    }
-
-    #[test]
-    fn each_gpu_driver_has_its_android_counterpart() {
-        assert_eq!(
-            Graphics::for_kernel_driver("panfrost"),
-            Some(Graphics::Panfrost)
-        );
-        assert_eq!(
-            Graphics::for_kernel_driver("msm"),
-            Some(Graphics::Freedreno)
-        );
-        assert_eq!(Graphics::for_kernel_driver("i915"), None);
     }
 
     #[test]

@@ -7,7 +7,7 @@ use std::{
 };
 use tarot_android::{
     apk::Apk,
-    container::{Container, Graphics, Guest, Host, Image},
+    container::{Container, GPU_DRIVERS, Guest, Host, Image},
     notice::Notice,
     run::Runner,
     store::Store,
@@ -56,7 +56,7 @@ fn store() -> Result<Store> {
 fn host() -> Result<Host> {
     let runtime = runtime()?;
     let display = std::env::var_os("WAYLAND_DISPLAY").context("no Wayland session")?;
-    let (render_node, graphics) = std::fs::read_dir("/sys/class/drm")?
+    let render_node = std::fs::read_dir("/sys/class/drm")?
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
         .filter(|name| name.starts_with("renderD"))
         .find_map(|name| {
@@ -64,8 +64,10 @@ fn host() -> Result<Host> {
                 .join(&name)
                 .join("device/driver");
             let driver = std::fs::read_link(driver).ok()?;
-            let graphics = Graphics::for_kernel_driver(driver.file_name()?.to_str()?)?;
-            Some((Path::new("/dev/dri").join(name), graphics))
+            let driver = driver.file_name()?.to_str()?;
+            GPU_DRIVERS
+                .contains(&driver)
+                .then(|| Path::new("/dev/dri").join(name))
         })
         .context("no GPU that Android's drivers support")?;
     let pulse = runtime.join("pulse/native");
@@ -74,7 +76,6 @@ fn host() -> Result<Host> {
         wayland: runtime.join(display),
         pulse: pulse.exists().then_some(pulse),
         render_node,
-        graphics,
         time_zone: zone.and_then(|path| {
             let path = path.to_str()?;
             Some(path.split_once("zoneinfo/")?.1.to_owned())

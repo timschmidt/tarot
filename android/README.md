@@ -9,6 +9,7 @@ image (`image-14`, at 4eab54e). The plan and status are in
 - `device/` goes to `device/tarot` in the Android tree. `tarot_arm64` is Lepton's
   64-bit product for plain ARMv8.0 processors, with Mesa's Panfrost. `hostinput`
   is the input method that hands text fields to Tarot's keyboard.
+- `manifests/` goes to `.repo/local_manifests` beside Lepton's own.
 - `patches/PROJECT/` holds patches for that project, applied after Lepton's own.
 
 The Waydroid image needed five framework patches. Three kept several tasks on one

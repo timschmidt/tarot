@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!-- AOSP's minigbm cannot allocate through Mesa; Waydroid's can. -->
+  <remove-project name="platform/external/minigbm" />
+  <project path="external/minigbm" name="WayDroid/android_external_minigbm" remote="ghub"
+           revision="e5a7769a4892cd1b6c61c56a8bedfc9b93584704" upstream="refs/heads/lineage-18.1" />
+</manifest>
