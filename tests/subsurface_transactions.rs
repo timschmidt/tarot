@@ -45,6 +45,12 @@ fn subsurface_position_applies_with_delayed_parent_transaction() {
     }
 
     type Observation = (bool, Point<i32, Logical>);
+    /// How many commits of the parent surface the server has applied.
+    fn observed_parents(observed: &Mutex<Vec<Observation>>) -> usize {
+        let observed = observed.lock().unwrap();
+        observed.iter().filter(|(is_parent, _)| *is_parent).count()
+    }
+
     struct TestState {
         compositor_state: CompositorState,
         surfaces: Vec<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
@@ -137,15 +143,7 @@ fn subsurface_position_applies_with_delayed_parent_transaction() {
         };
 
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while state
-            .observed_locations
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(is_parent, _)| *is_parent)
-            .count()
-            < 2
-        {
+        while observed_parents(&state.observed_locations) < 2 {
             assert!(
                 std::time::Instant::now() < deadline,
                 "delayed transaction test timed out"
@@ -191,6 +189,11 @@ fn subsurface_position_applies_with_delayed_parent_transaction() {
     parent.commit();
     event_queue.roundtrip(&mut ClientState).unwrap();
     release_blocker.store(true, Ordering::Release);
+    // A client that leaves takes its delayed commits with it. Stay until the
+    // server has applied them; it gives up after its own deadline.
+    while !server.is_finished() && observed_parents(&observed_locations) < 2 {
+        thread::yield_now();
+    }
 
     drop((parent, child, subsurface, compositor, subcompositor));
     drop((globals, qh, event_queue, conn));
