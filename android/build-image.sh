@@ -18,5 +18,5 @@ podman image exists localhost/tarot-android-builder ||
     podman build -t localhost/tarot-android-builder -f "$here/Containerfile" "$here"
 exec podman run --rm --userns=keep-id --security-opt label=disable --pids-limit=-1 \
     -v "$here:/tarot:ro" -v "$lepton:/lepton:ro" -v "$tree:/src" -v "$output:/output" \
-    -e HOME=/tmp -e CCACHE_DIR=/src/out/ccache -e JOBS="${JOBS:-$(nproc)}" \
+    -e HOME=/tmp -e CCACHE_DIR=/src/out/ccache -e JOBS="${JOBS:-$(nproc)}" -e KEEP_GOING \
     -w /src localhost/tarot-android-builder bash /tarot/build-inside.sh

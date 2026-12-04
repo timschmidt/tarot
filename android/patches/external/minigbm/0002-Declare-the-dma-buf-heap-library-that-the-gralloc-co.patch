@@ -1,0 +1,25 @@
+From f756ec8c5113590b2e6c7d1e9f4da3b79db98a6b Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Fri, 4 Dec 2026 11:33:07 -0500
+Subject: [PATCH 2/2] Declare the dma-buf heap library that the gralloc code
+ includes
+
+---
+ Android.bp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/Android.bp b/Android.bp
+index 6c46a37..835e6ea 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -113,6 +113,7 @@ cc_defaults {
+ 
+     shared_libs: [
+         "libcutils",
++        "libdmabufheap",
+         "libdrm",
+         "libnativewindow",
+         "libsync",
+-- 
+2.56.1
+
