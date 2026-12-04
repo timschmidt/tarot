@@ -1,10 +1,21 @@
 # Android apps with Lepton
 
-Tarot is moving its Android support from Waydroid to
+Tarot runs Android apps on the [Jelly Star](JELLY_STAR.md) with
 [Lepton](https://gitlab.steamos.cloud/frame-public/lepton), Valve's open-source
-Android runtime (MIT; its Android image is GPL-3.0). This page records the
-reasons, the design and how far it is. **Android apps do not run through Lepton
-yet;** [Waydroid](WAYDROID.md) remains the working path on the PinePhone Pro.
+Android runtime (MIT; its Android image is GPL-3.0). Each app is an ordinary card
+with Tarot's keyboard, scale and Back gesture. The PinePhone Pro still uses
+[Waydroid](WAYDROID.md); see [what is left](#what-is-left).
+
+| Typing | Landscape |
+| :---: | :---: |
+| <img src="recordings/lepton/android-typing.png" alt="An Android text field above Tarot's keyboard with a swiped word" width="200"> | <img src="recordings/lepton/android-landscape.png" alt="The same app with the phone turned" width="200"> |
+
+## Using it
+
+Install `tarot-android` and `tarot-android-image`, then open an `.apk` file, or run
+`tarot-android install FILE`. The first app also starts Android once by itself, so
+it takes a little longer. The app then is in the launcher. **Android apps** in the
+device menu removes one, and so does `tarot-android remove PACKAGE`.
 
 ## Why
 
@@ -16,8 +27,9 @@ yet;** [Waydroid](WAYDROID.md) remains the working path on the PinePhone Pro.
 | Android | 13 (LineageOS 20) | 14, or 11 |
 | Cards | One card per task needs multi-window patches | One container is one window |
 
-The price is a start per app. Lepton shortens it by booting from saved system
-data; what remains has to be measured on the phone.
+The price is a start per app: its window appears after about 1.6 seconds and the
+app is usable after about 7, on the Jelly Star. Until then the window is dark. An
+open app uses about 800 MB, most of it Android itself, so two apps cost twice that.
 
 ## What Tarot adds
 
@@ -33,20 +45,55 @@ and its container contract, with a small Rust program in place of the scripts:
 - Tarot's patches from the Waydroid image (its keyboard as the only input
   method, insets, wake locks) move to that image.
 
-## Status, December 4, 2026
+## How an app runs
 
-| Step | State |
+1. **Install.** `tarot-android` reads the package and gives the app a directory in
+   `~/.local/share/tarot/android`. A container without a window starts Android,
+   which installs the package and ends.
+2. **Open.** A container starts Android from that state and then the app. Root
+   inside is the phone's user outside. The container has the GPU's render node,
+   Tarot's Wayland and audio sockets, a private network, and nothing else of the
+   phone.
+3. **Close.** Closing the card sends the app to Android's home screen, so that it
+   saves, and then ends the container, after about 2.5 seconds.
+
+The user's files are kept apart from Android's: `private/` holds the app's own and
+`storage/` the shared storage. A new image replaces everything else, and the app is
+set up again at its next start. Android empties the data folder of an app that it
+does not know, so the user's files are not there while it installs.
+
+While an app holds a wake lock, the phone does not sleep. Android tells
+`tarot-android` through a file, and that takes an elogind lock in the app's name.
+
+## Checks
+
+`tests/phone_android_replay.py` drives a small app of our own
+([`android/device/check`](../android/device/check)) on the phone, through Tarot's
+real input. It passed on the Jelly Star on December 4, 2026, with Tarot r96 and image
+14.20261204.191211 ([result](recordings/lepton/android-result.json)):
+
+| Area | Checked |
 | --- | --- |
-| Kernel for rootless containers on the Jelly Star | Done: user and PID namespaces, POSIX message queues and binderfs, with all prebuilt vendor modules compatible |
-| A rootless container on the phone | Done: private PID and user namespaces, a read-only root with an overlay, its own binder devices, and the GPU's render node |
-| Reading app packages | Done: checked against `aapt` on three real apps, tested and fuzzed |
-| Android 14 sources | Downloading; Google limits anonymous fetches, so this takes long |
-| App store and launcher entries | Done: install, update, list and remove, one private directory per app |
-| Android's first start | Done: the first app starts Android once alone and keeps that `/data` for every app. A new image makes it again; the apps' own files are kept apart and stay |
-| Container description | Done and checked on the Jelly Star with a small stand-in for the Android image: a read-only root and package, a private network, the GPU, Tarot's Wayland and audio sockets, its own binder devices, and data that stays with the app |
-| Starting, installing, bringing forward and ending an app | Done: `tarot-android launch`. Checked on the Jelly Star against a stand-in that follows Lepton's contract; the real image is still to be built |
-| Android image | `android/` has the product and Tarot's hwcomposer changes. Not built yet; the sources are being fetched |
-| Tarot's Android settings and card handling | Still Waydroid's |
-| PinePhone Pro | Left for a later session, and Waydroid stays for it until then. Its kernel lacked only binderfs, which the Nura fork now enables; that kernel has not been built or tried |
+| Install, open, close, remove | With times, and that the app ends by itself |
+| Text | Tapped and swiped words reach Android's field, with the right spaces |
+| Files | Typed text survives closing and a new image; the app's folder in the shared storage works |
+| Wake lock | The phone's sleep is blocked exactly while the app holds one |
+| Sound | A 440 Hz tone from the app is what the speaker's output carries |
+| Back | The first swipe closes the keyboard, the next one reaches the app |
+| Rotation | The app fills the turned screen and keeps its text |
+| Scale | Android's units are Tarot's units |
+| Screen | Android stays on while nobody touches it |
 
-Waydroid support is removed only after Lepton replaces it on both phones.
+Two real apps, Fossify Calculator and Notes, also ran, one after the other and at
+the same time.
+
+## What is left
+
+- **The wait before an app is usable.** The window is dark until Android is up.
+- **Sleep with an Android app open** has been checked with Waydroid only. The
+  kernel refuses to sleep on the USB cable that the test needs.
+- **Cameras, sensors, location, Bluetooth and Google services** are not connected.
+- **Notifications** of Android apps stay inside Android.
+- **The PinePhone Pro.** Its kernel lacked only binderfs, which the Nura fork now
+  enables; that kernel has not been built or tried. Waydroid support is removed once
+  Lepton works there.

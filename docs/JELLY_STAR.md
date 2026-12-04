@@ -12,7 +12,9 @@ port in the separate `jellystar` repository: postmarketOS 26.06 with an Android
 ## Status
 
 Checked on the handset with `tests/phone_port_replay.py` on December 4, 2026
-(the code of Tarot r92, kernel package r61 and device package r79; [result](recordings/jellystar/result.json)):
+(the code of Tarot r92, kernel package r61 and device package r79; [result](recordings/jellystar/result.json)).
+Tarot r96 passed it again except for the sleep, which needs the cable out
+([result](recordings/jellystar/result-r96.json)):
 
 | Area | Result |
 | --- | --- |
@@ -21,13 +23,15 @@ Checked on the handset with `tests/phone_port_replay.py` on December 4, 2026
 | Unlock | Swipe, password by touch, PAM |
 | Services | Battery, brightness, audio through PipeWire, Bluetooth, Wi-Fi through NetworkManager and vibration are all found by Tarot's standard adapters |
 | Apps, card view, rotation | Pass; a terminal's card appears in 0.1–0.2 s |
+| Android apps | [Pass](LEPTON.md#checks), through Lepton: typing, sound, files, wake locks, Back, rotation |
 | Gesture typing | Pass with simulated touches on the phone; not yet judged with real fingers |
 | Power key | Panel off and locked, then on; unlock works again |
 | Sleep on battery | Lock, panel off, 24.7 seconds in hardware suspend, woken by the clock, still locked, unlock works |
 | Rotation sensor | Reports through iio-sensor-proxy and turned the screen in an ordinary session |
 
-Not checked yet: standby for hours and what it costs, real Wi-Fi association and
-audible sound through Tarot, calls and SMS, the camera, and daily battery life.
+Not checked yet: standby for hours and what it costs, real Wi-Fi association, calls
+and SMS, the camera, and daily battery life. Sound was measured at the speaker's
+output stream, not by ear.
 
 The kernel refuses suspend while USB is attached. The port's
 `diagnostics/suspend-stages.sh` runs every phase except the hardware's own sleep
@@ -58,7 +62,8 @@ with the cable in.
    bit on `unix_chkpwd` and the `shadow` group on `/etc/shadow`.
 2. Remove `device-unihertz-jellystar-weston`, then install `elogind`,
    `polkit-elogind`, `greetd-phrog`, `networkmanager-wifi`, `upower`,
-   `pipewire-pulse` and Tarot's packages.
+   `pipewire-pulse` and Tarot's packages. For Android apps add `tarot-android` and
+   `tarot-android-image`.
 3. Give the account a password, set `cfgfile="/etc/phrog/greetd-config.toml"` in
    `/etc/conf.d/greetd`, and enable `elogind`, `networkmanager` and `greetd`.
    Disable `seatd`.

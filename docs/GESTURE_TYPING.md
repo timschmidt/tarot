@@ -8,7 +8,9 @@ likely words.
 | :---: | :---: |
 | <img src="recordings/gesture-typing/trail.png" alt="A finger trail from h through e and l to o on Tarot's keyboard" width="240"> | <img src="recordings/gesture-typing/suggestions.png" alt="The word world, with worked, wield and world's as alternatives" width="240"> |
 
-- A space is added between swiped words, and before a letter tapped after one.
+- A swiped word gets a space before it when the text before the cursor ends in a
+  letter, a digit or closing punctuation, whoever wrote it. A letter tapped after a
+  swiped word gets one too. Web and e-mail address fields never do.
   Punctuation follows the word directly.
 - Tapping a suggestion replaces the word. Backspace right after a swipe takes
   the whole word back and keeps the space before it.

@@ -47,6 +47,20 @@ session entry and notices remain unchanged. Native kernel tests and combined
 protocol/toolkit/menu/claim/PAM acceptance pass. [Exact candidate, source,
 package and acceptance scope](recordings/menu-setup/README.md).
 
+## Android packages
+
+`scripts/build-package.sh` also builds `tarot-android`, the program that runs
+[Android apps](LEPTON.md). The Android image is a package of its own because it is
+large (570 MB, 1.3 GB installed) and changes rarely:
+
+```sh
+android/build-image.sh LEPTON ANDROID_TREE IMAGE     # hours, about 200 GB
+scripts/build-image-package.sh IMAGE
+```
+
+Its version is the time the image was built. The package contains no set-ID files,
+because the image's files would be root's on the phone as well.
+
 ## Device profiles
 
 One package serves every supported handset. `tarot-session` reads the codename

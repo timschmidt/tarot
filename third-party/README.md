@@ -14,6 +14,10 @@ Tarot's shell model, UI, rendering bridge, and provisioning helpers are new proj
 
 `freedesktop-desktop-entry` 0.8.4 is used as a Cargo dependency for desktop-file metadata decoding, with its optional gettext feature disabled. Its upstream license is MPL-2.0; its source has not been copied into Tarot. Tarot's own Exec-to-argv implementation handles field-code expansion separately and never invokes a shell implicitly. [Packaged source and license metadata](https://docs.rs/crate/freedesktop-desktop-entry/0.8.4/source/Cargo.toml)
 
+## Android image
+
+`android/` holds Tarot's additions to Valve's [Lepton](https://gitlab.steamos.cloud/frame-public/lepton) and the Android Open Source Project, as patches with their authors and as files under the Apache License 2.0 or as marked. The input method and the composer's text input began in Tarot's patches to [Waydroid](https://github.com/waydroid). `patches/hardware/interfaces/0001-hwc2on1-Handle-primary-hotplugs.patch` is Waydroid's, by Erfan Abdi. No Lepton or Android source is copied into this repository. Whoever passes on a built image must also offer its sources: the Lepton commit named in [android/README.md](../android/README.md), the manifests and these patches.
+
 ## English word list
 
 `crates/tarot-swipe/assets/en_US.txt` is derived from the English dictionary of the Android Open Source Project's LatinIME keyboard, Copyright (c) 2008 The Android Open Source Project, under the Apache License 2.0. `scripts/build-lexicon.py` pins the source checksum and describes the selection. [Upstream dictionaries](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/+/refs/heads/main/dictionaries/)

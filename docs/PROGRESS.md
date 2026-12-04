@@ -13,7 +13,9 @@ defines the complete scope. Newer entries come first.
 
 **Fuzzing and sanitizers.** Eight fuzz targets cover what other programs, files and fingers can feed Tarot, and the whole test suite runs under AddressSanitizer and LeakSanitizer. [Testing](TESTING.md).
 
-**Android support is moving to Lepton**, Valve's rootless Android runtime. The kernel groundwork and the app package reader are done; apps do not run through it yet. [Design and status](LEPTON.md).
+**Android apps run on the Jelly Star**, through Valve's Lepton instead of Waydroid (revisions 93 to 96). Opening an `.apk` file installs the app, and it starts from the launcher into an ordinary card with Tarot's keyboard, scale and Back. Each app has its own rootless container, which ends with its card, so Android costs nothing while no app is open. A window appears after about 1.6 seconds and the app is usable after about 7. The phone test covers typing, saved files, sound, wake locks, Back, rotation and a new Android image. The PinePhone Pro stays on Waydroid for now. [How it works and what is left](LEPTON.md).
+
+**Swiped words are spaced from any text before them**, not only from other swiped words: a word swiped after tapped letters used to join them.
 
 **Keep Android ready** is implemented, at the owner's request: a new switch under **Android apps** in the device menu, off by default and offered only where Waydroid is set up. When it is on, Android starts in the background as soon as you log in, with no card or notification, so Android apps open without waiting about 24 s for Android to boot; it costs about 1.4 GB of memory. Switching it off stops Android unless an Android app is still open. It has not been checked on the phone yet. [Details](WAYDROID.md#keep-android-ready).
 

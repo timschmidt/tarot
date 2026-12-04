@@ -53,4 +53,6 @@ export TAROT_PROGRAMS=target/asan/x86_64-unknown-linux-gnu/debug ASAN_OPTIONS=de
 phone. With a locked `tarot-session --diagnostics` login it checks protected
 startup, unlocks by touch through PAM, finds every platform service, opens an
 app, rotates, cycles the panel with the power key, and suspends and resumes. The
-other `phone_*.py` files belong to the PinePhone Pro evidence runs.
+other `phone_*.py` files belong to the PinePhone Pro evidence runs, except for
+`tests/phone_android_replay.py`. That one installs the small app that is built beside
+the Android image and [uses it as a person would](LEPTON.md#checks).

@@ -1,28 +1,40 @@
 {
   "install": "",
   "first-start": {
-    "seconds_to_window": 1.6,
-    "seconds_to_text_field": 7.5
+    "seconds_to_window": 1.7,
+    "seconds_to_text_field": 7.0
   },
   "type": null,
+  "shared-storage": null,
+  "wake-lock": null,
+  "sound": {
+    "share_of_the_tone": 1.0
+  },
+  "back": null,
+  "rotation": {
+    "seconds": 0.2,
+    "width": 855,
+    "height": 306
+  },
+  "stays-on": null,
   "close": {
-    "seconds": 2.4
+    "seconds": 2.5
   },
   "saved": null,
   "second-start": {
     "seconds_to_window": 1.7,
-    "seconds_to_text_field": 7.1
+    "seconds_to_text_field": 6.7
   },
   "close-again": {
-    "seconds": 2.4
+    "seconds": 2.5
   },
   "still-saved": null,
   "after-a-new-image": {
-    "seconds_to_window": 11.4,
-    "seconds_to_text_field": 17.5
+    "seconds_to_window": 10.0,
+    "seconds_to_text_field": 15.4
   },
   "close-last": {
-    "seconds": 2.4
+    "seconds": 2.6
   },
   "saved-across-images": null,
   "remove": ""
