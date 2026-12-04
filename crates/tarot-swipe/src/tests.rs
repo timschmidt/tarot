@@ -151,3 +151,12 @@ fn very_long_input_is_bounded_and_still_recognized() {
     assert!(long.len() > 10_000);
     assert!(recognize(english(), &keys, &long, 4).contains(&"keyboard"));
 }
+
+#[test]
+fn a_word_that_is_listed_twice_is_offered_once() {
+    let keys = keys(360.0);
+    let path = swipe(&keys, "pot", &mut Noise(7), 0.0);
+    // Between the two in likelihood comes another word.
+    let lexicon = Lexicon::parse("250 pot\n150 pit\n20 pot\n");
+    assert_eq!(recognize(&lexicon, &keys, &path, 4), ["pot", "pit"]);
+}

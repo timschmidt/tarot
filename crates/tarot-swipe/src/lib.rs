@@ -6,6 +6,8 @@
 //! how common a word is settles near ties. Nothing here keeps state or text.
 mod lexicon;
 
+use std::collections::HashSet;
+
 pub use lexicon::{Lexicon, english};
 
 /// Points compared per word.
@@ -188,7 +190,9 @@ pub fn recognize<'a>(
         }
     }
     ranked.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(b.1)));
-    ranked.dedup_by(|a, b| a.1 == b.1);
+    // A word list may name a word twice, as common and as rare; the better one counts.
+    let mut seen = HashSet::new();
+    ranked.retain(|(_, word)| seen.insert(*word));
     ranked.truncate(limit);
     ranked.into_iter().map(|(_, word)| word).collect()
 }
