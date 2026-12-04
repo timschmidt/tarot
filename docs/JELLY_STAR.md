@@ -29,6 +29,10 @@ Tarot r96 passed it again except for the sleep, which needs the cable out
 | Sleep on battery | Lock, panel off, 24.7 seconds in hardware suspend, woken by the clock, still locked, unlock works |
 | Rotation sensor | Reports through iio-sensor-proxy and turned the screen in an ordinary session |
 
+All touches in these tests are simulated: they enter through the kernel's input
+layer, as a second touchscreen. The phone's own touchscreen is found and answers, but
+no test has recorded a real finger on it yet.
+
 Not checked yet: standby for hours and what it costs, real Wi-Fi association, calls
 and SMS, the camera, and daily battery life. Sound was measured at the speaker's
 output stream, not by ear.
