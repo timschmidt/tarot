@@ -1,0 +1,10 @@
+# Jelly Star: 3-inch 480x854 panel, shown as 320x570. A larger canvas makes
+# touch targets too small on this panel; a smaller one no longer fits the shell.
+name = "Unihertz Jelly Star"
+
+# The port's audio routing (Bluetooth calls, FM, cellular) is built on PipeWire.
+[display]
+scale = 1.5
+
+[audio]
+service = "pipewire"

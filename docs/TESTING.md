@@ -1,0 +1,55 @@
+# Testing
+
+| What | Command | Needs |
+| --- | --- | --- |
+| Unit and protocol tests | `cargo test --workspace` | — |
+| The same under AddressSanitizer and LeakSanitizer | `scripts/sanitize.sh` | nightly Rust |
+| Fuzzing, with AddressSanitizer | `scripts/fuzz.sh [SECONDS] [TARGET...]` | nightly Rust, cargo-fuzz |
+| Nested replays | `tests/*_replay.py` | debug binaries, Xvfb |
+| On a phone | `tests/phone_*.py` | root on the phone |
+
+Plain `cargo test` covers only the root package; always pass `--workspace`.
+
+## Fuzz targets
+
+[`fuzz/`](../fuzz) covers the input that other programs and people control:
+
+| Target | Input | Beyond crashes, checks that |
+| --- | --- | --- |
+| `desktop_exec` | `Exec` lines of desktop entries | a launch always has a real program, and expansion is bounded |
+| `device` | `deviceinfo` and device profiles | names stay file names, and every layout covers its panel |
+| `icon` | PNG and SVG icons | rasters have the requested size |
+| `notifications` | any order of notification service calls | entries stay bounded and unique, and no timer is overdue |
+| `search` | Just type text | URIs stay one escaped parameter of an https address |
+| `shell` | windows, commands and touches interleaved | shown and selected cards exist, and stacks stay consistent |
+| `swipe` | finger paths, key layouts and word lists | words are unique, typeable and within the limit |
+
+A failing input is written to `fuzz/artifacts`. After fixing the bug, add it to
+`fuzz/seeds/<target>` so it is replayed in every run.
+
+## Nested replays
+
+Replays that take `--xvfb` start their own X server. Run the others through
+`tests/with_xvfb.py --xvfb PATH --log FILE -- python3 tests/NAME.py ...`.
+
+- `device_geometry_replay.py`: the locker in every orientation and the shell's
+  views at each supported phone's panel size and scale.
+- `swipe_replay.py`: [gesture typing](GESTURE_TYPING.md) into a real client.
+- `client_churn_replay.py`: the compositor's memory and descriptors stay level
+  while 160 windows, each with a keyboard, come and go.
+
+These three can check another build. For a live session under AddressSanitizer:
+
+```sh
+CARGO_TARGET_DIR=target/asan RUSTFLAGS=-Zsanitizer=address \
+    cargo +nightly build --workspace --bins --examples --target x86_64-unknown-linux-gnu
+export TAROT_PROGRAMS=target/asan/x86_64-unknown-linux-gnu/debug ASAN_OPTIONS=detect_leaks=0
+```
+
+## On a phone
+
+`tests/phone_port_replay.py` is the first acceptance run on any supported
+phone. With a locked `tarot-session --diagnostics` login it checks protected
+startup, unlocks by touch through PAM, finds every platform service, opens an
+app, rotates, cycles the panel with the power key, and suspends and resumes. The
+other `phone_*.py` files belong to the PinePhone Pro evidence runs.

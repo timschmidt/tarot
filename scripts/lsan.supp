@@ -1,0 +1,6 @@
+# One-time allocations inside system libraries, not Tarot.
+leak:libfontconfig
+leak:libgallium
+leak:libnvidia
+leak:libGLX_nvidia
+leak:libEGL_nvidia

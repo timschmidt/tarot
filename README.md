@@ -135,7 +135,7 @@ scope and acceptance criteria.
 - [Progress notes](docs/PROGRESS.md): revision-by-revision history and detailed feature notes
 - [Architecture](docs/ARCHITECTURE.md) and [interaction design](docs/INTERACTION_DESIGN.md)
 - [Design application](docs/DESIGN_APPLICATION.md): how the Nocturne packet maps to the implementation
-- [Building](docs/BUILDING.md) and [packaging](docs/PACKAGING.md)
+- [Building](docs/BUILDING.md), [packaging](docs/PACKAGING.md) and [testing](docs/TESTING.md)
 - [Device baseline](docs/DEVICE_BASELINE.md) and [research notes](docs/RESEARCH.md)
 
 ## License

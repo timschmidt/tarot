@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from device_geometry_replay import DEVICES, Session
+from device_geometry_replay import DEVICES, Session, programs
 from notification_replay import await_value
 from x11_replay_input import X11Input
 
@@ -38,16 +38,16 @@ class Keys:
         return self.left+self.width*(index+.5)/count, self.top+15
 
 
-def run(root, folder, device):
+def run(folder, device):
     scale = device['scale']
     report, commands = folder/'probe.jsonl', folder/'commands.jsonl'
     commands.write_text('')
     result = {}
-    with Session(root, folder/'compositor.log', device, '--input-method', root/'target/debug/tarot-keyboard') as session:
+    with Session(folder/'compositor.log', device, '--input-method', programs()/'tarot-keyboard') as session:
         display = session.until(lambda s: s['wayland_display'])['wayland_display']
         env = dict(session.env, WAYLAND_DISPLAY=display)
         with (folder/'probe.log').open('w') as log:
-            probe = subprocess.Popen([str(root/'target/debug/examples/text-probe'), '--role', 'app', '--report', str(report),
+            probe = subprocess.Popen([str(programs()/'examples/text-probe'), '--role', 'app', '--report', str(report),
                                       '--commands', str(commands), '--exit-after-seconds', '90'], env=env,
                                      stdout=log, stderr=subprocess.STDOUT)
         mouse = X11Input(session.process.pid)
@@ -121,7 +121,7 @@ def main():
     results = {}
     for name, device in sorted(DEVICES.items()):
         (out/name).mkdir()
-        results[name] = run(Path.cwd(), out/name, device)
+        results[name] = run(out/name, device)
         print(f'PASS: {name}: {results[name]}')
     (out/'result.json').write_text(json.dumps(dict(passed=True, results=results), indent=2)+'\n')
 

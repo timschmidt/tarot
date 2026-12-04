@@ -1,0 +1,74 @@
+[package]
+name = "tarot-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# Nightly and libFuzzer only, so it stays outside the main workspace.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+arbitrary = { version = "1", features = ["derive"] }
+libfuzzer-sys = "0.4"
+png = "0.18"
+resvg = { version = "=0.48.1", default-features = false, features = ["text"] }
+serde = { version = "1", features = ["derive"] }
+tarot-core = { path = "../crates/tarot-core" }
+tarot-swipe = { path = "../crates/tarot-swipe" }
+toml = "=1.1.8"
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "desktop_exec"
+path = "fuzz_targets/desktop_exec.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "device"
+path = "fuzz_targets/device.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "icon"
+path = "fuzz_targets/icon.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "notifications"
+path = "fuzz_targets/notifications.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "search"
+path = "fuzz_targets/search.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "shell"
+path = "fuzz_targets/shell.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "swipe"
+path = "fuzz_targets/swipe.rs"
+test = false
+doc = false
+bench = false

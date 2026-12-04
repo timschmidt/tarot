@@ -29,10 +29,15 @@ VIEWS = (('home', 'Home'), ('launcher', 'Launcher'), ('overview', 'Overview'))
 PAGES = ('Device', 'Power', 'Wifi', 'Audio', 'Bluetooth')
 
 
+def programs():
+    """The built binaries; TAROT_PROGRAMS selects another build, such as a sanitized one."""
+    return Path(os.environ.get('TAROT_PROGRAMS', 'target/debug')).resolve()
+
+
 class Session:
     """One nested compositor with a private control socket."""
 
-    def __init__(self, root, log, device, *arguments):
+    def __init__(self, log, device, *arguments, seconds=120):
         self.runtime = tempfile.TemporaryDirectory(prefix='tarot-geometry-')
         directory = Path(self.runtime.name)
         self.control = directory/'control.sock'
@@ -42,9 +47,9 @@ class Session:
         env.pop('WAYLAND_DISPLAY', None)
         env.pop('WAYLAND_SOCKET', None)
         self.env = env
-        command = [root/'target/debug/tarot', '--width', device['width'], '--height', device['height'],
+        command = [programs()/'tarot', '--width', device['width'], '--height', device['height'],
                    '--scale', device['scale'], '--config-file', directory/'settings.toml',
-                   '--control-socket', self.control, '--exit-after-ms', 120000, *arguments]
+                   '--control-socket', self.control, '--exit-after-ms', seconds*1000, *arguments]
         self.log = log.open('w')
         self.process = subprocess.Popen([str(part) for part in command], env=env,
                                         stdout=self.log, stderr=subprocess.STDOUT)
@@ -77,13 +82,13 @@ def check_geometry(output, device):
     assert output['scale'] == device['scale'], output
 
 
-def check_lock(root, folder, device, orientation):
+def check_lock(folder, device, orientation):
     def presented(status):
         lock = status['lock']
         return (lock['phase'] == 'Locked' and lock['last_presented_surface'] is True
                 and lock['output']['presented_revision'] == lock['output']['revision'])
-    with Session(root, folder/f'lock-{orientation}.log', device, '--verify-lock-blank',
-                 '--orientation', orientation, '--lock-client', root/'target/debug/tarot-lock') as session:
+    with Session(folder/f'lock-{orientation}.log', device, '--verify-lock-blank',
+                 '--orientation', orientation, '--lock-client', programs()/'tarot-lock') as session:
         lock = session.until(presented)['lock']
         check_geometry(lock['output'], device)
         assert lock['output']['orientation'] == orientation, lock['output']
@@ -113,8 +118,8 @@ def check_capture(path, pixels, device):
     assert difference < 48, (path, 'bottom edge', difference)
 
 
-def capture_shell(root, folder, device, app):
-    with Session(root, folder/'shell.log', device, *(['--', *app] if app else [])) as session:
+def capture_shell(folder, device, app):
+    with Session(folder/'shell.log', device, *(['--', *app] if app else [])) as session:
         check_geometry(session.until(lambda s: s.get('output') or s['lock'])['lock']['output'], device)
 
         def capture(name):
@@ -142,15 +147,14 @@ def main():
     parser.add_argument('--device', choices=sorted(DEVICES), action='append')
     parser.add_argument('app', nargs='*', help='Native client to show as a card, after --')
     args = parser.parse_args()
-    root = Path.cwd()
     out = args.output.resolve()
     out.mkdir(parents=True)
     for name in args.device or sorted(DEVICES):
         folder = out/name
         folder.mkdir()
         for orientation in ORIENTATIONS:
-            check_lock(root, folder, DEVICES[name], orientation)
-        capture_shell(root, folder, DEVICES[name], args.app)
+            check_lock(folder, DEVICES[name], orientation)
+        capture_shell(folder, DEVICES[name], args.app)
         print(f'PASS: {name}: locker in {len(ORIENTATIONS)} orientations; shell captured')
     (out/'result.json').write_text(json.dumps(dict(passed=True, devices=args.device or sorted(DEVICES)))+'\n')
 

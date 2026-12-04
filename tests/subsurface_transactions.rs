@@ -34,11 +34,14 @@ fn subsurface_position_applies_with_delayed_parent_transaction() {
     #[derive(Default)]
     struct TestClientData {
         compositor_state: CompositorClientState,
+        disconnected: AtomicBool,
     }
 
     impl ClientData for TestClientData {
         fn initialized(&self, _client_id: ClientId) {}
-        fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
+        fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {
+            self.disconnected.store(true, Ordering::Release);
+        }
     }
 
     type Observation = (bool, Point<i32, Logical>);
@@ -157,6 +160,13 @@ fn subsurface_position_applies_with_delayed_parent_transaction() {
             display.flush_clients().unwrap();
             thread::yield_now();
         }
+        // Surfaces refer to themselves until their client goes; let it.
+        while !client_data.disconnected.load(Ordering::Acquire) {
+            assert!(std::time::Instant::now() < deadline, "client did not leave");
+            display.dispatch_clients(&mut state).unwrap();
+            display.flush_clients().unwrap();
+            thread::yield_now();
+        }
     });
 
     let conn = Connection::from_socket(client_socket).unwrap();
@@ -182,6 +192,8 @@ fn subsurface_position_applies_with_delayed_parent_transaction() {
     event_queue.roundtrip(&mut ClientState).unwrap();
     release_blocker.store(true, Ordering::Release);
 
+    drop((parent, child, subsurface, compositor, subcompositor));
+    drop((globals, qh, event_queue, conn));
     server.join().unwrap();
     assert_eq!(
         *observed_locations.lock().unwrap(),

@@ -228,4 +228,14 @@ fn mapped_keyboard_has_coordinates_before_first_render() {
     );
     assert_eq!(hidden, None);
     assert_eq!(protected, None);
+
+    // The client hung up. Its surfaces refer to themselves until the server
+    // notices, so this also lets LeakSanitizer check the disconnect path.
+    drop((root, child, sibling));
+    while data.state.keyboard.is_some() {
+        assert!(Instant::now() < deadline, "keyboard survived its client");
+        event_loop
+            .dispatch(Some(Duration::from_millis(10)), &mut data)
+            .unwrap();
+    }
 }
