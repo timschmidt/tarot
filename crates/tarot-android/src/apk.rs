@@ -1,6 +1,7 @@
 //! What Tarot needs to know about an app package before Android has seen it.
 use crate::{
     chunk::Value,
+    drawable::Drawings,
     table::{ANY_DENSITY, Candidate, Table},
     xml::{Attribute, Event, events},
 };
@@ -19,7 +20,7 @@ const VERSION_CODE: u32 = 0x0101_021b;
 
 const MAX_MANIFEST: u64 = 4 << 20;
 const MAX_TABLE: u64 = 64 << 20;
-const MAX_ICON: u64 = 2 << 20;
+pub(crate) const MAX_ICON: u64 = 2 << 20;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Info {
@@ -41,11 +42,16 @@ impl Info {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Icon {
+    Png(Vec<u8>),
+    Svg(String),
+}
+
 #[derive(Debug)]
 pub struct Apk {
     pub info: Info,
-    /// PNG, if the app has a bitmap icon.
-    pub icon: Option<Vec<u8>>,
+    pub icon: Option<Icon>,
 }
 
 /// `org.example.app`: at least two identifiers joined by dots. It is used in
@@ -68,7 +74,11 @@ fn valid_activity(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'$'))
 }
 
-fn read_entry<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str, limit: u64) -> Result<Vec<u8>> {
+pub(crate) fn read_entry<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    name: &str,
+    limit: u64,
+) -> Result<Vec<u8>> {
     let entry = zip
         .by_name(name)
         .with_context(|| format!("no {name} in the package"))?;
@@ -170,8 +180,22 @@ fn text_for_label(candidates: Vec<Candidate>) -> Option<String> {
         .map(|found| found.value)
 }
 
+/// The sharpest bitmap, or else a drawing.
+fn icon<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    table: Option<&Table<'_>>,
+    files: Vec<Candidate>,
+) -> Option<Icon> {
+    let drawings: Vec<String> = files.iter().map(|file| file.value.clone()).collect();
+    if let Some(png) = icon_png(zip, files) {
+        return Some(Icon::Png(png));
+    }
+    let mut reader = Drawings::new(zip, table?);
+    let mut drawings = drawings.into_iter().take(16);
+    drawings.find_map(|file| reader.icon(&file)).map(Icon::Svg)
+}
+
 fn icon_png<R: Read + Seek>(zip: &mut ZipArchive<R>, mut files: Vec<Candidate>) -> Option<Vec<u8>> {
-    // The sharpest bitmap; vector icons have no bitmap to show.
     files.retain(|file| file.density != ANY_DENSITY);
     files.sort_by_key(|file| std::cmp::Reverse(file.density));
     files.into_iter().take(16).find_map(|file| {
@@ -237,7 +261,7 @@ impl Apk {
             .unwrap_or_else(|| package.clone());
         let icon = manifest
             .icon
-            .and_then(|icon| icon_png(&mut zip, resolve(icon)));
+            .and_then(|value| icon(&mut zip, table.as_ref(), resolve(value)));
         let mut abis: Vec<String> = zip
             .file_names()
             .filter_map(|name| Some(name.strip_prefix("lib/")?.split_once('/')?.0.to_owned()))
@@ -324,7 +348,7 @@ mod tests {
                 abis: vec!["arm64-v8a".into(), "x86_64".into()],
             }
         );
-        assert_eq!(apk.icon, Some(large));
+        assert_eq!(apk.icon, Some(Icon::Png(large)));
     }
 
     #[test]
@@ -365,7 +389,9 @@ mod tests {
     #[test]
     fn fuzz_seed_is_current() {
         let (manifest, table) = (fixture::manifest("org.example.calc", ".Main"), labels());
-        let seed = [&(manifest.len() as u16).to_le_bytes(), &*manifest, &*table].concat();
+        let drawing = crate::drawable::tests::vector("M2,2L22,2z");
+        let lengths = [manifest.len(), table.len()].map(|length| (length as u16).to_le_bytes());
+        let seed = [lengths.as_flattened(), &manifest, &table, &drawing].concat();
         if let Some(directory) = std::env::var_os("TAROT_FUZZ_SEEDS") {
             std::fs::write(std::path::Path::new(&directory).join("package"), &seed).unwrap();
         }

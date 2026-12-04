@@ -2,6 +2,7 @@
 pub mod apk;
 mod chunk;
 pub mod container;
+mod drawable;
 #[cfg(test)]
 mod fixture;
 pub mod notice;

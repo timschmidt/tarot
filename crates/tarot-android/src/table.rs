@@ -60,6 +60,30 @@ impl<'a> Table<'a> {
         Ok(found)
     }
 
+    /// A resource's number, such as a colour, following references.
+    pub fn number(&self, mut id: u32) -> Result<Option<u32>> {
+        for _ in 0..6 {
+            let (package, kind, entry) = (id >> 24, (id >> 16) as u8, id as u16);
+            let mut next = None;
+            for (owner, chunk) in &self.types {
+                if *owner != package || u8_at(chunk.data, 8)? != kind {
+                    continue;
+                }
+                // The first configuration is the default one.
+                match entry_value(chunk, entry)? {
+                    Some(Value::Other(number)) => return Ok(Some(number)),
+                    Some(Value::Reference(other)) => next = next.or(Some(other)),
+                    _ => {}
+                }
+            }
+            match next {
+                Some(other) => id = other,
+                None => return Ok(None),
+            }
+        }
+        Ok(None)
+    }
+
     fn collect(&self, id: u32, depth: u32, found: &mut Vec<Candidate>) -> Result<()> {
         // References can form a cycle.
         if depth > 6 || found.len() > 512 {
@@ -134,7 +158,7 @@ fn entry_value(chunk: &Chunk<'_>, entry: u16) -> Result<Option<Value>> {
         return Ok(match flags >> 8 {
             0x01 => Some(Value::Reference(word)),
             0x03 => Some(Value::String(word)),
-            _ => None,
+            _ => Some(Value::Other(word)),
         });
     }
     if flags & COMPLEX != 0 {

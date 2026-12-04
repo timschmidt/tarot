@@ -129,11 +129,91 @@ pub fn manifest(package: &str, activity: &str) -> Vec<u8> {
     chunk(XML, &[], &body)
 }
 
+pub enum Raw<'a> {
+    Reference(u32),
+    Number(u32),
+    Float(f32),
+    Text(&'a str),
+}
+
+/// Name, attributes (name, framework ID, value) and children.
+pub struct Element<'a>(
+    pub &'a str,
+    pub Vec<(&'a str, u32, Raw<'a>)>,
+    pub Vec<Element<'a>>,
+);
+
+impl<'a> Element<'a> {
+    fn attributes(&self, found: &mut Vec<(&'a str, u32)>) {
+        for (name, id, _) in &self.1 {
+            if !found.contains(&(name, *id)) {
+                found.push((name, *id));
+            }
+        }
+        self.2.iter().for_each(|child| child.attributes(found));
+    }
+    fn texts(&self, found: &mut Vec<&'a str>) {
+        found.push(self.0);
+        for (_, _, value) in &self.1 {
+            if let Raw::Text(text) = value {
+                found.push(text);
+            }
+        }
+        self.2.iter().for_each(|child| child.texts(found));
+    }
+    fn write(&self, pool: &[&str], body: &mut Vec<u8>) {
+        let index = |name: &str| pool.iter().position(|known| *known == name).unwrap() as u32;
+        let mut start = words(&[0xffff_ffff, index(self.0)]);
+        for value in [20u16, 20, self.1.len() as u16, 0, 0, 0] {
+            start.extend(value.to_le_bytes());
+        }
+        for (name, _, value) in &self.1 {
+            let (kind, data) = match value {
+                Raw::Reference(id) => (1u8, *id),
+                Raw::Text(text) => (3, index(text)),
+                Raw::Float(number) => (4, number.to_bits()),
+                Raw::Number(number) => (0x10, *number),
+            };
+            let raw = if kind == 3 { data } else { 0xffff_ffff };
+            start.extend(words(&[0xffff_ffff, index(name), raw]));
+            start.extend([8, 0, 0, kind]);
+            start.extend(data.to_le_bytes());
+        }
+        let header = words(&[1, 0xffff_ffff]);
+        body.extend(chunk(XML_START, &header, &start));
+        self.2.iter().for_each(|child| child.write(pool, body));
+        body.extend(chunk(
+            XML_END,
+            &header,
+            &words(&[0xffff_ffff, index(self.0)]),
+        ));
+    }
+}
+
+/// A compiled XML file. Attribute names come first, in the order of their IDs.
+pub fn xml(root: &Element<'_>) -> Vec<u8> {
+    let (mut attributes, mut texts) = (Vec::new(), Vec::new());
+    root.attributes(&mut attributes);
+    root.texts(&mut texts);
+    let mut pool: Vec<&str> = attributes.iter().map(|(name, _)| *name).collect();
+    pool.extend(texts);
+    let ids: Vec<u32> = attributes.iter().map(|(_, id)| *id).collect();
+    let mut body = strings(&pool, true);
+    body.extend(chunk(XML_RESOURCE_MAP, &[], &words(&ids)));
+    root.write(&pool, &mut body);
+    chunk(XML, &[], &body)
+}
+
 /// One string per configuration: resource type, language, density, value.
+/// `#` starts a colour.
 pub fn table(values: &[(u8, &[u8; 2], u16, &str)]) -> Vec<u8> {
     let pool: Vec<&str> = values.iter().map(|value| value.3).collect();
     let mut types = Vec::new();
-    for (index, (kind, language, density, _)) in values.iter().enumerate() {
+    for (index, (kind, language, density, value)) in values.iter().enumerate() {
+        let (value_kind, data) = match value.strip_prefix('#') {
+            Some(color) => (0x1c, u32::from_str_radix(color, 16).unwrap()),
+            None => (3, index as u32),
+        };
         let mut config = vec![0; 28];
         config[0] = 28;
         config[8..10].copy_from_slice(*language);
@@ -142,8 +222,8 @@ pub fn table(values: &[(u8, &[u8; 2], u16, &str)]) -> Vec<u8> {
         header.extend(words(&[1, 20 + 28 + 4]));
         header.extend(config);
         let mut body = words(&[0]);
-        body.extend([8, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 3]);
-        body.extend((index as u32).to_le_bytes());
+        body.extend([8, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, value_kind]);
+        body.extend(data.to_le_bytes());
         types.push(chunk(TABLE_TYPE, &header, &body));
     }
     let mut header = words(&[0x7f]);

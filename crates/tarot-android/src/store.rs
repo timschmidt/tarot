@@ -3,7 +3,7 @@
 //! ```text
 //! ~/.local/share/tarot/android/org.example.app/
 //!     app.json        what the package says about itself
-//!     icon.png        if it has a bitmap icon
+//!     icon.png, .svg  one of them, unless the app has no usable icon
 //!     package/        base.apk, mounted read-only into the container
 //!     private/        the app's own files
 //!     storage/        shared storage as the app sees it
@@ -15,7 +15,7 @@
 //! `.base` beside the apps is the `/data` of an Android that has started once
 //! without any app. A new image gets a new base, and every app's overlay is made
 //! again; only `private` and `storage` are the user's.
-use crate::apk::{Apk, Info, valid_package};
+use crate::apk::{Apk, Icon, Info, valid_package};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     fs::{self, File},
@@ -28,6 +28,8 @@ use std::{
 pub const ABI: &str = "arm64-v8a";
 /// Android 14.
 pub const SDK: u32 = 34;
+
+const ICONS: [&str; 2] = ["icon.png", "icon.svg"];
 
 #[derive(Clone, Debug)]
 pub struct Store {
@@ -182,9 +184,13 @@ impl Store {
         remove(&directory.join("installed"))?;
         remove(&directory.join("package"))?;
         fs::rename(&staged, directory.join("package"))?;
+        for name in ICONS {
+            remove(&directory.join(name))?;
+        }
         match &apk.icon {
-            Some(icon) => replace(&directory.join("icon.png"), icon)?,
-            None => remove(&directory.join("icon.png"))?,
+            Some(Icon::Png(icon)) => replace(&directory.join(ICONS[0]), icon)?,
+            Some(Icon::Svg(icon)) => replace(&directory.join(ICONS[1]), icon.as_bytes())?,
+            None => {}
         }
         replace(
             &directory.join("app.json"),
@@ -207,14 +213,14 @@ impl Store {
 
     fn write_entry(&self, app: &App) -> Result<()> {
         fs::create_dir_all(&self.entries)?;
-        let icon = app.directory.join("icon.png");
+        let mut icons = ICONS.iter().map(|name| app.directory.join(name));
         let mut entry = format!(
             "[Desktop Entry]\nType=Application\nName={}\nExec={} launch {}\nCategories=X-Android;\n",
             escape(&app.info.label),
             self.program.display(),
             app.info.package,
         );
-        if icon.exists() {
+        if let Some(icon) = icons.find(|icon| icon.exists()) {
             entry.push_str(&format!("Icon={}\n", escape(&icon.to_string_lossy())));
         }
         let path = self.entries.join(Self::entry_id(&app.info.package));
