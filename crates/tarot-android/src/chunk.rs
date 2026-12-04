@@ -142,8 +142,10 @@ impl<'a> StringPool<'a> {
             let text = self.data.get(at..at.saturating_add(units * 2));
             let units: Vec<u16> = text
                 .context("truncated string")?
-                .chunks_exact(2)
-                .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
+                .as_chunks()
+                .0
+                .iter()
+                .map(|unit| u16::from_le_bytes(*unit))
                 .collect();
             Ok(String::from_utf16_lossy(&units))
         }

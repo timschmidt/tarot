@@ -1,10 +1,21 @@
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use std::{fs::File, path::PathBuf};
-use tarot_android::apk::Apk;
+use std::{
+    fs::File,
+    path::{Path, PathBuf},
+};
+use tarot_android::{
+    apk::Apk,
+    container::{Container, Graphics, Host, Image},
+    store::Store,
+};
 
 #[derive(Parser)]
 #[command(version, about = "Run Android apps in Lepton containers")]
 struct Options {
+    /// The installed Android image.
+    #[arg(long, default_value = "/usr/share/lepton", global = true)]
+    image: PathBuf,
     #[command(subcommand)]
     command: Command,
 }
@@ -13,14 +24,92 @@ struct Options {
 enum Command {
     /// Describe an app package without installing it.
     Info { apk: PathBuf },
+    /// Install or update an app and add it to the launcher.
+    Install { apk: PathBuf },
+    /// List installed apps.
+    List,
+    /// Remove an app with its data.
+    Remove { package: String },
+    /// Write an app's container files to a directory and print the Podman
+    /// arguments, one per line.
+    Describe { package: String, directory: PathBuf },
 }
 
-fn main() -> anyhow::Result<()> {
-    match Options::parse().command {
+fn variable(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
+fn store() -> Result<Store> {
+    let data = variable("XDG_DATA_HOME")
+        .or_else(|| Some(variable("HOME")?.join(".local/share")))
+        .context("HOME is not set")?;
+    Ok(Store::new(&data, &std::env::current_exe()?))
+}
+
+fn host() -> Result<Host> {
+    let runtime = variable("XDG_RUNTIME_DIR").context("no session runtime directory")?;
+    let display = std::env::var_os("WAYLAND_DISPLAY").context("no Wayland session")?;
+    let (render_node, graphics) = std::fs::read_dir("/sys/class/drm")?
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.starts_with("renderD"))
+        .find_map(|name| {
+            let driver = Path::new("/sys/class/drm")
+                .join(&name)
+                .join("device/driver");
+            let driver = std::fs::read_link(driver).ok()?;
+            let graphics = Graphics::for_kernel_driver(driver.file_name()?.to_str()?)?;
+            Some((Path::new("/dev/dri").join(name), graphics))
+        })
+        .context("no GPU that Android's drivers support")?;
+    let pulse = runtime.join("pulse/native");
+    let zone = std::fs::read_link("/etc/localtime").ok();
+    Ok(Host {
+        wayland: runtime.join(display),
+        pulse: pulse.exists().then_some(pulse),
+        render_node,
+        graphics,
+        density: 240,
+        time_zone: zone.and_then(|path| {
+            let path = path.to_str()?;
+            Some(path.split_once("zoneinfo/")?.1.to_owned())
+        }),
+    })
+}
+
+fn main() -> Result<()> {
+    let options = Options::parse();
+    match options.command {
         Command::Info { apk } => {
-            let apk = Apk::read(File::open(apk)?)?;
-            println!("{}", serde_json::to_string_pretty(&apk.info)?);
-            println!("icon: {:?} bytes", apk.icon.map(|icon| icon.len()));
+            let info = Apk::read(File::open(apk)?)?.info;
+            println!("{}", serde_json::to_string_pretty(&info)?);
+        }
+        Command::Install { apk } => {
+            let app = store()?.install(File::open(apk)?)?;
+            println!("Installed {}", app.info.label);
+        }
+        Command::List => {
+            for app in store()?.list()? {
+                println!("{}\t{}", app.info.package, app.info.label);
+            }
+        }
+        Command::Remove { package } => store()?.remove(&package)?,
+        Command::Describe { package, directory } => {
+            let (app, host) = (store()?.get(&package)?, host()?);
+            let container = Container {
+                image: &Image(options.image),
+                app: &app,
+                host: &host,
+                runtime: &directory,
+                installed: true,
+            };
+            for (name, contents) in container.files() {
+                std::fs::write(directory.join(name), contents)?;
+            }
+            for argument in container.arguments() {
+                println!("{}", argument.display());
+            }
         }
     }
     Ok(())

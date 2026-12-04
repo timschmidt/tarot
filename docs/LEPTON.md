@@ -42,7 +42,9 @@ and its container contract, with a small Rust program in place of the scripts:
 | Reading app packages | Done: checked against `aapt` on three real apps, tested and fuzzed |
 | Android 14 sources | Downloading; Google limits anonymous fetches, so this takes long |
 | Image with Panfrost | Not started; needs the sources and a build of several hours |
-| Container start, app install, launcher entries | Not written |
+| App store and launcher entries | Done: install, update, list and remove, one private directory per app |
+| Container description | Done and checked on the Jelly Star with a small stand-in for the Android image: a read-only root and package, a private network, the GPU, Tarot's Wayland and audio sockets, its own binder devices, and data that stays with the app |
+| Starting Android, installing the app inside it, stopping it | Not written; needs the image |
 | Tarot's Android settings and card handling | Still Waydroid's |
 | PinePhone Pro | Not checked: its kernel needs the same options |
 

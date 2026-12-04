@@ -1,0 +1,442 @@
+//! One app's container, described as files to write and Podman arguments.
+//!
+//! The contract with the Android image (mount points, properties and the init
+//! script) is that of Lepton's `compat_tool`, Copyright (c) 2026 Valve
+//! Corporation, MIT license, without its Steam, VR, debugging and systemd parts.
+use crate::{apk::Info, store::App};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
+
+/// The installed Android image.
+#[derive(Clone, Debug)]
+pub struct Image(pub PathBuf);
+
+impl Image {
+    pub fn root(&self) -> PathBuf {
+        self.0.join("rootfs")
+    }
+    /// `/data` of a system that has booted once without any app.
+    pub fn base_data(&self) -> PathBuf {
+        self.0.join("data")
+    }
+    fn seccomp(&self) -> PathBuf {
+        self.0.join("seccomp.json")
+    }
+}
+
+/// Android's graphics drivers for the kernel driver of the host's GPU.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Graphics {
+    Panfrost,
+    Freedreno,
+}
+
+impl Graphics {
+    pub fn for_kernel_driver(name: &str) -> Option<Self> {
+        match name {
+            "panfrost" | "panthor" => Some(Self::Panfrost),
+            "msm" | "msm_dpu" | "msm_drm" => Some(Self::Freedreno),
+            _ => None,
+        }
+    }
+    fn vulkan(self) -> &'static str {
+        match self {
+            Self::Panfrost => "panfrost",
+            Self::Freedreno => "freedreno",
+        }
+    }
+    fn gralloc(self) -> &'static str {
+        match self {
+            Self::Panfrost => "minigbm_gbm_mesa",
+            Self::Freedreno => "minigbm_msm",
+        }
+    }
+}
+
+/// What the session offers the container.
+#[derive(Clone, Debug)]
+pub struct Host {
+    pub wayland: PathBuf,
+    pub pulse: Option<PathBuf>,
+    pub render_node: PathBuf,
+    pub graphics: Graphics,
+    /// Android's dots per inch: 160 times the output scale.
+    pub density: u32,
+    pub time_zone: Option<String>,
+}
+
+/// The container's own network, behind the phone's. Every app has a separate
+/// one, so they can all use the same addresses.
+const ADDRESS: &str = "10.0.4.15";
+const GATEWAY: &str = "10.0.4.2";
+
+/// Capabilities inside the container's user namespace. Outside it they give the
+/// phone's user nothing.
+const CAPABILITIES: [&str; 25] = [
+    "audit_control",
+    "block_suspend",
+    "chown",
+    "dac_override",
+    "dac_read_search",
+    "fowner",
+    "fsetid",
+    "ipc_lock",
+    "kill",
+    "mknod",
+    "net_admin",
+    "net_bind_service",
+    "net_raw",
+    "setgid",
+    "setpcap",
+    "setuid",
+    "sys_admin",
+    "sys_chroot",
+    "sys_nice",
+    "sys_ptrace",
+    "sys_resource",
+    "sys_time",
+    "syslog",
+    "wake_alarm",
+    "setfcap",
+];
+
+#[derive(Debug)]
+pub struct Container<'a> {
+    pub image: &'a Image,
+    pub app: &'a App,
+    pub host: &'a Host,
+    /// This run's private directory for generated files.
+    pub runtime: &'a Path,
+    /// Android has installed the app into its data before.
+    pub installed: bool,
+}
+
+pub fn name(package: &str) -> String {
+    format!("tarot-android-{package}")
+}
+
+impl Container<'_> {
+    /// Files the container reads, relative to the runtime directory.
+    pub fn files(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![
+            ("tarot.prop", self.properties().into_bytes()),
+            ("tarot.rc", init_script(&self.app.info).into_bytes()),
+            ("ipconfig.txt", network_configuration()),
+        ]
+    }
+
+    fn properties(&self) -> String {
+        let density = self.host.density.to_string();
+        let mut properties = vec![
+            // The image's single-user mode: no eBPF loader and no ueventd.
+            ("bpf.progs_loaded", "1"),
+            ("ro.cold_boot_done", "true"),
+            ("sys.use_memfd", "true"),
+            ("ro.vndk.lite", "true"),
+            ("dalvik.vm.dex2oat64.enabled", "true"),
+            ("dalvik.vm.usejit", "true"),
+            ("ro.opengles.version", "196609"),
+            ("ro.hardware.egl", "mesa"),
+            ("ro.hardware.vulkan", self.host.graphics.vulkan()),
+            ("ro.hardware.gralloc", self.host.graphics.gralloc()),
+            ("service.sf.present_timestamp", "0"),
+            ("debug.sf.nobootanimation", "1"),
+            ("ro.sf.lcd_density", density.as_str()),
+            ("config.disable_cameraservice", "true"),
+            ("config.disable_networktime", "true"),
+            ("config.disable_otadexopt", "true"),
+            ("waydroid.host.user", "tarot"),
+            ("waydroid.host.uid", "1000"),
+            ("waydroid.host.gid", "1000"),
+            ("waydroid.xdg_runtime_dir", "/waydroid/xdg"),
+            ("waydroid.pulse_runtime_path", "/waydroid/xdg/pulse"),
+            ("waydroid.wayland_display", "wayland-0"),
+            ("waydroid.background_start", "false"),
+            ("waydroid.stub_sensors_hal", "1"),
+            ("lepton.headless", "false"),
+            ("lepton.app_id", self.app.info.package.as_str()),
+            ("lepton.active_app_id", self.app.info.package.as_str()),
+        ];
+        if self.installed {
+            properties.push(("ro.lepton.app_baked", "1"));
+        }
+        if let Some(zone) = &self.host.time_zone {
+            properties.push(("persist.sys.timezone", zone));
+        }
+        properties
+            .into_iter()
+            .map(|(key, value)| format!("{key}={value}\n"))
+            .collect()
+    }
+
+    pub fn arguments(&self) -> Vec<OsString> {
+        let mut args: Vec<OsString> = Vec::new();
+        let mut add = |values: &[&str]| args.extend(values.iter().map(OsString::from));
+        add(&["run", "--rm", "--replace", "--detach", "--read-only"]);
+        add(&["--env-host=false", "--init=false"]);
+        add(&["--name", &name(&self.app.info.package)]);
+        add(&["--label", "tarot-android=true"]);
+        // Root inside is the phone's user outside, and no one else exists.
+        add(&["--userns=keep-id:uid=0,gid=0", "--user", "0:0"]);
+        add(&["--group-add", "keep-groups"]);
+        add(&["--pid=private", "--ipc=private", "--uts=private"]);
+        add(&["--cgroups=disabled"]);
+        add(&["--hostname", "android", "--cap-drop", "ALL"]);
+        for capability in CAPABILITIES {
+            add(&["--cap-add", capability]);
+        }
+        add(&[&format!(
+            "--network=pasta:-I,eth0,--ipv4-only,--no-ndp,--no-dhcp,--no-dhcpv6,\
+             -a,{ADDRESS},-n,24,-g,{GATEWAY},--dns-forward,{GATEWAY},-t,none,-u,none,-T,none,-U,none"
+        )]);
+        for path in ["/dev", "/dev/socket"] {
+            add(&["--tmpfs", &format!("{path}:rw,nosuid,noexec,U")]);
+        }
+        for path in ["/tmp", "/var", "/run"] {
+            add(&["--tmpfs", &format!("{path}:rw,nosuid,nodev,noexec,U")]);
+        }
+        add(&[
+            "--tmpfs",
+            "/waydroid/xdg",
+            "--tmpfs",
+            "/sys/fs/bpf:rw,mode=700",
+        ]);
+        add(&[
+            "--mount",
+            "type=devpts,destination=/dev/pts,mode=644,ptmxmode=666",
+        ]);
+        for device in ["zero", "null", "full", "random", "urandom", "tty", "fuse"] {
+            let path = format!("/dev/{device}");
+            args.extend(bind(Path::new(&path), &path, "rw"));
+        }
+        // Android may write to its kernel log, not to the phone's.
+        for target in ["/dev/kmsg", "/dev/container_kmsg"] {
+            args.extend(bind(Path::new("/dev/null"), target, "rw"));
+        }
+        let node = self.host.render_node.to_string_lossy();
+        args.extend(bind(&self.host.render_node, &node, "rw"));
+        args.extend(bind(&self.host.wayland, "/waydroid/xdg/wayland-0", "rw"));
+        if let Some(pulse) = &self.host.pulse {
+            args.extend(bind(pulse, "/waydroid/xdg/pulse/native", "rw"));
+        }
+        for (file, target) in [
+            ("tarot.prop", "/vendor/waydroid.prop"),
+            ("tarot.rc", "/vendor/etc/init/lepton_app_launch.rc"),
+        ] {
+            args.extend(bind(&self.runtime.join(file), target, "ro"));
+        }
+        let mut seccomp = OsString::from("seccomp=");
+        seccomp.push(self.image.seccomp());
+        args.extend(["--security-opt".into(), seccomp]);
+
+        let mut data = OsString::from(self.image.base_data());
+        data.push(":/data:O,upperdir=");
+        data.push(self.app.data());
+        data.push(",workdir=");
+        data.push(self.app.work());
+        args.extend(["--volume".into(), data]);
+        args.extend(bind(
+            &self.runtime.join("ipconfig.txt"),
+            "/data/misc/ethernet/ipconfig.txt",
+            "rw",
+        ));
+        args.extend(bind(&self.app.package(), "/data/steam_app", "ro"));
+        args.extend(bind(&self.app.storage(), "/data/media/0", "rw"));
+
+        let mut root = self.image.root().into_os_string();
+        root.push(":O");
+        args.extend(["--rootfs".into(), root, "/init".into()]);
+        args
+    }
+}
+
+fn bind(source: &Path, target: &str, mode: &str) -> [OsString; 2] {
+    let mut mount = OsString::from("type=bind,source=");
+    mount.push(source);
+    mount.push(format!(",destination={target},{mode}"));
+    ["--mount".into(), mount]
+}
+
+/// Open the app once Android has booted and has it installed. Package and
+/// activity were checked to hold no character a shell would act on, except for
+/// `$` in the name of an inner class.
+fn init_script(info: &Info) -> String {
+    let component = format!("{}/{}", info.package, info.activity).replace('$', "\\$");
+    format!(
+        "on property:sys.boot_completed=1 && property:ro.lepton.app_baked=1\n\
+         \x20   exec -- /system/bin/sh -c \"am start -S {component}\"\n"
+    )
+}
+
+/// Android's saved settings for `eth0`: a static address, in the format of
+/// `IpConfigStore` version 3.
+fn network_configuration() -> Vec<u8> {
+    let mut data = 3u32.to_be_bytes().to_vec();
+    let text = |data: &mut Vec<u8>, value: &str| {
+        data.extend((value.len() as u16).to_be_bytes());
+        data.extend(value.as_bytes());
+    };
+    for value in ["ipAssignment", "STATIC", "linkAddress", ADDRESS] {
+        text(&mut data, value);
+    }
+    data.extend(24u32.to_be_bytes());
+    text(&mut data, "gateway");
+    data.extend(0u32.to_be_bytes()); // the default route
+    data.extend(1u32.to_be_bytes()); // has a gateway
+    for value in [
+        GATEWAY,
+        "dns",
+        GATEWAY,
+        "proxySettings",
+        "NONE",
+        "id",
+        "eth0",
+        "eos",
+    ] {
+        text(&mut data, value);
+    }
+    data
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app() -> App {
+        App {
+            info: Info {
+                package: "org.example.notes".into(),
+                activity: "org.example.notes.Main$Inner".into(),
+                label: "Notes".into(),
+                version_code: 1,
+                min_sdk: 26,
+                abis: Vec::new(),
+            },
+            directory: "/home/a/android/org.example.notes".into(),
+        }
+    }
+
+    fn host() -> Host {
+        Host {
+            wayland: "/run/user/1000/wayland-1".into(),
+            pulse: None,
+            render_node: "/dev/dri/renderD128".into(),
+            graphics: Graphics::Panfrost,
+            density: 240,
+            time_zone: Some("Europe/Berlin".into()),
+        }
+    }
+
+    fn describe(installed: bool) -> (Vec<String>, String, String) {
+        let (image, app, host) = (Image("/usr/share/lepton".into()), app(), host());
+        let container = Container {
+            image: &image,
+            app: &app,
+            host: &host,
+            runtime: Path::new("/run/user/1000/tarot-android/x"),
+            installed,
+        };
+        let arguments = container
+            .arguments()
+            .into_iter()
+            .map(|argument| argument.into_string().unwrap())
+            .collect();
+        let mut files = container
+            .files()
+            .into_iter()
+            .map(|(_, data)| String::from_utf8_lossy(&data).into_owned());
+        (arguments, files.next().unwrap(), files.next().unwrap())
+    }
+
+    #[test]
+    fn the_container_is_unprivileged_and_sees_only_its_own_app() {
+        let (arguments, ..) = describe(true);
+        let all = arguments.join("\n");
+        for required in [
+            "--read-only",
+            "--userns=keep-id:uid=0,gid=0",
+            "ALL",
+            "--pid=private",
+        ] {
+            assert!(
+                arguments.iter().any(|argument| argument == required),
+                "{required}"
+            );
+        }
+        for forbidden in [
+            "--privileged",
+            "--network=host",
+            "unconfined",
+            "/dev/input",
+            "/dev/dri/card",
+        ] {
+            assert!(!all.contains(forbidden), "{forbidden}");
+        }
+        // Nothing of the home directory except this app's own.
+        for argument in arguments
+            .iter()
+            .filter(|argument| argument.contains("/home/"))
+        {
+            let rest = argument.replace("/home/a/android/org.example.notes/", "");
+            assert!(!rest.contains("/home/"), "{argument}");
+        }
+        assert!(all.contains(
+            "source=/home/a/android/org.example.notes/package,destination=/data/steam_app,ro"
+        ));
+        assert_eq!(
+            arguments[arguments.len() - 2..],
+            ["/usr/share/lepton/rootfs:O", "/init"]
+        );
+        let name = arguments
+            .iter()
+            .position(|argument| argument == "--name")
+            .unwrap();
+        assert_eq!(arguments[name + 1], "tarot-android-org.example.notes");
+    }
+
+    #[test]
+    fn android_gets_this_phones_graphics_density_and_time_zone() {
+        let (_, properties, script) = describe(true);
+        for line in [
+            "ro.hardware.vulkan=panfrost",
+            "ro.hardware.gralloc=minigbm_gbm_mesa",
+            "ro.sf.lcd_density=240",
+            "persist.sys.timezone=Europe/Berlin",
+            "lepton.app_id=org.example.notes",
+            "ro.lepton.app_baked=1",
+        ] {
+            assert!(properties.lines().any(|found| found == line), "{line}");
+        }
+        assert!(script.contains("am start -S org.example.notes/org.example.notes.Main\\$Inner\""));
+        let (_, properties, _) = describe(false);
+        assert!(
+            !properties.contains("app_baked"),
+            "the first start installs it"
+        );
+    }
+
+    #[test]
+    fn each_gpu_driver_has_its_android_counterpart() {
+        assert_eq!(
+            Graphics::for_kernel_driver("panfrost"),
+            Some(Graphics::Panfrost)
+        );
+        assert_eq!(
+            Graphics::for_kernel_driver("msm"),
+            Some(Graphics::Freedreno)
+        );
+        assert_eq!(Graphics::for_kernel_driver("i915"), None);
+    }
+
+    #[test]
+    fn the_saved_network_settings_match_androids_format() {
+        let data = network_configuration();
+        assert_eq!(data[..4], [0, 0, 0, 3]);
+        assert!(data.starts_with(
+            b"\0\0\0\x03\0\x0cipAssignment\0\x06STATIC\0\x0blinkAddress\0\x0910.0.4.15\0\0\0\x18"
+        ));
+        assert!(data.ends_with(b"\0\x02id\0\x04eth0\0\x03eos"));
+    }
+}
