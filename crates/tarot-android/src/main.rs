@@ -6,7 +6,7 @@ use std::{
 };
 use tarot_android::{
     apk::Apk,
-    container::{Container, Graphics, Host, Image},
+    container::{Container, Graphics, Guest, Host, Image},
     run::Runner,
     store::Store,
 };
@@ -98,22 +98,28 @@ fn main() -> Result<()> {
         }
         Command::Launch { package } => {
             let runtime = variable("XDG_RUNTIME_DIR").context("no session runtime directory")?;
+            let store = store()?;
             let runner = Runner {
                 podman: Path::new("podman"),
                 image: &Image(options.image),
+                store: &store,
                 runtime: &runtime,
             };
-            runner.launch(&store()?.get(&package)?, &host()?)?;
+            runner.launch(&store.get(&package)?, &host()?)?;
         }
         Command::Remove { package } => store()?.remove(&package)?,
         Command::Describe { package, directory } => {
-            let (app, host) = (store()?.get(&package)?, host()?);
+            let (store, host, image) = (store()?, host()?, Image(options.image));
+            let (app, base) = (store.get(&package)?, store.base(&image.version()?));
             let container = Container {
-                image: &Image(options.image),
-                app: &app,
+                image: &image,
+                guest: Guest::App {
+                    app: &app,
+                    base: &base,
+                    installed: app.is_installed(),
+                },
                 host: &host,
                 runtime: &directory,
-                installed: app.is_installed(),
             };
             for (name, contents) in container.files() {
                 std::fs::write(directory.join(name), contents)?;

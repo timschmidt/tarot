@@ -3,9 +3,14 @@
 //! The contract with the Android image (mount points, properties and the init
 //! script) is that of Lepton's `compat_tool`, Copyright (c) 2026 Valve
 //! Corporation, MIT license, without its Steam, VR, debugging and systemd parts.
-use crate::{apk::Info, store::App};
+use crate::{
+    apk::Info,
+    store::{App, Base},
+};
+use anyhow::{Context, Result};
 use std::{
     ffi::OsString,
+    fs,
     path::{Path, PathBuf},
 };
 
@@ -17,9 +22,11 @@ impl Image {
     pub fn root(&self) -> PathBuf {
         self.0.join("rootfs")
     }
-    /// `/data` of a system that has booted once without any app.
-    pub fn base_data(&self) -> PathBuf {
-        self.0.join("data")
+    /// Changes with every build, so that data made by another one is not reused.
+    pub fn version(&self) -> Result<String> {
+        let path = self.0.join("version");
+        fs::read_to_string(&path)
+            .with_context(|| format!("no Android image at {}", self.0.display()))
     }
     fn seccomp(&self) -> PathBuf {
         self.0.join("seccomp.json")
@@ -100,16 +107,39 @@ const CAPABILITIES: [&str; 25] = [
     "setfcap",
 ];
 
+/// What a container is for.
+#[derive(Clone, Copy, Debug)]
+pub enum Guest<'a> {
+    /// Android's first start, without an app, to fill the base.
+    Base(&'a Base),
+    App {
+        app: &'a App,
+        base: &'a Base,
+        /// Android has installed the app into its data before.
+        installed: bool,
+    },
+}
+
+impl Guest<'_> {
+    pub fn name(&self) -> String {
+        match self {
+            Self::Base(_) => "tarot-android".into(),
+            Self::App { app, .. } => name(&app.info.package),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Container<'a> {
     pub image: &'a Image,
-    pub app: &'a App,
+    pub guest: Guest<'a>,
     pub host: &'a Host,
     /// This run's private directory for generated files.
     pub runtime: &'a Path,
-    /// Android has installed the app into its data before.
-    pub installed: bool,
 }
+
+/// Where Android finds the app's own files. `/data/data/PACKAGE` leads here.
+pub const PRIVATE: &str = "/data/tarot";
 
 pub fn name(package: &str) -> String {
     format!("tarot-android-{package}")
@@ -118,9 +148,13 @@ pub fn name(package: &str) -> String {
 impl Container<'_> {
     /// Files the container reads, relative to the runtime directory.
     pub fn files(&self) -> Vec<(&'static str, Vec<u8>)> {
+        let script = match self.guest {
+            Guest::Base(_) => String::new(),
+            Guest::App { app, .. } => init_script(&app.info),
+        };
         vec![
             ("tarot.prop", self.properties().into_bytes()),
-            ("tarot.rc", init_script(&self.app.info).into_bytes()),
+            ("tarot.rc", script.into_bytes()),
             ("ipconfig.txt", network_configuration()),
         ]
     }
@@ -152,11 +186,16 @@ impl Container<'_> {
             ("waydroid.background_start", "false"),
             ("waydroid.stub_sensors_hal", "1"),
             ("lepton.headless", "false"),
-            ("lepton.app_id", self.app.info.package.as_str()),
-            ("lepton.active_app_id", self.app.info.package.as_str()),
         ];
-        if self.installed {
-            properties.push(("ro.lepton.app_baked", "1"));
+        if let Guest::App { app, installed, .. } = self.guest {
+            let package = app.info.package.as_str();
+            properties.extend([
+                ("lepton.app_id", package),
+                ("lepton.active_app_id", package),
+            ]);
+            if installed {
+                properties.push(("ro.lepton.app_baked", "1"));
+            }
         }
         if let Some(zone) = &self.host.time_zone {
             properties.push(("persist.sys.timezone", zone));
@@ -172,7 +211,7 @@ impl Container<'_> {
         let mut add = |values: &[&str]| args.extend(values.iter().map(OsString::from));
         add(&["run", "--rm", "--replace", "--read-only"]);
         add(&["--env-host=false", "--init=false"]);
-        add(&["--name", &name(&self.app.info.package)]);
+        add(&["--name", &self.guest.name()]);
         add(&["--label", "tarot-android=true"]);
         // Root inside is the phone's user outside, and no one else exists.
         add(&["--userns=keep-id:uid=0,gid=0", "--user", "0:0"]);
@@ -227,19 +266,25 @@ impl Container<'_> {
         seccomp.push(self.image.seccomp());
         args.extend(["--security-opt".into(), seccomp]);
 
-        let mut data = OsString::from(self.image.base_data());
-        data.push(":/data:O,upperdir=");
-        data.push(self.app.data());
-        data.push(",workdir=");
-        data.push(self.app.work());
-        args.extend(["--volume".into(), data]);
+        match self.guest {
+            Guest::Base(base) => args.extend(bind(&base.data(), "/data", "rw")),
+            Guest::App { app, base, .. } => {
+                let mut data = OsString::from(base.data());
+                data.push(":/data:O,upperdir=");
+                data.push(app.data());
+                data.push(",workdir=");
+                data.push(app.work());
+                args.extend(["--volume".into(), data]);
+                args.extend(bind(&app.package(), "/data/steam_app", "ro"));
+                args.extend(bind(&app.private(), PRIVATE, "rw"));
+                args.extend(bind(&app.storage(), "/data/media/0", "rw"));
+            }
+        }
         args.extend(bind(
             &self.runtime.join("ipconfig.txt"),
             "/data/misc/ethernet/ipconfig.txt",
             "rw",
         ));
-        args.extend(bind(&self.app.package(), "/data/steam_app", "ro"));
-        args.extend(bind(&self.app.storage(), "/data/media/0", "rw"));
 
         let mut root = self.image.root().into_os_string();
         root.push(":O");
@@ -324,13 +369,25 @@ mod tests {
     }
 
     fn describe(installed: bool) -> (Vec<String>, String, String) {
-        let (image, app, host) = (Image("/usr/share/lepton".into()), app(), host());
+        let (app, base) = (app(), base());
+        describe_guest(Guest::App {
+            app: &app,
+            base: &base,
+            installed,
+        })
+    }
+
+    fn base() -> Base {
+        crate::store::Store::new(Path::new("/home/a"), Path::new("/usr/bin/x")).base("1")
+    }
+
+    fn describe_guest(guest: Guest) -> (Vec<String>, String, String) {
+        let (image, host) = (Image("/usr/share/lepton".into()), host());
         let container = Container {
             image: &image,
-            app: &app,
+            guest,
             host: &host,
             runtime: Path::new("/run/user/1000/tarot-android/x"),
-            installed,
         };
         let arguments = container
             .arguments()
@@ -373,7 +430,9 @@ mod tests {
             .iter()
             .filter(|argument| argument.contains("/home/"))
         {
-            let rest = argument.replace("/home/a/android/org.example.notes/", "");
+            let rest = argument
+                .replace("/home/a/android/org.example.notes/", "")
+                .replace("/home/a/tarot/android/.base/data:/data:O", "");
             assert!(!rest.contains("/home/"), "{argument}");
         }
         assert!(all.contains(
@@ -388,6 +447,17 @@ mod tests {
             .position(|argument| argument == "--name")
             .unwrap();
         assert_eq!(arguments[name + 1], "tarot-android-org.example.notes");
+    }
+
+    #[test]
+    fn the_first_start_fills_the_base_and_opens_nothing() {
+        let base = base();
+        let (arguments, properties, script) = describe_guest(Guest::Base(&base));
+        let all = arguments.join("\n");
+        assert!(all.contains("source=/home/a/tarot/android/.base/data,destination=/data,rw"));
+        assert!(!all.contains("steam_app") && !all.contains(PRIVATE));
+        assert!(!properties.contains("app_id") && !properties.contains("app_baked"));
+        assert!(script.is_empty());
     }
 
     #[test]

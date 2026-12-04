@@ -5,11 +5,16 @@
 //!     app.json        what the package says about itself
 //!     icon.png        if it has a bitmap icon
 //!     package/        base.apk, mounted read-only into the container
-//!     data/           Android's /data for this app alone (an overlay)
-//!     work/           the overlay's scratch directory
+//!     private/        the app's own files
 //!     storage/        shared storage as the app sees it
-//!     installed       Android has installed this package into its data
+//!     data/, work/    the rest of Android's /data, an overlay on the base's
+//!     image           the image that made them
+//!     installed       Android has installed the package
 //! ```
+//!
+//! `.base` beside the apps is the `/data` of an Android that has started once
+//! without any app. A new image gets a new base, and every app's overlay is made
+//! again; only `private` and `storage` are the user's.
 use crate::apk::{Apk, Info, valid_package};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -50,15 +55,34 @@ impl App {
     pub fn storage(&self) -> PathBuf {
         self.directory.join("storage")
     }
-    /// Present once Android itself has installed the stored package.
-    fn installed_marker(&self) -> PathBuf {
+    /// The app's files in credential and device protected storage.
+    pub fn private(&self) -> PathBuf {
+        self.directory.join("private")
+    }
+
+    /// Android's side of the app was made by this image.
+    pub fn belongs_to(&self, image: &str) -> bool {
+        fs::read_to_string(self.directory.join("image")).is_ok_and(|found| found == image)
+    }
+    /// Start over with Android's side of the app. The user's files stay.
+    pub fn reset(&self, image: &str) -> Result<()> {
+        remove(&self.installed())?;
+        for directory in [self.data(), self.work()] {
+            remove(&directory)?;
+            private_directory(&directory)?;
+        }
+        replace(&self.directory.join("image"), image.as_bytes())
+    }
+
+    fn installed(&self) -> PathBuf {
         self.directory.join("installed")
     }
+    /// Android has installed the stored package.
     pub fn is_installed(&self) -> bool {
-        self.installed_marker().exists()
+        self.installed().exists()
     }
     pub fn mark_installed(&self) -> Result<()> {
-        Ok(File::create(self.installed_marker())?.sync_all()?)
+        replace(&self.installed(), b"")
     }
 }
 
@@ -112,6 +136,14 @@ impl Store {
         Ok(apps)
     }
 
+    /// An app's `/data` starts as a copy of this one.
+    pub fn base(&self, image: &str) -> Base {
+        Base {
+            directory: self.apps.join(".base"),
+            image: image.to_owned(),
+        }
+    }
+
     /// Install or update. An update keeps the app's data.
     pub fn install(&self, mut source: File) -> Result<App> {
         let apk = Apk::read(&source)?;
@@ -136,7 +168,7 @@ impl Store {
         let directory = self.directory(&info.package)?;
         private_directory(&self.apps)?;
         private_directory(&directory)?;
-        for name in ["data", "work", "storage"] {
+        for name in ["data", "work", "storage", "private/user", "private/user_de"] {
             private_directory(&directory.join(name))?;
         }
         // Complete the new package beside the old one, then swap them.
@@ -187,6 +219,30 @@ impl Store {
         }
         let path = self.entries.join(Self::entry_id(&app.info.package));
         replace(&path, entry.as_bytes())
+    }
+}
+
+/// Android's `/data` after a first start without apps, for one image.
+#[derive(Clone, Debug)]
+pub struct Base {
+    directory: PathBuf,
+    image: String,
+}
+
+impl Base {
+    pub fn data(&self) -> PathBuf {
+        self.directory.join("data")
+    }
+    pub fn is_ready(&self) -> bool {
+        fs::read_to_string(self.directory.join("image")).is_ok_and(|found| found == self.image)
+    }
+    /// Empty it for a first start.
+    pub fn reset(&self) -> Result<()> {
+        remove(&self.directory)?;
+        private_directory(&self.data())
+    }
+    pub fn mark_ready(&self) -> Result<()> {
+        replace(&self.directory.join("image"), self.image.as_bytes())
     }
 }
 
@@ -282,8 +338,11 @@ mod tests {
         assert!(text.contains("\nExec=/usr/bin/tarot-android launch org.example.notes\n"));
         assert!(text.contains("icon.png\n"));
         assert!(app.package().join("base.apk").is_file());
-        assert!(!app.is_installed());
+        assert!(!app.belongs_to("image 1") && !app.is_installed());
+        app.reset("image 1").unwrap();
         app.mark_installed().unwrap();
+        assert!(app.belongs_to("image 1") && !app.belongs_to("image 2"));
+        fs::write(app.private().join("user/photo"), "kept").unwrap();
         assert_eq!(
             fs::metadata(&app.directory).unwrap().permissions().mode() & 0o777,
             0o700
@@ -297,6 +356,9 @@ mod tests {
         let apps = home.store.list().unwrap();
         assert_eq!(apps.len(), 1);
         assert!(!apps[0].is_installed(), "Android installs the update first");
+        apps[0].reset("image 2").unwrap();
+        assert!(!app.data().join("note").exists());
+        assert!(app.private().join("user/photo").exists());
         assert_eq!(apps[0].info.label, "Better notes");
 
         // Android leaves directories its user cannot enter.
@@ -306,6 +368,19 @@ mod tests {
         home.store.remove("org.example.notes").unwrap();
         assert!(!app.directory.exists() && !entry.exists());
         assert!(home.store.remove("org.example.notes").is_err());
+    }
+
+    #[test]
+    fn a_base_belongs_to_one_image_and_is_not_an_app() {
+        let home = home();
+        let base = home.store.base("image 1");
+        base.reset().unwrap();
+        assert!(!base.is_ready(), "not until Android has started once");
+        base.mark_ready().unwrap();
+        assert!(base.is_ready());
+        assert!(!home.store.base("image 2").is_ready());
+        assert!(home.store.list().unwrap().is_empty());
+        assert!(home.store.remove(".base").is_err());
     }
 
     #[test]

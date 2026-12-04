@@ -43,6 +43,7 @@ and its container contract, with a small Rust program in place of the scripts:
 | Android 14 sources | Downloading; Google limits anonymous fetches, so this takes long |
 | Image with Panfrost | Not started; needs the sources and a build of several hours |
 | App store and launcher entries | Done: install, update, list and remove, one private directory per app |
+| Android's first start | Done: the first app starts Android once alone and keeps that `/data` for every app. A new image makes it again; the apps' own files are kept apart and stay |
 | Container description | Done and checked on the Jelly Star with a small stand-in for the Android image: a read-only root and package, a private network, the GPU, Tarot's Wayland and audio sockets, its own binder devices, and data that stays with the app |
 | Starting, installing, bringing forward and ending an app | Done: `tarot-android launch`. Checked on the Jelly Star against a stand-in that follows Lepton's contract; the real image is still to be built |
 | Android image | `android/` has the product and Tarot's hwcomposer changes. Not built yet; the sources are being fetched |

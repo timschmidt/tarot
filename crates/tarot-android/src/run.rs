@@ -1,11 +1,11 @@
 //! Running an app: one container from its first window to its last process.
 //!
-//! Android and the host talk through files in the app's data. Android creates
+//! Android and the host talk through files in Android's data. Android creates
 //! `lepton-onboot` when it has started and `lepton-on-app-exit` when the app has
 //! ended. Waiting for them costs no wake-ups.
 use crate::{
-    container::{Container, Host, Image, name},
-    store::App,
+    container::{Container, Guest, Host, Image, PRIVATE, name},
+    store::{App, Base, Store},
 };
 use anyhow::{Context, Result, bail, ensure};
 use rustix::{
@@ -22,18 +22,22 @@ use std::{
         unix::fs::DirBuilderExt,
     },
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
+    thread,
     time::{Duration, Instant},
 };
 
 const STARTED: &str = "lepton-onboot";
 const ENDED: &str = "lepton-on-app-exit";
-/// The first start of an app also sets up its data.
-const START_TIMEOUT: Duration = Duration::from_secs(180);
+/// Android's first start, or an app's, also sets up data.
+const START_TIMEOUT: Duration = Duration::from_secs(300);
+/// Android saves its package list some seconds after it has started.
+const SAVE_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub struct Runner<'a> {
     pub podman: &'a Path,
     pub image: &'a Image,
+    pub store: &'a Store,
     /// The session's private directory, `XDG_RUNTIME_DIR`.
     pub runtime: &'a Path,
 }
@@ -41,32 +45,92 @@ pub struct Runner<'a> {
 impl Runner<'_> {
     /// Run the app until it ends, or bring it forward if it is running.
     pub fn launch(&self, app: &App, host: &Host) -> Result<()> {
-        let package = &app.info.package;
-        let directory = self.runtime.join("tarot-android").join(package);
+        let directory = self.directory(&app.info.package)?;
+        let Some(_lock) = Lock::take(&directory, FlockOperation::NonBlockingLockExclusive)? else {
+            return self.bring_forward(app);
+        };
+        let image = self.image.version()?;
+        let base = self.prepare(&image, host)?;
+        if !app.belongs_to(&image) {
+            app.reset(&image)?;
+        }
+        let guest = Guest::App {
+            app,
+            base: &base,
+            installed: app.is_installed(),
+        };
+        self.run(guest, host, &directory, &app.data(), |android| {
+            if !app.is_installed() {
+                android.wait_for(STARTED, START_TIMEOUT)?;
+                self.install(app)?;
+            }
+            ensure!(android.wait(ENDED, None)?, "Android stopped");
+            Ok(())
+        })
+        .with_context(|| format!("running {}", app.info.label))
+    }
+
+    /// Start Android once without an app, if this image has not yet.
+    pub fn prepare(&self, image: &str, host: &Host) -> Result<Base> {
+        let directory = self.directory("base")?;
+        let _lock = Lock::take(&directory, FlockOperation::LockExclusive)?;
+        let base = self.store.base(image);
+        if base.is_ready() {
+            return Ok(base);
+        }
+        base.reset()?;
+        self.run(
+            Guest::Base(&base),
+            host,
+            &directory,
+            &base.data(),
+            |android| {
+                android.wait_for(STARTED, START_TIMEOUT)?;
+                let packages = base.data().join("system/packages.xml");
+                let deadline = Instant::now() + SAVE_TIMEOUT;
+                while !packages.exists() {
+                    ensure!(Instant::now() < deadline, "Android did not save its state");
+                    thread::sleep(Duration::from_secs(1));
+                }
+                Ok(())
+            },
+        )
+        .context("starting Android for the first time")?;
+        remove_file(&base.data().join(STARTED))?;
+        base.mark_ready()?;
+        Ok(base)
+    }
+
+    fn directory(&self, name: &str) -> Result<PathBuf> {
+        let directory = self.runtime.join("tarot-android").join(name);
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(&directory)?;
-        let lock = File::create(directory.join("lock"))?;
-        match flock(&lock, FlockOperation::NonBlockingLockExclusive) {
-            Ok(()) => {}
-            Err(rustix::io::Errno::WOULDBLOCK) => return self.bring_forward(app),
-            Err(error) => return Err(error.into()),
-        }
+        Ok(directory)
+    }
+
+    /// Start a container, follow it, and end it whatever happened.
+    fn run(
+        &self,
+        guest: Guest,
+        host: &Host,
+        directory: &Path,
+        data: &Path,
+        follow: impl FnOnce(&Android) -> Result<()>,
+    ) -> Result<()> {
         for file in [STARTED, ENDED] {
-            match fs::remove_file(app.data().join(file)) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
-                _ => {}
-            }
+            remove_file(&data.join(file))?;
         }
         // Watch before starting, so no file can be missed.
-        let files = Files::watch(app.data())?;
+        let events = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK)?;
+        let flags = inotify::WatchFlags::CREATE | inotify::WatchFlags::MOVED_TO;
+        inotify::add_watch(&events, data, flags)?;
         let container = Container {
             image: self.image,
-            app,
+            guest,
             host,
-            runtime: &directory,
-            installed: app.is_installed(),
+            runtime: directory,
         };
         for (file, contents) in container.files() {
             fs::write(directory.join(file), contents)?;
@@ -76,24 +140,19 @@ impl Runner<'_> {
             .stdin(Stdio::null())
             .spawn()
             .context("starting Podman")?;
-        let result = self.supervise(app, &files, &mut child);
+        let result = pidfd_open(Pid::from_child(&child), PidfdFlags::empty())
+            .map_err(Into::into)
+            .and_then(|process| {
+                follow(&Android {
+                    data,
+                    events,
+                    process,
+                })
+            });
         // Android has no more work to save once the app's process has ended.
-        let _ = self.podman(&["kill", &name(package)]);
+        let _ = self.podman(&["kill", &guest.name()]);
         let status = child.wait()?;
-        result.with_context(|| format!("{} ended with {status}", app.info.label))
-    }
-
-    fn supervise(&self, app: &App, files: &Files, child: &mut Child) -> Result<()> {
-        let process = pidfd_open(Pid::from_child(child), PidfdFlags::empty())?;
-        if !app.is_installed() {
-            ensure!(
-                files.wait(STARTED, &process, Some(START_TIMEOUT))?,
-                "Android did not start"
-            );
-            self.install(app)?;
-        }
-        ensure!(files.wait(ENDED, &process, None)?, "Android stopped");
-        Ok(())
+        result.with_context(|| format!("the container ended with {status}"))
     }
 
     /// Install the stored package inside Android, then let it open the app.
@@ -105,6 +164,17 @@ impl Runner<'_> {
             app.info.label,
             output.trim()
         );
+        // The app's own files are kept apart from Android's. Removing a link does
+        // not touch what it leads to.
+        let package = &app.info.package;
+        self.android(
+            app,
+            &format!(
+                "set -e; for at in data/data:user data/user_de/0:user_de; do \
+                 rm -rf /${{at%:*}}/{package}; \
+                 ln -s {PRIVATE}/${{at#*:}} /${{at%:*}}/{package}; done"
+            ),
+        )?;
         app.mark_installed()?;
         self.android(app, "/system/bin/setprop ro.lepton.app_baked 1")?;
         Ok(())
@@ -135,25 +205,52 @@ impl Runner<'_> {
     }
 }
 
-/// Files Android creates in the app's data.
-struct Files {
-    directory: PathBuf,
-    events: OwnedFd,
+/// Held while a container runs. A child being started shares the lock until it
+/// has closed its copy of the file, so closing ours is not enough to release it.
+struct Lock(File);
+
+impl Lock {
+    fn take(directory: &Path, operation: FlockOperation) -> Result<Option<Self>> {
+        let file = File::create(directory.join("lock"))?;
+        match flock(&file, operation) {
+            Ok(()) => Ok(Some(Self(file))),
+            Err(rustix::io::Errno::WOULDBLOCK) => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
 }
 
-impl Files {
-    fn watch(directory: PathBuf) -> Result<Self> {
-        let events = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK)?;
-        let flags = inotify::WatchFlags::CREATE | inotify::WatchFlags::MOVED_TO;
-        inotify::add_watch(&events, &directory, flags)?;
-        Ok(Self { directory, events })
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = flock(&self.0, FlockOperation::Unlock);
+    }
+}
+
+fn remove_file(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// A running container and the files Android creates in its data.
+struct Android<'a> {
+    data: &'a Path,
+    events: OwnedFd,
+    process: OwnedFd,
+}
+
+impl Android<'_> {
+    fn wait_for(&self, file: &str, limit: Duration) -> Result<()> {
+        ensure!(self.wait(file, Some(limit))?, "Android did not start");
+        Ok(())
     }
 
     /// Wait until a file exists. False if the container ended or time ran out.
-    fn wait(&self, file: &str, process: &OwnedFd, limit: Option<Duration>) -> Result<bool> {
+    fn wait(&self, file: &str, limit: Option<Duration>) -> Result<bool> {
         let deadline = limit.map(|limit| Instant::now() + limit);
         loop {
-            if self.directory.join(file).exists() {
+            if self.data.join(file).exists() {
                 return Ok(true);
             }
             let left = match deadline {
@@ -168,14 +265,14 @@ impl Files {
             };
             let mut sources = [
                 PollFd::from_borrowed_fd(self.events.as_fd(), PollFlags::IN),
-                PollFd::from_borrowed_fd(process.as_fd(), PollFlags::IN),
+                PollFd::from_borrowed_fd(self.process.as_fd(), PollFlags::IN),
             ];
             match poll(&mut sources, left.as_ref()) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
                 Err(error) => return Err(error.into()),
             }
             if !sources[1].revents().is_empty() {
-                return Ok(self.directory.join(file).exists());
+                return Ok(self.data.join(file).exists());
             }
             let mut buffer = [MaybeUninit::uninit(); 4096];
             let mut events = inotify::Reader::new(&self.events, &mut buffer);
@@ -194,11 +291,18 @@ mod tests {
     /// Android: it starts, waits to be allowed to open the app, then ends.
     const PODMAN: &str = r#"#!/bin/sh
 cd "$(dirname "$0")"
-echo "$1 $2 $5" >> calls
+case "$1" in run) echo "run $*" ;; *) echo "$1 $2 $5" ;; esac >> calls
 case "$1" in
 run)
     [ ! -e broken ] || exit 125
-    touch app/data/lepton-onboot
+    case "$*" in
+    *org.example.notes*) data=app/data ;;
+    *) data=home/tarot/android/.base/data; mkdir $data/system; touch $data/system/packages.xml ;;
+    esac
+    touch $data/lepton-onboot
+    if [ $data != app/data ]; then
+        while [ ! -e killed ]; do sleep .02; done; rm killed; exit
+    fi
     while [ ! -e app/installed ] && [ ! -e killed ]; do sleep .02; done
     [ ! -e busy ] || while [ -e busy ]; do sleep .02; done
     touch app/data/lepton-on-app-exit
@@ -236,6 +340,8 @@ esac
             "Performing Streamed Install\nSuccess\n",
         )
         .unwrap();
+        fs::create_dir(root.join("image")).unwrap();
+        fs::write(root.join("image/version"), "image 1").unwrap();
         Phone {
             app,
             image: Image(root.join("image")),
@@ -258,9 +364,15 @@ esac
             let runner = Runner {
                 podman: &self.path("podman"),
                 image: &self.image,
+                store: &Store::new(&self.path("home"), Path::new("/usr/bin/tarot-android")),
                 runtime: &self.path("run"),
             };
             runner.launch(&self.app, &host)
+        }
+        fn again(&self) {
+            fs::remove_file(self.path("calls")).unwrap();
+            fs::remove_file(self.path("killed")).unwrap();
+            self.launch().unwrap();
         }
         fn calls(&self) -> String {
             fs::read_to_string(self.path("calls")).unwrap_or_default()
@@ -268,16 +380,29 @@ esac
     }
 
     #[test]
-    fn the_first_start_installs_the_app_and_later_ones_do_not() {
+    fn the_first_start_prepares_android_and_installs_the_app_and_later_ones_do_not() {
         let phone = phone();
         phone.launch().unwrap();
         assert!(phone.app.is_installed());
         let calls = phone.calls();
         let steps: Vec<_> = calls.lines().collect();
-        assert!(steps[0].starts_with("run "), "{calls}");
-        assert!(steps[1].contains("pm install -r /data/steam_app/base.apk"));
-        assert!(steps[2].contains("setprop ro.lepton.app_baked 1"));
-        assert!(steps[3].starts_with("kill tarot-android-org.example.notes"));
+        for (step, expected) in steps.iter().zip([
+            "destination=/data,rw",
+            "kill tarot-android ",
+            "destination=/data/steam_app,ro",
+            "pm install -r /data/steam_app/base.apk",
+            "ln -s /data/tarot/",
+            "setprop ro.lepton.app_baked 1",
+            "kill tarot-android-org.example.notes",
+        ]) {
+            assert!(step.contains(expected), "{expected}: {calls}");
+        }
+        assert_eq!(steps.len(), 7, "{calls}");
+        assert!(
+            !phone
+                .path("home/tarot/android/.base/data/lepton-onboot")
+                .exists()
+        );
         let properties = phone.path("run/tarot-android/org.example.notes/tarot.prop");
         assert!(
             !fs::read_to_string(&properties)
@@ -285,10 +410,8 @@ esac
                 .contains("app_baked")
         );
 
-        fs::remove_file(phone.path("calls")).unwrap();
-        fs::remove_file(phone.path("killed")).unwrap();
-        phone.launch().unwrap();
-        assert!(!phone.calls().contains("pm install"), "{}", phone.calls());
+        phone.again();
+        assert_eq!(phone.calls().lines().count(), 2, "{}", phone.calls());
         assert!(
             fs::read_to_string(&properties)
                 .unwrap()
@@ -297,18 +420,34 @@ esac
     }
 
     #[test]
+    fn a_new_image_starts_over_but_keeps_the_users_files() {
+        let phone = phone();
+        phone.launch().unwrap();
+        fs::create_dir_all(phone.app.private()).unwrap();
+        fs::write(phone.app.private().join("photo"), "").unwrap();
+        fs::write(phone.app.data().join("old"), "").unwrap();
+        fs::write(phone.path("image/version"), "image 2").unwrap();
+        phone.again();
+        assert!(phone.calls().contains("pm install"), "{}", phone.calls());
+        assert!(phone.calls().contains("destination=/data,rw"));
+        assert!(!phone.app.data().join("old").exists());
+        assert!(phone.app.private().join("photo").exists());
+    }
+
+    #[test]
     fn a_running_app_is_brought_forward_instead_of_started_twice() {
         let phone = phone();
+        phone.app.reset("image 1").unwrap();
         phone.app.mark_installed().unwrap();
         fs::write(phone.path("busy"), "").unwrap();
         thread::scope(|scope| {
             let first = scope.spawn(|| phone.launch());
-            while !phone.calls().contains("run ") {
+            while !phone.calls().contains("steam_app") && !first.is_finished() {
                 thread::sleep(Duration::from_millis(5));
             }
             phone.launch().unwrap();
             let calls = phone.calls();
-            assert_eq!(calls.matches("run ").count(), 1, "{calls}");
+            assert_eq!(calls.matches("steam_app,ro").count(), 1, "{calls}");
             assert!(calls.contains("am start org.example.notes/org.example.notes.Main\\$Inner"));
             fs::remove_file(phone.path("busy")).unwrap();
             first.join().unwrap().unwrap();
@@ -339,7 +478,9 @@ esac
         let before = Instant::now();
         let error = format!("{:#}", phone.launch().unwrap_err());
         assert!(error.contains("did not start"), "{error}");
-        phone.app.mark_installed().unwrap();
+        fs::remove_file(phone.path("broken")).unwrap();
+        phone.launch().unwrap();
+        fs::write(phone.path("broken"), "").unwrap();
         assert!(phone.launch().is_err());
         assert!(before.elapsed() < Duration::from_secs(20));
     }
