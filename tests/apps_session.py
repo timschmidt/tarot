@@ -1,0 +1,73 @@
+"""One of Tarot's apps in a nested Tarot at the Jelly Star's size, driven by the names
+of its controls. Run through tests/with_xvfb.py with the debug binaries built."""
+import json
+import os
+from pathlib import Path
+import time
+
+from device_geometry_replay import DEVICES, Session, programs
+from notification_replay import await_value
+from x11_replay_input import X11Input
+
+
+class AppSession:
+    def __init__(self, folder, app, device='unihertz-jellystar', arguments=(), **environment):
+        self.folder = Path(folder).resolve()
+        self.home = self.folder/'home'
+        self.home.mkdir(parents=True, exist_ok=True)
+        self.report = self.folder/'controls.json'
+        self.device = DEVICES[device]
+        self.app = app
+        os.environ.update(HOME=str(self.home), TAROT_APPS_REPORT=str(self.report),
+                          XDG_CONFIG_HOME=str(self.home/'.config'), XDG_DATA_HOME=str(self.home/'.local/share'),
+                          XDG_CACHE_HOME=str(self.home/'.cache'),
+                          # Never the developer's speakers or session services.
+                          PULSE_SERVER='unix:/nonexistent', DBUS_SESSION_BUS_ADDRESS='unix:path=/nonexistent',
+                          **environment)
+        self.session = Session(self.folder/'session.log', self.device, '--input-method', programs()/'tarot-keyboard',
+                               '--', programs()/'tarot-apps', app, *arguments, seconds=300)
+
+    def __enter__(self):
+        self.session.__enter__()
+        self.mouse = X11Input(self.session.process.pid)
+        await_value(self.mouse.find, bool)
+        self.card = self.session.until(lambda s: s['cards'], seconds=20)['cards'][0]
+        await_value(self.controls, bool, seconds=10)
+        time.sleep(.6)
+        self.mouse.focus()
+        return self
+
+    def __exit__(self, *error):
+        self.mouse.close()
+        self.session.__exit__(*error)
+
+    def controls(self):
+        try:
+            return json.loads(self.report.read_text())
+        except (OSError, ValueError):
+            return []
+
+    def find(self, name):
+        return next((control for control in self.controls() if control['name'] == name), None)
+
+    def touch(self, x, y):
+        """In the app's own units; its card starts below the status bar."""
+        scale = self.device['scale']
+        self.mouse.move(x*scale, (y+32)*scale)
+        time.sleep(.05)
+        self.mouse.button(True)
+        time.sleep(.08)
+        self.mouse.button(False)
+        time.sleep(.25)
+
+    def tap(self, name):
+        control = await_value(lambda: self.find(name), bool, seconds=8)
+        self.touch(control['x'], control['y'])
+
+    def capture(self, name):
+        time.sleep(.5)
+        path = self.folder/f'{name}.png'
+        path.unlink(missing_ok=True)
+        self.session.request('capture', path=str(path))
+        self.session.until(lambda s: path.exists() and not s['capture_pending'])
+        return path
