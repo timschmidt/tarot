@@ -1,4 +1,5 @@
 //! Tarot's own apps. One program holds them all; its name or first argument chooses.
+mod calculator;
 mod camera;
 mod chat;
 mod contacts;
@@ -19,6 +20,9 @@ use std::{path::Path, process::ExitCode};
 
 fn open(app: &str) -> Option<anyhow::Result<()>> {
     Some(match app {
+        "calculator" => kit::run(&calculator::IDENTITY, |_| {
+            Box::<calculator::Calculator>::default()
+        }),
         "camera" => kit::run(&camera::IDENTITY, |ctx| Box::new(camera::Camera::new(ctx))),
         "contacts" => {
             let open = std::env::args()

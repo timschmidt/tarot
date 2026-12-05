@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Comment=Add, subtract, multiply and divide
+Exec=tarot-calculator
+TryExec=tarot-calculator
+Icon=org.tarot.Calculator
+Categories=Utility;Calculator;
+Keywords=sum;math;arithmetic;percent;
+StartupWMClass=org.tarot.Calculator
