@@ -4,6 +4,7 @@ mod calculator;
 mod camera;
 mod chat;
 mod contacts;
+mod fingerprints;
 mod kit;
 mod messages;
 mod music;
@@ -34,6 +35,9 @@ fn open(app: &str) -> Option<anyhow::Result<()>> {
                 Box::new(contacts::Contacts::new(open))
             })
         }
+        "fingerprints" => kit::run(&fingerprints::IDENTITY, |ctx| {
+            Box::new(fingerprints::Fingerprints::new(ctx))
+        }),
         "messages" => kit::run(&messages::IDENTITY, |ctx| {
             Box::new(messages::Messages::new(ctx, number(), body()))
         }),

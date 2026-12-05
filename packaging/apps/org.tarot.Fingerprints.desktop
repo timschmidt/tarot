@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Fingerprints
+Comment=Add, check and forget fingerprints
+Exec=tarot-fingerprints
+TryExec=tarot-fingerprints
+Icon=org.tarot.Fingerprints
+Categories=Settings;Security;
+Keywords=fingerprint;reader;biometric;enroll;
+StartupWMClass=org.tarot.Fingerprints
