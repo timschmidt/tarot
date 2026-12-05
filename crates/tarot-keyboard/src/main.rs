@@ -10,7 +10,6 @@ use calloop::{EventLoop, Interest, Mode, PostAction, generic::Generic};
 use calloop_wayland_source::WaylandSource;
 use metadata::Stage;
 use std::{
-    collections::HashSet,
     io::{Read, Write},
     os::{
         fd::{AsFd, FromRawFd},
@@ -18,6 +17,8 @@ use std::{
     },
     time::{Duration, Instant},
 };
+use tarot_ui::contacts::{Contacts, Second};
+use tarot_ui::keyboard::Text;
 use tarot_ui::keyboard::terminal::{Controls as TerminalControls, Key as TerminalKey, Modifiers};
 use tarot_wayland_egui::surface_scale::{ScaleHandler, SurfaceScale};
 use unicode_segmentation::UnicodeSegmentation;
@@ -107,9 +108,7 @@ struct Keyboard {
     surrounding: Option<Surrounding>,
     pending_surrounding: Option<Surrounding>,
     position: egui::Pos2,
-    contacts: HashSet<i32>,
-    touch_owner: Option<i32>,
-    touch_cancelled: bool,
+    contacts: Contacts,
     events: Vec<egui::Event>,
     dirty: bool,
     frame_pending: bool,
@@ -156,9 +155,7 @@ impl Keyboard {
             surrounding: None,
             pending_surrounding: None,
             position: egui::Pos2::ZERO,
-            contacts: HashSet::new(),
-            touch_owner: None,
-            touch_cancelled: false,
+            contacts: Contacts::default(),
             events: Vec::new(),
             dirty: false,
             frame_pending: false,
@@ -204,9 +201,7 @@ impl Keyboard {
         // egui's held press outside all keys. Keep the surface/frame callback:
         // remapping an unchanged layout creates a gap in native hit testing.
         self.events.clear();
-        tarot_ui::cancel_pointer_input(&mut self.events);
-        self.touch_owner = None;
-        self.touch_cancelled = !self.contacts.is_empty();
+        self.contacts.suspend(&mut self.events);
         self.terminal_controls.reset();
         self.ui.reset();
         self.dirty = true;
@@ -263,10 +258,8 @@ impl Keyboard {
         self.repaint = false;
         self.repaint_at = None;
         self.warmup_frames = 0;
+        self.contacts = Contacts::default();
         self.events.clear();
-        self.contacts.clear();
-        self.touch_owner = None;
-        self.touch_cancelled = false;
         self.context = egui::Context::default();
     }
     fn button(&mut self, pressed: bool) {
@@ -555,7 +548,11 @@ impl Keyboard {
             self.hide_surface();
             self.ui.reset();
         }
-        self.ui.set_address(matches!(self.purpose, 5 | 6));
+        self.ui.set_text(match self.purpose {
+            5 | 6 => Text::Address,
+            13 => Text::Command,
+            _ => Text::Prose,
+        });
         if let Some(surrounding) = self.pending_surrounding.take() {
             self.ui.text_before(surrounding.before());
             self.surrounding = Some(surrounding);
@@ -891,44 +888,20 @@ impl Dispatch<wl_touch::WlTouch, ()> for Keyboard {
         };
         match event {
             wl_touch::Event::Down { id, x, y, .. } => {
-                state.contacts.insert(id);
-                if state.contacts.len() > 1 {
-                    state.touch_cancelled = true;
-                    state.touch_owner = None;
-                    tarot_ui::cancel_pointer_input(&mut state.events);
-                    state.dirty = true;
-                } else if !state.touch_cancelled {
-                    state.touch_owner = Some(id);
-                    state.position = egui::pos2(x as f32, y as f32);
-                    state.events.push(egui::Event::PointerMoved(state.position));
-                    state.button(true);
-                }
+                let pos = egui::pos2(x as f32, y as f32);
+                state
+                    .contacts
+                    .down(id, pos, Second::Finishes, &mut state.events);
             }
-            wl_touch::Event::Motion { id, x, y, .. } if state.touch_owner == Some(id) => {
-                state.position = egui::pos2(x as f32, y as f32);
-                state.events.push(egui::Event::PointerMoved(state.position));
-                state.dirty = true;
+            wl_touch::Event::Motion { id, x, y, .. } => {
+                let pos = egui::pos2(x as f32, y as f32);
+                state.contacts.motion(id, pos, &mut state.events);
             }
-            wl_touch::Event::Up { id, .. } => {
-                if state.touch_owner == Some(id) {
-                    state.button(false);
-                    state.events.push(egui::Event::PointerGone);
-                    state.touch_owner = None;
-                }
-                state.contacts.remove(&id);
-                if state.contacts.is_empty() {
-                    state.touch_cancelled = false;
-                }
-            }
-            wl_touch::Event::Cancel => {
-                tarot_ui::cancel_pointer_input(&mut state.events);
-                state.contacts.clear();
-                state.touch_owner = None;
-                state.touch_cancelled = false;
-                state.dirty = true;
-            }
+            wl_touch::Event::Up { id, .. } => state.contacts.up(id, &mut state.events),
+            wl_touch::Event::Cancel => state.contacts.cancel(&mut state.events),
             _ => {}
         }
+        state.dirty |= !state.events.is_empty();
         if let Some(stage) = stage {
             state.metadata(stage, 0, 0);
         }

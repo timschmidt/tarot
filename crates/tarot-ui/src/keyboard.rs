@@ -1,9 +1,12 @@
 pub use tarot_core::KeyboardAction as Action;
+mod finger;
 mod swipe;
 pub mod terminal;
 
 use egui::Rect;
-use swipe::{Contact, Swipe};
+use finger::Finger;
+use swipe::Swipe;
+pub use swipe::Text;
 
 /// Retain the order of taps that arrived while the native keyboard waited for
 /// a frame callback. egui widgets expose one click per frame: giving them two
@@ -33,7 +36,18 @@ struct State {
     shift: bool,
     symbols: bool,
     symbols_more: bool,
+    finger: Finger,
     swipe: Swipe,
+}
+
+/// Which words a layout takes, beside single keys.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Words {
+    /// Private and numeric entry: no path is followed and no word suggested.
+    Never,
+    Swiped,
+    /// A chosen Ctrl or Alt makes the next key a shortcut, not text.
+    Shortcut,
 }
 
 #[derive(Clone, Default)]
@@ -54,10 +68,9 @@ impl KeyboardUi {
         self.state.swipe.follows(before);
     }
 
-    /// Whether the field holds a web or e-mail address, where words are not spaced.
-    /// Lasts until `reset`.
-    pub fn set_address(&mut self, address: bool) {
-        self.state.swipe.address = address;
+    /// What the field holds. Lasts until `reset`.
+    pub fn set_text(&mut self, text: Text) {
+        self.state.swipe.text = text;
     }
 
     pub fn show(&mut self, ctx: &egui::Context, numeric: bool, secure: bool) -> Vec<Action> {
@@ -71,12 +84,13 @@ impl KeyboardUi {
     }
 
     pub fn show_in_ui(&mut self, ui: &mut egui::Ui, numeric: bool, secure: bool) -> Vec<Action> {
-        self.show_layout(
-            ui,
-            numeric,
-            if secure { "Private entry" } else { "English" },
-            !numeric && !secure,
-        )
+        self.begin_frame(ui);
+        let (label, words) = match (secure, numeric) {
+            (true, _) => ("Private entry", Words::Never),
+            (false, true) => ("English", Words::Never),
+            (false, false) => ("English", Words::Swiped),
+        };
+        self.show_layout(ui, numeric, label, words)
     }
 
     pub fn show_terminal(
@@ -89,10 +103,30 @@ impl KeyboardUi {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(PANEL).inner_margin(5.0))
             .show(ctx, |ui| {
-                keys = controls.show(ui);
-                actions = self.show_layout(ui, false, controls.label(), false);
+                self.begin_frame(ui);
+                keys = controls.show(ui, &self.state.finger);
+                if !keys.is_empty() {
+                    // The cursor moved, or the program changed the line.
+                    self.state.swipe.follows("");
+                }
+                let words = if controls.modifiers().any() {
+                    Words::Shortcut
+                } else {
+                    Words::Swiped
+                };
+                actions = self.show_layout(ui, false, controls.label(), words);
             });
         (actions, keys)
+    }
+
+    fn begin_frame(&mut self, ui: &egui::Ui) {
+        crate::theme::install(ui.ctx());
+        let frame = ui.ctx().cumulative_frame_nr();
+        match &self.frame_start {
+            Some((previous, state)) if *previous == frame => self.state = state.clone(),
+            _ => self.frame_start = Some((frame, self.state.clone())),
+        }
+        self.state.finger.follow(ui);
     }
 
     fn show_layout(
@@ -100,18 +134,16 @@ impl KeyboardUi {
         ui: &mut egui::Ui,
         numeric: bool,
         label: &str,
-        swipes: bool,
+        words: Words,
     ) -> Vec<Action> {
-        crate::theme::install(ui.ctx());
-        let frame = ui.ctx().cumulative_frame_nr();
-        match &self.frame_start {
-            Some((previous, state)) if *previous == frame => self.state = state.clone(),
-            _ => self.frame_start = Some((frame, self.state.clone())),
-        }
         let mut actions = Vec::new();
         key_style(ui);
-        if swipes {
-            self.state.swipe.bar(ui, label, &mut actions);
+        let finger = self.state.finger;
+        let key = |ui: &mut egui::Ui, label: &str, width: f32, height: f32| {
+            finger.struck(key(ui, label, width, height))
+        };
+        if words != Words::Never {
+            self.state.swipe.bar(ui, label, &finger, &mut actions);
         } else {
             ui.label(
                 egui::RichText::new(label)
@@ -204,9 +236,9 @@ impl KeyboardUi {
                 .chars()
                 {
                     let text = self.character(ch);
-                    let response = key_response(ui, &text, letter, row_height);
-                    letters.push((ch, response.rect));
-                    if response.clicked() {
+                    let rect = plain_key(ui, &text, letter, row_height);
+                    letters.push((ch, rect));
+                    if finger.struck(rect) {
                         typed.push(Action::Text(text));
                         self.state.shift = false;
                     }
@@ -239,25 +271,27 @@ impl KeyboardUi {
             });
         }
 
-        if !swipes {
+        if words == Words::Never {
             return typed;
         }
-        let contact = if self.state.symbols {
-            self.state.swipe.follow(&[], &[], false, &mut actions)
-        } else {
-            let events = ui.input(|input| input.events.clone());
-            self.state
-                .swipe
-                .follow(&events, &letters, shifted, &mut actions)
-        };
-        match contact {
-            Some(Contact::Word) => self.state.shift = false,
-            // A finger that moved a little on one key is no click to egui.
-            Some(Contact::Tap(letter)) if typed.is_empty() => {
-                typed.push(Action::Text(self.character(letter)));
-                self.state.shift = false;
+        if words == Words::Shortcut {
+            if !typed.is_empty() {
+                self.state.swipe.follows("");
             }
-            _ => {}
+            return typed;
+        }
+        if self.state.symbols {
+            letters.clear();
+        }
+        let events = ui.input(|input| input.events.clone());
+        if self
+            .state
+            .swipe
+            .follow(&events, &letters, shifted, &mut actions)
+        {
+            // It may have ended back on the key it started from.
+            typed.clear();
+            self.state.shift = shifted && actions.is_empty();
         }
         for action in typed {
             match action {
@@ -296,9 +330,9 @@ impl KeyboardUi {
             let width = (ui.available_width() - 4.0 * (count - 1.0)) / count;
             for ch in row.chars() {
                 let text = self.character(ch);
-                let response = key_response(ui, &text, width, height);
-                letters.push((ch, response.rect));
-                if response.clicked() {
+                let rect = plain_key(ui, &text, width, height);
+                letters.push((ch, rect));
+                if self.state.finger.struck(rect) {
                     actions.push(Action::Text(text));
                     self.state.shift = false;
                 }
@@ -337,7 +371,8 @@ fn paint_keys(ui: &mut egui::Ui, rest: egui::Color32, pressed: egui::Color32, te
     }
 }
 
-fn key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> bool {
+/// Draws a key. `Finger` decides whether it was struck.
+fn key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> Rect {
     let label = if label == "🙂" { ":)" } else { label };
     if matches!(label, "Shift" | "SHIFT" | "Bksp" | "Enter") {
         return ui
@@ -356,7 +391,7 @@ fn key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> bool {
 
 /// Packet 10 draws Shift and Backspace as glyphs; Lato has neither, so they
 /// are vector shapes. The accessible names stay "Shift" and "Backspace".
-fn glyph_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> bool {
+fn glyph_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> Rect {
     let response = ui.add_sized([width, height], egui::Button::new("").corner_radius(5.0));
     let name = match label {
         "Bksp" => "Backspace",
@@ -409,32 +444,27 @@ fn glyph_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> bool {
             painter.add(egui::Shape::closed_line(arrow, stroke));
         }
     }
-    response.clicked()
+    response.rect
 }
 
-fn plain_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> bool {
-    key_response(ui, label, width, height).clicked()
-}
-
-fn key_response(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui::Response {
+fn plain_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> Rect {
     let label = if label == "🙂" { ":)" } else { label };
-    ui.add_sized(
-        [width, height],
-        egui::Button::new(
-            egui::RichText::new(label).size(if label.chars().count() > 2 {
-                14.0
-            } else {
-                21.0
-            }),
-        )
-        .corner_radius(5.0),
-    )
+    let size: f32 = if label.chars().count() > 2 {
+        14.0
+    } else {
+        21.0
+    };
+    // A button grows to fit its text, which would push the last row off a
+    // landscape keyboard.
+    let text = egui::RichText::new(label).size(size.min(height * 0.7));
+    ui.add_sized([width, height], egui::Button::new(text).corner_radius(5.0))
+        .rect
 }
 
 #[cfg(test)]
 mod input_tests {
     use super::*;
-    use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect};
+    use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 
     fn tap(events: &mut Vec<Event>, x: f32, y: f32) {
         let pos = egui::pos2(x, y);
@@ -600,7 +630,7 @@ mod input_tests {
     const WIDTH: f32 = 360.0;
 
     /// Key centres of the letters page at 360x240.
-    fn center(letter: char) -> Pos2 {
+    pub fn center(letter: char) -> Pos2 {
         let (row, first, pitch, letters) = [
             (62.0, 20.7, 35.4, "qwertyuiop"),
             (112.0, 22.67, 39.33, "asdfghjkl"),
@@ -623,6 +653,9 @@ mod input_tests {
 
     /// The pointer events of a finger drawn straight through these keys.
     fn swipe(word: &str) -> Vec<Event> {
+        swipe_at(word, center)
+    }
+    pub fn swipe_at(word: &str, center: impl Fn(char) -> Pos2) -> Vec<Event> {
         let route: Vec<Pos2> = word.chars().map(center).collect();
         let mut events = vec![Event::PointerMoved(route[0]), press(route[0], true)];
         for pair in route.windows(2) {
@@ -724,7 +757,7 @@ mod input_tests {
         }
         // An address has no spaces.
         let mut typist = Typist::new();
-        typist.keyboard.set_address(true);
+        typist.keyboard.set_text(Text::Address);
         for word in ["hello", "world"] {
             typist.play(swipe(word));
         }
@@ -794,18 +827,89 @@ mod input_tests {
     }
 
     #[test]
-    fn a_tap_that_drifts_on_its_key_still_types_it_once() {
+    fn every_key_takes_a_finger_that_drifts_or_rests_on_it() {
+        let text = |text: &str| vec![Action::Text(text.into())];
+        let letters = [
+            (center('g'), text("g")),
+            (center('m'), text("m")),
+            (pos2(140.0, 217.0), text(" ")),
+            (pos2(333.0, 165.0), vec![Action::Backspace]),
+            (pos2(248.0, 217.0), vec![Action::Enter]),
+            (pos2(329.0, 217.0), vec![Action::Hide]),
+        ];
+        let digits = [
+            (pos2(60.0, 60.0), text("1")),
+            (pos2(140.0, 217.0), text("0")),
+            (pos2(310.0, 217.0), vec![Action::Enter]),
+        ];
+        for (numeric, secure, keys) in [
+            (false, false, letters.as_slice()),
+            (false, true, letters.as_slice()),
+            (true, true, digits.as_slice()),
+        ] {
+            for (start, expected) in keys {
+                let ctx = Context::default();
+                let mut keyboard = KeyboardUi::default();
+                let mut show = |time: f64, events: Vec<Event>| {
+                    let mut actions = Vec::new();
+                    let input = RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(WIDTH, 240.0))),
+                        time: Some(time),
+                        events,
+                        ..Default::default()
+                    };
+                    let _ = ctx.run(input, |ctx| actions = keyboard.show(ctx, numeric, secure));
+                    actions
+                };
+                show(0.0, vec![]);
+                show(0.1, vec![]);
+                let end = *start + vec2(9.0, 13.0);
+                let down = vec![Event::PointerMoved(*start), press(*start, true)];
+                assert!(show(1.0, down).is_empty());
+                assert!(show(2.5, vec![Event::PointerMoved(end)]).is_empty());
+                let typed = show(2.6, vec![press(end, false), Event::PointerGone]);
+                assert_eq!(&typed, expected, "{numeric} {secure} {start:?}");
+                assert!(show(2.7, vec![]).is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn a_swipe_that_returns_to_its_first_key_types_no_letter() {
         let mut typist = Typist::new();
-        let start = center('g');
-        let end = start + egui::vec2(9.0, 12.0);
-        typist.play(vec![
-            Event::PointerMoved(start),
-            press(start, true),
-            Event::PointerMoved(end),
-            press(end, false),
-            Event::PointerGone,
-        ]);
-        assert_eq!(typist.text, "g");
+        typist.play(swipe("that"));
+        assert_eq!(typist.text, "that");
+    }
+
+    #[test]
+    fn a_menu_over_the_keys_keeps_its_touches() {
+        let ctx = Context::default();
+        let mut keyboard = KeyboardUi::default();
+        let mut show = |events: Vec<Event>| {
+            let mut actions = Vec::new();
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(WIDTH, 240.0))),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                actions = keyboard.show(ctx, false, true);
+                egui::Area::new("menu".into())
+                    .order(egui::Order::Foreground)
+                    .fixed_pos(center('g') - vec2(30.0, 30.0))
+                    .show(ctx, |ui| ui.allocate_space(vec2(60.0, 60.0)));
+            });
+            actions
+        };
+        for _ in 0..3 {
+            show(vec![]);
+        }
+        let mut events = Vec::new();
+        tap(&mut events, center('g').x, center('g').y);
+        assert!(show(events).is_empty());
+        let mut events = Vec::new();
+        tap(&mut events, center('q').x, center('q').y);
+        assert_eq!(show(events), vec![Action::Text("q".into())]);
     }
 
     #[test]

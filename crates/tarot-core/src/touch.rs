@@ -64,10 +64,13 @@ impl TouchRouter {
             .unwrap_or(Target::Suppressed)
     }
 
-    pub fn has_shell(&self) -> bool {
+    pub fn shell_contact(&self) -> Option<i32> {
         self.contacts
-            .values()
-            .any(|target| *target == Target::Shell)
+            .iter()
+            .find_map(|(id, target)| (*target == Target::Shell).then_some(*id))
+    }
+    pub fn has_shell(&self) -> bool {
+        self.shell_contact().is_some()
     }
     pub fn has_contacts(&self) -> bool {
         !self.contacts.is_empty()
@@ -111,6 +114,21 @@ mod tests {
         assert_eq!(router.end(2), Target::Suppressed);
         assert_eq!(router.end(1), Target::Suppressed);
         assert_eq!(router.begin(3, true).target, Target::Shell);
+    }
+
+    #[test]
+    fn a_typing_contact_that_is_ended_early_makes_way_for_the_next() {
+        let mut router = TouchRouter::default();
+        router.begin(1, true);
+        assert_eq!(router.shell_contact(), Some(1));
+        assert_eq!(router.end(1), Target::Shell);
+        let second = router.begin(2, true);
+        assert!(!second.cancel_shell);
+        assert_eq!(second.target, Target::Shell);
+        // The first finger lifts later and means nothing.
+        assert_eq!(router.target(1), Target::Suppressed);
+        assert_eq!(router.end(1), Target::Suppressed);
+        assert_eq!(router.shell_contact(), Some(2));
     }
 
     #[test]

@@ -30,33 +30,35 @@ fn context_reset_cancels_held_and_queued_clicks_but_keeps_the_next_click() {
         for _ in 0..3 {
             assert!(frame(&mut state).is_empty());
         }
-        state.position = egui::pos2(106.14286, 165.0);
-        state.events.push(egui::Event::PointerMoved(state.position));
-        state.button(true);
+        let x = egui::pos2(106.14286, 165.0);
+        let down = |state: &mut Keyboard, id| {
+            state
+                .contacts
+                .down(id, x, Second::Finishes, &mut state.events);
+        };
+        if !delivered_press {
+            // A complete tap that was never drawn is discarded too.
+            down(&mut state, 7);
+            state.contacts.up(7, &mut state.events);
+        }
+        down(&mut state, 0);
         if delivered_press {
             assert!(frame(&mut state).is_empty());
-        } else {
-            state.button(false);
         }
-        state.contacts.insert(0);
-        state.touch_owner = Some(0);
         state.frame_pending = true;
         let frame_number = state.context.cumulative_frame_nr();
         state.reset_context_input();
-        assert!(state.contacts.contains(&0) && state.touch_cancelled);
-        assert!(state.touch_owner.is_none() && state.frame_pending);
+        assert_eq!(state.contacts.len(), 1);
+        assert!(state.frame_pending);
         assert_eq!(state.context.cumulative_frame_nr(), frame_number);
         while !state.events.is_empty() {
             assert!(frame(&mut state).is_empty());
         }
-        // A late physical pointer release must not commit the old held key.
-        state.button(false);
+        // The old finger's late release must not commit the key it held.
+        state.contacts.up(0, &mut state.events);
         assert!(frame(&mut state).is_empty());
-        state.contacts.clear();
-        state.touch_cancelled = false;
-        state.events.push(egui::Event::PointerMoved(state.position));
-        state.button(true);
-        state.button(false);
+        down(&mut state, 0);
+        state.contacts.up(0, &mut state.events);
         assert_eq!(frame(&mut state), vec![ui::Action::Text("x".into())]);
     }
 }

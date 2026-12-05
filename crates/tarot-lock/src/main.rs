@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tarot_core::KeyboardAction as Action;
+use tarot_ui::contacts::{Contacts, Second};
 use tarot_wayland_egui::{
     Graphics,
     surface_scale::{ScaleHandler, SurfaceScale},
@@ -75,9 +76,7 @@ struct Locker {
     configured: bool,
     acknowledged: bool,
     position: egui::Pos2,
-    contacts: HashSet<i32>,
-    touch_owner: Option<i32>,
-    touch_cancelled: bool,
+    contacts: Contacts,
     events: Vec<egui::Event>,
     key_state: Option<xkb::State>,
     dirty: bool,
@@ -147,7 +146,7 @@ impl Locker {
                     ui::Status::Unavailable
                 };
                 self.events.clear();
-                tarot_ui::cancel_pointer_input(&mut self.events);
+                self.contacts.suspend(&mut self.events);
             }
             Action::Enter => {
                 self.view.editing = true;
@@ -198,7 +197,7 @@ impl Locker {
                 };
                 self.entry.clear();
                 self.events.clear();
-                tarot_ui::cancel_pointer_input(&mut self.events);
+                self.contacts.suspend(&mut self.events);
                 self.dirty = true;
             }
         }
@@ -221,7 +220,7 @@ impl Locker {
                 egui::Pos2::ZERO,
                 egui::vec2(self.width as f32, self.height as f32),
             )),
-            events: std::mem::take(&mut self.events),
+            events: tarot_ui::keyboard::take_pointer_frame(&mut self.events),
             time: Some(self.start.elapsed().as_secs_f64()),
             focused: true,
             ..Default::default()
@@ -274,7 +273,7 @@ impl Locker {
             self.repaint_at = Some(Instant::now());
         }
         surface.frame(&self.qh, self.frame_gate.request());
-        self.dirty = false;
+        self.dirty = !self.events.is_empty();
         let label = match self.status {
             ui::Status::Checking => "checking",
             ui::Status::Rejected => "rejected",
@@ -313,10 +312,7 @@ impl Locker {
         self.entry.clear();
         self.view.reset();
         self.events.clear();
-        tarot_ui::cancel_pointer_input(&mut self.events);
-        self.contacts.clear();
-        self.touch_owner = None;
-        self.touch_cancelled = false;
+        self.contacts.cancel(&mut self.events);
         self.dirty = true;
     }
 }
@@ -403,9 +399,7 @@ fn main() -> Result<()> {
         configured: false,
         acknowledged: false,
         position: egui::Pos2::ZERO,
-        contacts: HashSet::new(),
-        touch_owner: None,
-        touch_cancelled: false,
+        contacts: Contacts::default(),
         events: Vec::new(),
         key_state: None,
         dirty: true,
@@ -700,44 +694,23 @@ impl Dispatch<wl_touch::WlTouch, ()> for Locker {
     ) {
         match event {
             wl_touch::Event::Down { id, x, y, .. } => {
-                state.contacts.insert(id);
-                if state.contacts.len() > 1 {
-                    state.touch_cancelled = true;
-                    state.touch_owner = None;
-                    tarot_ui::cancel_pointer_input(&mut state.events);
-                    state.dirty = true;
-                } else if !state.touch_cancelled {
-                    state.touch_owner = Some(id);
-                    state.position = egui::pos2(x as f32, y as f32);
-                    state.events.push(egui::Event::PointerMoved(state.position));
-                    state.button(true);
-                }
+                let pos = egui::pos2(x as f32, y as f32);
+                let second = if state.view.typing() {
+                    Second::Finishes
+                } else {
+                    Second::Cancels
+                };
+                state.contacts.down(id, pos, second, &mut state.events);
             }
-            wl_touch::Event::Motion { id, x, y, .. } if state.touch_owner == Some(id) => {
-                state.position = egui::pos2(x as f32, y as f32);
-                state.events.push(egui::Event::PointerMoved(state.position));
-                state.dirty = true;
+            wl_touch::Event::Motion { id, x, y, .. } => {
+                let pos = egui::pos2(x as f32, y as f32);
+                state.contacts.motion(id, pos, &mut state.events);
             }
-            wl_touch::Event::Up { id, .. } => {
-                if state.touch_owner == Some(id) {
-                    state.button(false);
-                    state.events.push(egui::Event::PointerGone);
-                    state.touch_owner = None;
-                }
-                state.contacts.remove(&id);
-                if state.contacts.is_empty() {
-                    state.touch_cancelled = false;
-                }
-            }
-            wl_touch::Event::Cancel => {
-                tarot_ui::cancel_pointer_input(&mut state.events);
-                state.contacts.clear();
-                state.touch_owner = None;
-                state.touch_cancelled = false;
-                state.dirty = true;
-            }
+            wl_touch::Event::Up { id, .. } => state.contacts.up(id, &mut state.events),
+            wl_touch::Event::Cancel => state.contacts.cancel(&mut state.events),
             _ => {}
         }
+        state.dirty |= !state.events.is_empty();
     }
 }
 impl Dispatch<wl_pointer::WlPointer, ()> for Locker {

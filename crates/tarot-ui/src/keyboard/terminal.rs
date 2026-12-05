@@ -1,5 +1,5 @@
 //! Terminal-only touch controls. Modifiers are local, one-shot selections.
-use super::key_style;
+use super::{finger::Finger, key_style};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Key {
@@ -49,6 +49,10 @@ impl Controls {
         std::mem::take(&mut self.selection.modifiers)
     }
 
+    pub fn modifiers(&self) -> Modifiers {
+        self.selection.modifiers
+    }
+
     pub fn unsupported(&mut self) {
         self.selection.unsupported = true;
     }
@@ -61,7 +65,7 @@ impl Controls {
         }
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui) -> Vec<Key> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, finger: &Finger) -> Vec<Key> {
         let frame = ui.ctx().cumulative_frame_nr();
         if let Some((_, selection)) = self.frame_start.filter(|(previous, _)| *previous == frame) {
             self.selection = selection;
@@ -69,9 +73,14 @@ impl Controls {
             self.frame_start = Some((frame, self.selection));
         }
         key_style(ui);
-        // Preserve 44-unit targets in portrait, and fit constrained outputs.
-        let height = 44.0_f32.min(((ui.available_height() - 38.0) / 5.0).max(20.0));
+        // Preserve 44-unit targets in portrait, and fit constrained outputs: five
+        // rows and the suggestions, with a gap below all but the last.
+        let rows = ui.available_height() - super::swipe::BAR - 5.0 * 4.0;
+        let height = 44.0_f32.min((rows / 5.0).max(20.0));
         let mut keys = Vec::new();
+        let button = |ui: &mut egui::Ui, label: &str, width: f32, height: f32, selected: bool| {
+            finger.struck(button(ui, label, width, height, selected))
+        };
         ui.horizontal(|ui| {
             if self.selection.more {
                 let width = (ui.available_width() - 20.0) / 6.0;
@@ -118,14 +127,14 @@ impl Controls {
     }
 }
 
-fn button(ui: &mut egui::Ui, label: &str, width: f32, height: f32, selected: bool) -> bool {
+fn button(ui: &mut egui::Ui, label: &str, width: f32, height: f32, selected: bool) -> egui::Rect {
     ui.add_sized(
         [width, height],
         egui::Button::new(egui::RichText::new(label).size(13.0))
             .corner_radius(5.0)
             .selected(selected),
     )
-    .clicked()
+    .rect
 }
 
 #[cfg(test)]
@@ -227,6 +236,48 @@ mod tests {
             tap(&ctx, &mut keys, &mut controls, 288.0, 329.0, 267.0).0,
             vec![Action::Hide]
         );
+    }
+
+    #[test]
+    fn words_swiped_into_a_terminal_are_spaced_like_a_command() {
+        use crate::keyboard::{Text, input_tests};
+        let ctx = egui::Context::default();
+        let mut keys = KeyboardUi::default();
+        keys.set_text(Text::Command);
+        let mut controls = Controls::default();
+        // The ordinary keys, below the row of terminal controls.
+        let center = |letter| input_tests::center(letter) + egui::vec2(0.0, 48.0);
+        for _ in 0..3 {
+            frame(&ctx, &mut keys, &mut controls, 288.0, Vec::new());
+        }
+        let swipe = |keys: &mut KeyboardUi, controls: &mut Controls, word: &str| {
+            input_tests::swipe_at(word, center)
+                .into_iter()
+                .flat_map(|event| frame(&ctx, keys, controls, 288.0, vec![event]).0)
+                .collect::<Vec<_>>()
+        };
+        let text = |text: &str| vec![Action::Text(text.into())];
+        assert_eq!(swipe(&mut keys, &mut controls, "find"), text("find"));
+        assert_eq!(swipe(&mut keys, &mut controls, "music"), text(" music"));
+        // Punctuation joins in a path or an option, unlike in prose.
+        keys.text_before("notes.");
+        assert_eq!(swipe(&mut keys, &mut controls, "music"), text("music"));
+        // Tab may have completed anything.
+        tap(&ctx, &mut keys, &mut controls, 288.0, 129.0, 27.0);
+        assert_eq!(swipe(&mut keys, &mut controls, "music"), text("music"));
+
+        // With Ctrl chosen the next key is a shortcut. A swipe must not send its
+        // letters as shortcuts, and the shortcut brings no space.
+        tap(&ctx, &mut keys, &mut controls, 288.0, 28.0, 27.0);
+        assert!(controls.modifiers().control);
+        assert!(swipe(&mut keys, &mut controls, "music").is_empty());
+        let c = center('c');
+        assert_eq!(
+            tap(&ctx, &mut keys, &mut controls, 288.0, c.x, c.y).0,
+            text("c")
+        );
+        assert!(controls.take_modifiers().control);
+        assert_eq!(swipe(&mut keys, &mut controls, "music"), text("music"));
     }
 
     #[test]

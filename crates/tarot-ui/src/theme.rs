@@ -125,6 +125,8 @@ pub fn install(ctx: &egui::Context) {
         s.visuals.error_fg_color = ERROR_ON_DARK;
         s.visuals.weak_text_color = Some(SECONDARY);
     });
+    // egui's own 6 units are less than a fingertip rolls on a dense panel.
+    ctx.options_mut(|o| o.input_options.max_click_dist = tarot_core::design::TAP_SLOP);
     ctx.data_mut(|d| d.insert_temp(id, true));
 }
 

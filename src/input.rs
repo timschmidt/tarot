@@ -421,6 +421,11 @@ impl Compositor {
             InputEvent::TouchDown { event } => {
                 let slot = event.slot();
                 let pos = self.oriented_position(event.position_transformed((1, 1).into()));
+                if let Some(typing) = self.typing_contact(pos) {
+                    // Fast thumbs overlap: the earlier one has struck its key.
+                    self.touches.end(typing);
+                    self.lift_shell_contact(typing, event.time_msec());
+                }
                 let shell = self.shell_owns(pos);
                 let focus = self.surface_under(pos);
                 if !self.popup_allows_surface(focus.as_ref().map(|(focus, _)| focus)) {
@@ -507,13 +512,7 @@ impl Compositor {
                 self.native_contacts.remove(&slot);
                 tracing::debug!(?slot, "touch contact released");
                 match self.touches.end(i32::from(slot)) {
-                    Target::Shell => {
-                        if !self.finish_shell_gesture(i32::from(slot), event.time_msec()) {
-                            release_touch_pointer(&mut self.ui_events, self.shell_pointer_position);
-                            self.shell_pointer_present = false;
-                        }
-                        self.ui_dirty = true;
-                    }
+                    Target::Shell => self.lift_shell_contact(slot.into(), event.time_msec()),
                     Target::Application => {
                         if let Some(touch) = self.seat.get_touch() {
                             if !self.protected() {
@@ -621,6 +620,26 @@ impl Compositor {
         self.animation.end_drag();
         self.ui_dirty = true;
         self.redraw = true;
+    }
+
+    /// The contact on the shell's own keyboard, if another one lands there too.
+    fn typing_contact(&self, landed: Point<f64, Logical>) -> Option<i32> {
+        let keys = self.layout.keyboard();
+        let held = self.shell_pointer_position;
+        (self.shell.view == View::Launcher
+            && self.shell.shell_text_focus
+            && keys.contains(landed.x as f32, landed.y as f32)
+            && keys.contains(held.x, held.y))
+        .then(|| self.touches.shell_contact())
+        .flatten()
+    }
+
+    fn lift_shell_contact(&mut self, id: i32, time_ms: u32) {
+        if !self.finish_shell_gesture(id, time_ms) {
+            release_touch_pointer(&mut self.ui_events, self.shell_pointer_position);
+            self.shell_pointer_present = false;
+        }
+        self.ui_dirty = true;
     }
 
     fn begin_shell_gesture(&mut self, id: i32, pos: Point<f64, Logical>, time_ms: u32) {

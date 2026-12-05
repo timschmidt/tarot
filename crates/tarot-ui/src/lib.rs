@@ -2,6 +2,7 @@
 pub mod audio;
 pub mod authorization;
 pub mod bluetooth;
+pub mod contacts;
 pub mod controls;
 pub mod credentials;
 mod favorite_drag;

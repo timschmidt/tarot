@@ -35,12 +35,16 @@ impl View {
         self.swipe = None;
         self.keys.reset();
     }
+    /// The password keyboard is on screen.
+    pub fn typing(&self) -> bool {
+        self.editing && self.keyboard
+    }
     pub fn show(&mut self, ctx: &egui::Context, frame: Frame<'_>) -> Vec<Action> {
         tarot_ui::theme::install(ctx);
         let mut actions = Vec::new();
         let ready =
             frame.acknowledged && frame.status != Status::Checking && frame.retry_seconds == 0;
-        if self.editing && self.keyboard {
+        if self.typing() {
             egui::TopBottomPanel::bottom("private_lock_keyboard")
                 .exact_height(240.0_f32.min(ctx.content_rect().height() * 0.5))
                 .frame(

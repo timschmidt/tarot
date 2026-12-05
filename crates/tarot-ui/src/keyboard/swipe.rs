@@ -1,7 +1,10 @@
 //! Gesture typing on the letter keys: follow one finger, turn a swipe into a
-//! word, and offer the other likely words. Only ordinary text entry uses it;
-//! private, numeric and terminal layouts never record a path.
-use super::Action;
+//! word, and offer the other likely words. Private and numeric layouts never
+//! record a path.
+use super::{
+    Action,
+    finger::{Finger, SLIP},
+};
 use egui::{Color32, Event, PointerButton, Pos2, Rect, Stroke, pos2, vec2};
 use tarot_swipe::{Keys, english, recognize};
 
@@ -10,9 +13,18 @@ use tarot_swipe::{Keys, english, recognize};
 pub const BAR: f32 = 30.0;
 /// The word itself and its alternatives.
 const OFFERED: usize = 4;
-/// A finger must leave its first key by this much before it is a swipe.
-const LEAVE: f32 = 6.0;
 const MAX_POINTS: usize = 2048;
+
+/// What kind of text the words go into. It decides when they are set apart.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Text {
+    #[default]
+    Prose,
+    /// A web or e-mail address has no spaces.
+    Address,
+    /// In a command, punctuation mostly joins: `notes.txt`, `--all`, `~/music`.
+    Command,
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct Swipe {
@@ -24,23 +36,19 @@ pub struct Swipe {
     word: Option<String>,
     /// The text before the cursor ends in a way that a new word needs a space.
     joins: bool,
-    /// An address has no spaces, so words in it are never set apart.
-    pub(super) address: bool,
+    pub(super) text: Text,
     pub(super) offers: Vec<String>,
 }
 
-/// Whether a word that follows this text needs a space first.
-fn ends_word(text: &str) -> bool {
-    text.chars()
-        .next_back()
-        .is_some_and(|last| last.is_alphanumeric() || ",;:.!?)".contains(last))
-}
-
-/// What a finished contact on the letters means.
-#[derive(Debug, PartialEq)]
-pub enum Contact {
-    Tap(char),
-    Word,
+impl Text {
+    /// Whether a word that follows `before` needs a space first.
+    fn joins(self, before: &str) -> bool {
+        before.chars().next_back().is_some_and(|last| match self {
+            Self::Prose => last.is_alphanumeric() || ",;:.!?)".contains(last),
+            Self::Address => false,
+            Self::Command => last.is_alphanumeric(),
+        })
+    }
 }
 
 impl Swipe {
@@ -60,22 +68,23 @@ impl Swipe {
         {
             self.forget();
         }
-        self.joins = ends_word(before);
+        self.joins = self.text.joins(before);
     }
 
     fn space(&self) -> &'static str {
-        if self.joins && !self.address { " " } else { "" }
+        if self.joins { " " } else { "" }
     }
 
-    /// Follow this frame's pointer events over the drawn letter keys.
+    /// Follow this frame's pointer events over the drawn letter keys. Returns
+    /// whether a swipe ended, so that the contact types no letter.
     pub fn follow(
         &mut self,
         events: &[Event],
         keys: &[(char, Rect)],
         shift: bool,
         actions: &mut Vec<Action>,
-    ) -> Option<Contact> {
-        let mut finished = None;
+    ) -> bool {
+        let mut swiped = false;
         for event in events {
             match event {
                 Event::PointerButton {
@@ -92,22 +101,17 @@ impl Swipe {
                         english();
                     }
                 }
-                Event::PointerMoved(pos) if self.start.is_some() => self.extend(*pos),
+                Event::PointerMoved(pos) => self.extend(*pos),
                 Event::PointerButton {
                     pos,
                     button: PointerButton::Primary,
                     pressed: false,
                     ..
                 } => {
-                    if let Some((letter, _)) = self.start {
-                        self.extend(*pos);
-                        finished = if !self.swiping {
-                            Some(Contact::Tap(letter))
-                        } else if self.recognize(keys, shift, actions) {
-                            Some(Contact::Word)
-                        } else {
-                            None
-                        };
+                    self.extend(*pos);
+                    if self.swiping {
+                        swiped = true;
+                        self.recognize(keys, shift, actions);
                     }
                     self.end();
                 }
@@ -116,16 +120,19 @@ impl Swipe {
                 _ => {}
             }
         }
-        finished
+        swiped
     }
 
     fn extend(&mut self, pos: Pos2) {
+        if self.start.is_none() {
+            return;
+        }
         if self.path.len() < MAX_POINTS && self.path.last().is_none_or(|last| *last != pos) {
             self.path.push(pos);
         }
         self.swiping |= self
             .start
-            .is_some_and(|(_, rect)| !rect.expand(LEAVE).contains(pos));
+            .is_some_and(|(_, rect)| !rect.expand(SLIP).contains(pos));
     }
 
     fn end(&mut self) {
@@ -134,9 +141,9 @@ impl Swipe {
         self.swiping = false;
     }
 
-    fn recognize(&mut self, keys: &[(char, Rect)], shift: bool, actions: &mut Vec<Action>) -> bool {
+    fn recognize(&mut self, keys: &[(char, Rect)], shift: bool, actions: &mut Vec<Action>) {
         let Some(first) = keys.first() else {
-            return false;
+            return;
         };
         let below = keys
             .iter()
@@ -155,14 +162,13 @@ impl Swipe {
             word => word.to_owned(),
         });
         let Some(word) = offers.next() else {
-            return false;
+            return;
         };
         let space = self.space();
         actions.push(Action::Text(format!("{space}{word}")));
         self.offers = std::iter::once(word.clone()).chain(offers).collect();
+        self.joins = self.text.joins(&word);
         self.word = Some(word);
-        self.joins = true;
-        true
     }
 
     /// The space a swiped word still needs before this typed character.
@@ -174,7 +180,7 @@ impl Swipe {
             ""
         };
         self.forget();
-        self.joins = ends_word(text);
+        self.joins = self.text.joins(text);
         space
     }
 
@@ -199,7 +205,13 @@ impl Swipe {
     }
 
     /// The suggestion row, or the layout's name while there is no word.
-    pub fn bar(&mut self, ui: &mut egui::Ui, label: &str, actions: &mut Vec<Action>) {
+    pub fn bar(
+        &mut self,
+        ui: &mut egui::Ui,
+        label: &str,
+        finger: &Finger,
+        actions: &mut Vec<Action>,
+    ) {
         let (rect, _) =
             ui.allocate_exact_size(vec2(ui.available_width(), BAR), egui::Sense::hover());
         if self.offers.is_empty() {
@@ -254,7 +266,7 @@ impl Swipe {
                     Stroke::new(1.0_f32, super::EDGE),
                 );
             }
-            if response.clicked() {
+            if finger.struck(cell) {
                 chosen = Some(index);
             }
         }
