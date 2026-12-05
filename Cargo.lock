@@ -3399,6 +3399,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "eframe",
+ "flate2",
  "image",
  "jiff",
  "libc",

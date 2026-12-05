@@ -9,6 +9,7 @@ description = "Tarot's own phone apps, in one program"
 [dependencies]
 anyhow = "1"
 eframe = { version = "=0.33.3", default-features = false, features = ["glow", "wayland"] }
+flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 jiff = { version = "0.2", default-features = false, features = ["std", "serde", "tz-system", "tzdb-zoneinfo"] }
 libc = "0.2"

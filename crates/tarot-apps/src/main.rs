@@ -3,6 +3,7 @@ mod kit;
 mod music;
 mod player;
 mod podcasts;
+mod remote;
 mod web;
 
 use std::{path::Path, process::ExitCode};
@@ -13,6 +14,7 @@ fn open(app: &str) -> Option<anyhow::Result<()>> {
         "podcasts" => kit::run(&podcasts::IDENTITY, |ctx| {
             Box::new(podcasts::Podcasts::new(ctx))
         }),
+        "remote" => kit::run(&remote::IDENTITY, |ctx| Box::new(remote::Remote::new(ctx))),
         _ => return None,
     })
 }
@@ -36,7 +38,7 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
         None => {
-            eprintln!("Usage: tarot-apps music|podcasts");
+            eprintln!("Usage: tarot-apps music|podcasts|remote");
             ExitCode::from(2)
         }
     }
