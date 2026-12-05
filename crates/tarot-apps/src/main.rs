@@ -2,6 +2,7 @@
 mod kit;
 mod music;
 mod player;
+mod podcasts;
 mod web;
 
 use std::{path::Path, process::ExitCode};
@@ -9,6 +10,9 @@ use std::{path::Path, process::ExitCode};
 fn open(app: &str) -> Option<anyhow::Result<()>> {
     Some(match app {
         "music" => kit::run(&music::IDENTITY, |ctx| Box::new(music::Music::new(ctx))),
+        "podcasts" => kit::run(&podcasts::IDENTITY, |ctx| {
+            Box::new(podcasts::Podcasts::new(ctx))
+        }),
         _ => return None,
     })
 }
@@ -32,7 +36,7 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
         None => {
-            eprintln!("Usage: tarot-apps music");
+            eprintln!("Usage: tarot-apps music|podcasts");
             ExitCode::from(2)
         }
     }

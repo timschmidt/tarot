@@ -795,6 +795,16 @@ pub fn clock(seconds: f64) -> String {
     }
 }
 
+/// The day something happened.
+pub fn day(at: jiff::Timestamp, now: &jiff::Zoned) -> String {
+    let date = at.to_zoned(now.time_zone().clone()).date();
+    if date == now.date() {
+        "Today".into()
+    } else {
+        when(at, now)
+    }
+}
+
 /// When something happened, as briefly as a list needs it.
 pub fn when(at: jiff::Timestamp, now: &jiff::Zoned) -> String {
     let at = at.to_zoned(now.time_zone().clone());

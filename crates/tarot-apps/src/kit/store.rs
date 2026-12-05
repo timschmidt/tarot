@@ -122,6 +122,31 @@ pub fn write_whole(path: &Path, contents: &[u8]) -> Result<()> {
     written.with_context(|| format!("Cannot write {}", path.display()))
 }
 
+/// Any text as a file name that every system takes.
+pub fn file_name(text: &str) -> String {
+    let mut name = String::new();
+    for character in text.chars() {
+        let allowed = !character.is_control() && !"/\\:*?\"<>|".contains(character);
+        let character = if allowed { character } else { ' ' };
+        if name.len() + character.len_utf8() > 100 {
+            break;
+        }
+        if !(character.is_whitespace() && name.ends_with(' ')) {
+            name.push(if character.is_whitespace() {
+                ' '
+            } else {
+                character
+            });
+        }
+    }
+    let name = name.trim().trim_matches('.').trim();
+    if name.is_empty() {
+        "Untitled".into()
+    } else {
+        name.to_owned()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,6 +162,16 @@ mod tests {
         assert!(store.load::<Vec<u8>>("list.json").is_empty());
         assert_eq!(fs::read(store.path("list.damaged")).unwrap(), b"[1,");
         assert_eq!(fs::read_dir(store.folder().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn any_title_becomes_a_safe_name() {
+        assert_eq!(file_name("AC/DC:  what?"), "AC DC what");
+        for empty in ["", "..", " / ", "\n"] {
+            assert_eq!(file_name(empty), "Untitled");
+        }
+        assert_eq!(file_name(".hidden"), "hidden");
+        assert!(file_name(&"ü".repeat(300)).len() <= 100);
     }
 
     #[test]

@@ -6,7 +6,7 @@ mod mpris;
 mod output;
 pub mod view;
 
-pub use mpris::announce;
+pub use mpris::{announce, escaped};
 
 use decode::Decoder;
 use output::{OpenSink, Sink};
