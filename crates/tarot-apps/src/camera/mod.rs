@@ -131,7 +131,9 @@ impl Camera {
             (self.which(), self.flash && self.rear, self.tasks.reporter());
         std::thread::spawn(move || {
             let saved = (|| {
-                let picture = service::still(camera, flash)?;
+                let mut picture = service::still(camera, flash)?;
+                // The sensors lie on their sides: rear turned right, front turned left.
+                service::set_orientation(&mut picture, if camera == "rear" { 6 } else { 8 });
                 let folder = folder("XDG_PICTURES_DIR", "Pictures");
                 std::fs::create_dir_all(&folder)?;
                 let path = folder.join(name("IMG", "jpg"));

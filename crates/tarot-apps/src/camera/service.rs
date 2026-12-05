@@ -78,6 +78,76 @@ pub fn record(camera: &str) -> Result<BufReader<UnixStream>> {
     Ok(request(&format!("record {camera} audio"))?.0)
 }
 
+/// Set a JPEG's EXIF orientation in place. False if it has no such tag to set.
+pub fn set_orientation(jpeg: &mut [u8], value: u16) -> bool {
+    // Segments follow the start marker; EXIF is an APP1 segment with a TIFF inside.
+    let mut at = 2;
+    while at + 4 <= jpeg.len() && jpeg[at] == 0xff {
+        let marker = jpeg[at + 1];
+        let length = usize::from(u16::from_be_bytes([jpeg[at + 2], jpeg[at + 3]]));
+        let body = at + 4;
+        let end = (at + 2 + length).min(jpeg.len());
+        if marker == 0xe1 && jpeg.get(body..body + 6) == Some(b"Exif\0\0") {
+            return orient_tiff(&mut jpeg[body + 6..end], value);
+        }
+        if marker == 0xda || length < 2 {
+            break;
+        }
+        at = end;
+    }
+    false
+}
+
+fn orient_tiff(tiff: &mut [u8], value: u16) -> bool {
+    let little = match tiff.get(..2) {
+        Some(b"II") => true,
+        Some(b"MM") => false,
+        _ => return false,
+    };
+    let read16 = |data: &[u8], at: usize| -> Option<u16> {
+        let bytes = [*data.get(at)?, *data.get(at + 1)?];
+        Some(if little {
+            u16::from_le_bytes(bytes)
+        } else {
+            u16::from_be_bytes(bytes)
+        })
+    };
+    let read32 = |data: &[u8], at: usize| -> Option<usize> {
+        let bytes = [
+            *data.get(at)?,
+            *data.get(at + 1)?,
+            *data.get(at + 2)?,
+            *data.get(at + 3)?,
+        ];
+        Some(if little {
+            u32::from_le_bytes(bytes)
+        } else {
+            u32::from_be_bytes(bytes)
+        } as usize)
+    };
+    let Some(first) = read32(tiff, 4) else {
+        return false;
+    };
+    let Some(count) = read16(tiff, first) else {
+        return false;
+    };
+    for entry in 0..usize::from(count) {
+        let place = first + 2 + entry * 12;
+        if read16(tiff, place) == Some(0x0112) && read16(tiff, place + 2) == Some(3) {
+            let bytes = if little {
+                value.to_le_bytes()
+            } else {
+                value.to_be_bytes()
+            };
+            if let Some(slot) = tiff.get_mut(place + 8..place + 10) {
+                slot.copy_from_slice(&bytes);
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// I420 to RGBA, turned by quarter turns clockwise and mirrored if asked.
 pub fn picture(frame: &[u8], turns: u8, mirror: bool) -> eframe::egui::ColorImage {
     let (w, h) = (WIDTH, HEIGHT);
@@ -116,6 +186,26 @@ pub fn picture(frame: &[u8], turns: u8, mirror: bool) -> eframe::egui::ColorImag
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn photos_are_told_which_way_is_up() {
+        // A JPEG start, an APP1 with a little-endian TIFF holding orientation 1, and the scan.
+        let mut tiff = b"II*\0\x08\0\0\0\x01\0".to_vec();
+        tiff.extend([0x12, 0x01, 3, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+        let mut app = b"Exif\0\0".to_vec();
+        app.extend(&tiff);
+        let mut jpeg = vec![0xff, 0xd8, 0xff, 0xe1];
+        jpeg.extend(((app.len() + 2) as u16).to_be_bytes());
+        jpeg.extend(&app);
+        jpeg.extend([0xff, 0xda, 0, 2]);
+        assert!(set_orientation(&mut jpeg, 6));
+        let position = jpeg
+            .windows(2)
+            .position(|pair| pair == [0x12, 0x01])
+            .unwrap();
+        assert_eq!(jpeg[position + 8], 6);
+        assert!(!set_orientation(&mut vec![0xff, 0xd8, 0xff, 0xda, 0, 2], 6));
+    }
 
     #[test]
     fn frames_turn_and_keep_their_colours() {

@@ -60,7 +60,10 @@ impl Pictures {
                 if picture.is_none() {
                     eprintln!("Cannot show the picture {name}");
                 } else if started.elapsed().as_secs() >= 1 {
-                    eprintln!("Showing {name} took {:.1} s", started.elapsed().as_secs_f32());
+                    eprintln!(
+                        "Showing {name} took {:.1} s",
+                        started.elapsed().as_secs_f32()
+                    );
                 }
                 (name, picture)
             });
