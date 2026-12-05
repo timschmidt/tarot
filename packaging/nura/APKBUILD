@@ -95,11 +95,11 @@ android() {
 }
 
 _apps() {
-	pkgdesc="Tarot's own apps: phone, messages, contacts, music, podcasts, a remote and NFC tags"
+	pkgdesc="Tarot's own apps: phone, messages, contacts, camera, music, podcasts, radio, a remote and NFC tags"
 	depends="$pkgname=$pkgver-r$pkgrel feedbackd ffmpeg xdg-utils"
 	install -Dm755 "$builddir/target/$_rust_target/release/tarot-apps" "$subpkgdir/usr/bin/tarot-apps"
 	local app
-	for app in camera contacts messages music phone podcasts remote tags; do
+	for app in camera contacts messages music phone podcasts radio remote tags; do
 		ln -s tarot-apps "$subpkgdir/usr/bin/tarot-$app"
 	done
 	install -Dm644 -t "$subpkgdir/usr/share/applications" "$builddir"/packaging/apps/org.tarot.[!P]*.desktop \

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Radio
+Comment=Listen to FM radio
+Exec=tarot-radio
+TryExec=tarot-radio
+Icon=org.tarot.Radio
+Categories=AudioVideo;Audio;
+Keywords=FM;tuner;station;
+StartupWMClass=org.tarot.Radio

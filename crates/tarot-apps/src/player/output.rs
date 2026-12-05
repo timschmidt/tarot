@@ -20,15 +20,20 @@ pub struct Pulse {
 
 impl Pulse {
     pub fn open(app: &str) -> Result<Box<dyn Sink>> {
+        Self::open_at(app, RATE)
+    }
+
+    /// Stereo, signed 16-bit, at this rate.
+    pub fn open_at(app: &str, rate: u32) -> Result<Box<dyn Sink>> {
         use libpulse_sys as pulse;
         let name = CString::new(app)?;
         let stream = CString::new("Playback")?;
         let format = pulse::pa_sample_spec {
             format: pulse::PA_SAMPLE_S16LE,
-            rate: RATE,
+            rate,
             channels: 2,
         };
-        let bytes = |milliseconds: u32| RATE / 1000 * 4 * milliseconds;
+        let bytes = |milliseconds: u32| rate / 1000 * 4 * milliseconds;
         let buffer = pulse::pa_buffer_attr {
             maxlength: u32::MAX,
             // Long enough to let the processor rest, short enough for a command.

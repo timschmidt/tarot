@@ -3,7 +3,7 @@
 //! start all the same.
 mod decode;
 mod mpris;
-mod output;
+pub mod output;
 pub mod view;
 
 pub use mpris::{announce, escaped};

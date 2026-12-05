@@ -8,6 +8,7 @@ mod music;
 mod phone;
 mod player;
 mod podcasts;
+mod radio;
 mod remote;
 mod service;
 mod tags;
@@ -34,6 +35,7 @@ fn open(app: &str) -> Option<anyhow::Result<()>> {
         "podcasts" => kit::run(&podcasts::IDENTITY, |ctx| {
             Box::new(podcasts::Podcasts::new(ctx))
         }),
+        "radio" => kit::run(&radio::IDENTITY, |_| Box::new(radio::Radio::new())),
         "remote" => kit::run(&remote::IDENTITY, |ctx| Box::new(remote::Remote::new(ctx))),
         "tags" => kit::run(&tags::IDENTITY, |ctx| Box::new(tags::Tags::new(ctx))),
         "phone" => kit::run(&phone::IDENTITY, |ctx| {
@@ -75,7 +77,7 @@ fn main() -> ExitCode {
         }
         None => {
             eprintln!(
-                "Usage: tarot-apps camera|contacts|messages|music|podcasts|phone|remote|tags|service"
+                "Usage: tarot-apps camera|contacts|messages|music|podcasts|phone|radio|remote|tags|service"
             );
             ExitCode::from(2)
         }
