@@ -28,7 +28,7 @@ r80, except for the sleep, which needs the cable out
 | Typing | Pass with simulated touches that drift by a millimetre and overlap, and with swiped words, in Just type and the terminal (Tarot r98, [result](recordings/jellystar/result-finger-typing.json)) |
 | Power key | Panel off and locked, then on; unlock works again |
 | Sleep on battery | Lock, panel off, 24.7 seconds in hardware suspend, woken by the clock, still locked, unlock works |
-| Rotation sensor | Reports through iio-sensor-proxy. Device package r81 corrects its axes, which turned the screen upside down |
+| Rotation sensor | Reports through iio-sensor-proxy. Device package r81 corrects its axes, which turned the screen upside down; not yet seen with the phone in hand |
 | Wi-Fi, Bluetooth | Wi-Fi scans (17 networks seen) and Bluetooth discovers devices (4 seen); neither has joined anything yet |
 | Tarot's apps | Music, Podcasts, Camera, Radio, Remote, Tags and chat work; calls and texts wait for the modem ([details](APPS.md#on-the-jelly-star)) |
 | Firefox | Opens as a card, fitted to the small screen by `mobile-config-firefox`, and types with Tarot's keyboard |
