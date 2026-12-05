@@ -1,0 +1,69 @@
+{
+  "passed": true,
+  "panel": [
+    480,
+    854
+  ],
+  "scale": 1.5,
+  "kernel": "6.12.69-4k-g86dc53cfe87f",
+  "finished": "2026-12-05T01:58:10.884270+00:00",
+  "results": {
+    "protected-start": {
+      "passed": true,
+      "seconds": 0.0,
+      "detail": null
+    },
+    "unlock": {
+      "passed": true,
+      "seconds": 4.71,
+      "detail": null
+    },
+    "services": {
+      "passed": true,
+      "seconds": 0.02,
+      "detail": {
+        "battery_percent": 100,
+        "backlight": "jellystar-backlight",
+        "audio_outputs": 1,
+        "audio_inputs": 1,
+        "wifi_radio": true,
+        "wifi_permission": "Yes"
+      }
+    },
+    "views": {
+      "passed": true,
+      "seconds": 3.68,
+      "detail": null
+    },
+    "gesture-typing": {
+      "passed": true,
+      "seconds": 6.74,
+      "detail": null
+    },
+    "application": {
+      "passed": true,
+      "seconds": 2.63,
+      "detail": {
+        "app": "foot.desktop",
+        "seconds_to_card": 0.18
+      }
+    },
+    "terminal-typing": {
+      "passed": true,
+      "seconds": 7.13,
+      "detail": {
+        "typed": "touch hello quick"
+      }
+    },
+    "rotation": {
+      "passed": true,
+      "seconds": 1.41,
+      "detail": null
+    },
+    "panel-off-and-on": {
+      "passed": true,
+      "seconds": 6.6,
+      "detail": null
+    }
+  }
+}

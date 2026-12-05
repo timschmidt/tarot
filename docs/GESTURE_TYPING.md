@@ -15,11 +15,22 @@ likely words.
 - Tapping a suggestion replaces the word. Backspace right after a swipe takes
   the whole word back and keeps the space before it.
 - Shift capitalizes the next swiped word.
-- A tap that drifts but stays on its key still types that key.
+- In a terminal only letters and digits call for a space, so `notes.` and `--` join
+  the word that follows. After Tab, an arrow key or a shortcut the next word gets no
+  space. While Ctrl or Alt is chosen, a swipe types nothing.
 
-It works in every ordinary text field, in apps and in Just type. Password,
-numeric and terminal layouts never follow a path. Nothing typed is stored or
-learned, and no word leaves the keyboard process.
+It works in every ordinary text field, in terminals and in Just type. Password and
+numeric layouts never follow a path. Nothing typed is stored or learned, and no word
+leaves the keyboard process.
+
+## Taps
+
+On every layout a key is typed when the finger lifts on the key it landed on, or
+within 6 units of it. It may roll or rest there. When a second finger lands before
+the first has lifted, the first key is typed at once, so fast thumbs may overlap.
+[`keyboard/finger.rs`](../crates/tarot-ui/src/keyboard/finger.rs) and
+[`contacts.rs`](../crates/tarot-ui/src/contacts.rs) do this for the keyboard, the lock
+screen and Just type.
 
 ## How it works
 
@@ -52,8 +63,12 @@ Android's open-source keyboard (Apache-2.0), without entries marked offensive.
   the intended word is first for 95.4% and offered for 99.5%. The weights were
   chosen on other words. These are simulated paths; accuracy with real fingers
   has not been measured.
-- `cargo test -p tarot-ui keyboard`: spacing, replacement, taking back, cancelled
-  touches, drifting taps, and no recognition in private or numeric entry.
+- `cargo test -p tarot-ui`: spacing, replacement, taking back, cancelled touches,
+  drifting and overlapping taps, terminals and their shortcuts, and no recognition in
+  private or numeric entry.
+- The `keyboard` fuzz target: any fingers on any layout.
+- `tests/phone_port_replay.py`: swiped words and overlapping taps in Just type and as
+  a command in the terminal, on the phone.
 - `tests/swipe_replay.py`: the real keyboard process types swiped words into a
   text-input client at both phones' panel sizes and scales.
 

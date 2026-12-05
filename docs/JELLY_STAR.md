@@ -25,14 +25,16 @@ r80, except for the sleep, which needs the cable out
 | Services | Battery, brightness, audio through PipeWire, Bluetooth, Wi-Fi through NetworkManager and vibration are all found by Tarot's standard adapters |
 | Apps, card view, rotation | Pass; a terminal's card appears in 0.1–0.2 s |
 | Android apps | [Pass](LEPTON.md#checks), through Lepton: typing, sound, files, wake locks, Back, rotation |
-| Gesture typing | Pass with simulated touches on the phone; not yet judged with real fingers |
+| Typing | Pass with simulated touches that drift by a millimetre and overlap, and with swiped words, in Just type and the terminal (Tarot r98, [result](recordings/jellystar/result-finger-typing.json)) |
 | Power key | Panel off and locked, then on; unlock works again |
 | Sleep on battery | Lock, panel off, 24.7 seconds in hardware suspend, woken by the clock, still locked, unlock works |
-| Rotation sensor | Reports through iio-sensor-proxy and turned the screen in an ordinary session |
+| Rotation sensor | Reports through iio-sensor-proxy. Device package r81 corrects its axes, which turned the screen upside down; not yet seen with the phone in hand |
 
 All touches in these tests are simulated: they enter through the kernel's input
-layer, as a second touchscreen. The phone's own touchscreen is found and answers, but
-no test has recorded a real finger on it yet.
+layer, as a second touchscreen. The owner has unlocked the phone and opened a terminal
+with real fingers. That showed what the simulated ones had missed: Tarot dropped every
+press that drifted by 0.7 mm, and the terminal took no swipes. Revision 98 fixes both
+and has not been tried by hand yet.
 
 Not checked yet: standby for hours and what it costs, real Wi-Fi association, calls
 and SMS, the camera, and daily battery life. Sound was measured at the speaker's

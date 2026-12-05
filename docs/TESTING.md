@@ -20,6 +20,7 @@ Plain `cargo test` covers only the root package; always pass `--workspace`.
 | `desktop_exec` | `Exec` lines of desktop entries | a launch always has a real program, and expansion is bounded |
 | `device` | `deviceinfo` and device profiles | names stay file names, and every layout covers its panel |
 | `icon` | PNG and SVG icons | rasters have the requested size |
+| `keyboard` | any fingers on every keyboard layout | a contact types one thing at most, and private entry no words |
 | `notifications` | any order of notification service calls | entries stay bounded and unique, and no timer is overdue |
 | `search` | Just type text | URIs stay one escaped parameter of an https address |
 | `shell` | windows, commands and touches interleaved | shown and selected cards exist, and stacks stay consistent |
@@ -52,7 +53,7 @@ export TAROT_PROGRAMS=target/asan/x86_64-unknown-linux-gnu/debug ASAN_OPTIONS=de
 `tests/phone_port_replay.py` is the first acceptance run on any supported
 phone. With a locked `tarot-session --diagnostics` login it checks protected
 startup, unlocks by touch through PAM, finds every platform service, opens an
-app, rotates, cycles the panel with the power key, and suspends and resumes. The
+app, swipes and taps a command in the terminal, rotates, cycles the panel with the power key, and suspends and resumes. The
 other `phone_*.py` files belong to the PinePhone Pro evidence runs, except for
 `tests/phone_android_replay.py`. That one installs the small app that is built beside
 the Android image and [uses it as a person would](LEPTON.md#checks).
