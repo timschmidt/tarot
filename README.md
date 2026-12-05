@@ -48,7 +48,8 @@ intended look, including screens that are not built yet.
   terminals (with Ctrl/Alt and arrows) and password fields, by tapping or by
   [swiping whole words](docs/GESTURE_TYPING.md).
 - **Tarot's own apps.** Phone, Messages (texts and chat accounts), Contacts,
-  Camera, Music, Podcasts, FM Radio, a universal infrared Remote and NFC Tags.
+  Camera, Music, Podcasts, AM/FM Radio, Alarms with a pomodoro timer, Calculator,
+  Fingerprints, a universal infrared Remote and NFC Tags.
   On the Jelly Star a call goes out over VoLTE; texts are still being
   worked on ([details](docs/APPS.md)).
 - **Notifications and media.** A standard freedesktop notification server with

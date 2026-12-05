@@ -7,6 +7,16 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**More of Tarot's own apps, and the phone's keys and lights** (revision 99). A
+Calculator; Alarms with a pomodoro timer, rung by the phone service and woken for by
+a new sleep hook that sets the real-time clock; Fingerprints, through fprintd's
+interface; and AM next to FM in Radio where a tuner has it. A Buttons & lights page in
+the device menu gives a phone's programmable key an action for a press, a double press
+and a hold, and sets when its lights show; device profiles say which a phone has. On
+the Jelly Star the red key works the flashlight even while locked. A double chop for
+the flashlight is wanted only if the motion sensor itself can recognise it with the
+phone asleep, which the Jelly Star's sensor hub cannot ([why](DOUBLE_CHOP.md#unihertz-jelly-star)).
+
 **Tarot's own apps** (revision 99): Phone, Messages, Contacts, Camera, Music,
 Podcasts, Radio, a universal infrared Remote and NFC Tags, all in one Rust program,
 `tarot-apps`. A phone service runs from login, rings for calls and keeps the call

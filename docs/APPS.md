@@ -14,7 +14,10 @@ commands at the foot, rows, tabs and fields. All of them are one program,
 | Camera | Finder, photos with the right way up written in, video, front and rear, flash | A camera service on a socket; the Jelly Star's is in its port |
 | Music | Library of `~/Music` by artist and album, queue, shuffle and repeat; MPRIS | ffmpeg; PulseAudio or PipeWire |
 | Podcasts | Search, follow, download to `~/Podcasts`, play with resume; MPRIS | Internet; ffmpeg; PulseAudio or PipeWire |
-| Radio | FM by tenths or whole megahertz, kept stations, station names and signal | A radio service on a socket; the Jelly Star's is in its port. Headphones are the antenna |
+| Radio | AM and FM as the tuner has them; tuning by steps, kept stations, station names and signal | A radio service on a socket that says its bands; the Jelly Star's, in its port, has FM. Headphones are the FM antenna |
+| Alarms | Alarms on chosen days or once, with snooze; a pomodoro timer with focus, short and long breaks | Nothing; the phone service rings them, and a sleep hook wakes the phone for them |
+| Calculator | The usual keys, the result as you type, percent of the total after + and − | Nothing |
+| Fingerprints | Add a finger, check one, forget one | fprintd's interface: fprintd, or on the Jelly Star the port's service in its place |
 | Remote | A universal infrared remote: 1,762 devices and 33,598 buttons from Flipper-IRDB (CC0), 14 protocols | A LIRC transmitter (`/dev/lirc*`) |
 | Tags | Read NFC tags, write text and links to them | neard |
 
@@ -33,6 +36,23 @@ call list and every message in JSON lines under `~/.local/share/tarot-phone` and
 The lock screen answers, declines and ends calls itself, without an unlock, through
 the same modem client (the `tarot-tel` crate). Nothing else of the phone becomes
 reachable from it.
+
+## Alarms and the pomodoro timer
+
+The Alarms app keeps alarms and the timer under `~/.local/share/tarot-alarms`; the
+phone service rings them, so they keep time with the app closed. A ringing alarm
+shows over the lock screen with Snooze (ten minutes) and Stop, rings through
+feedbackd's `alarm-clock-elapsed` event, and stops by itself after ten minutes. A
+finished focus or break chimes (`timeout-completed`) and the timer goes on to the
+next. While an alarm is within a minute and a half, or ringing, the service holds a
+logind sleep inhibitor.
+
+To ring on a sleeping phone, the service publishes the next time due in
+`$XDG_RUNTIME_DIR/tarot-alarms/next`. Tarot's elogind sleep hook,
+`/usr/libexec/elogind/system-sleep/tarot-wake-alarm`, reads it before each sleep and
+sets the real-time clock to wake the phone fifteen seconds early; after sleep it
+clears the clock. It trusts a file only when the file and its runtime folder belong
+to the same user.
 
 ## Chat accounts
 
@@ -76,5 +96,12 @@ Checked on December 5, 2026, with Tarot r99:
   rings the other phone and hangs up through the same interface the Phone app
   uses. A text reaches the network, which answers that the test SIM's plan does
   not include the service; receiving calls and texts has not been tried yet.
+- **Alarms:** an alarm rang on time with its label and switched itself off, and a
+  pomodoro focus ended with a chime and went on to a break, with the app closed. The
+  sleep hook set the clock fifteen seconds ahead of the alarm and cleared it after.
+  Waking from real sleep needs the cable out and has not been tried.
+- **Fingerprints:** the list, choosing a finger, and starting and cancelling an
+  enrollment work on the phone's reader; no finger has been enrolled yet.
+- **Radio:** the tuner reports FM only (76–108 MHz). AM shows where a tuner has it.
 - **Firefox:** installed with `mobile-config-firefox`, which fits it to small
   screens. It opens as a card and types with Tarot's keyboard.

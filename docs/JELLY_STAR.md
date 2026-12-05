@@ -33,6 +33,8 @@ r80, except for the sleep, which needs the cable out
 | Wi-Fi, Bluetooth | Wi-Fi joins a WPA2 network and reaches the internet (-32 dBm, 65 Mbit/s); Bluetooth pairs and bonds with a computer |
 | Mobile network | Registered on LTE with IMS from boot (port package r26), with the APN found by itself; data works. A VoLTE call out rings; the test SIM's network refuses texts as not subscribed |
 | Tarot's apps | Music, Podcasts, Camera, Radio, Remote, Tags and chat work ([details](APPS.md#on-the-jelly-star)) |
+| Buttons & lights | The red key's press, double press and hold each do what the device menu says (flashlight, camera, music, silent, lock); while locked only the safe ones work. The RGB light shows notifications with the panel off and charging; the lamp belt can follow either or stay on |
+| Fingerprints | Tarot's Fingerprints app works through the port's fprintd-compatible service; starting and cancelling an enrollment work, no finger enrolled yet |
 | Firefox | Opens as a card, fitted to the small screen by `mobile-config-firefox`, and types with Tarot's keyboard |
 
 All touches in these tests are simulated: they enter through the kernel's input
