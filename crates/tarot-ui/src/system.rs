@@ -122,6 +122,7 @@ pub fn show(ctx: &egui::Context, model: &ShellModel, layout: Layout, commands: &
                 SystemPage::Bluetooth => "Bluetooth",
                 SystemPage::Audio => "Sound",
                 SystemPage::Android => "Android apps",
+                SystemPage::ButtonsLights => "Buttons & lights",
                 _ => "Power & display",
             };
             ui.add_sized(
@@ -146,6 +147,7 @@ pub fn show(ctx: &egui::Context, model: &ShellModel, layout: Layout, commands: &
             SystemPage::Audio => super::audio::show(ui, model, layout, commands),
             SystemPage::Bluetooth => super::bluetooth::show(ui, model, commands),
             SystemPage::Android => android_controls(ui, model, commands),
+            SystemPage::ButtonsLights => super::buttons_lights::show(ui, model, commands),
             SystemPage::Wifi => {
                 if model.network_input.is_some() {
                     egui::ScrollArea::vertical()

@@ -186,6 +186,16 @@ pub fn items(model: &ShellModel) -> Vec<Item> {
         if model.android.available || model.android_apps().next().is_some() {
             rows.insert(4, Item::submenu("Android apps", Page(SystemPage::Android)));
         }
+        if model.buttons_lights.capabilities.any() {
+            let at = rows
+                .iter()
+                .position(|row| row.label == "Notifications")
+                .unwrap_or(rows.len());
+            rows.insert(
+                at,
+                Item::submenu("Buttons & lights", Page(SystemPage::ButtonsLights)),
+            );
+        }
         if model.lock_available {
             rows.push(Item::new("Lock", Lock));
         }

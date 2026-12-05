@@ -302,6 +302,7 @@ pub fn start(path: &Path, handle: &LoopHandle<'_, CalloopData>) -> Result<Contro
                 "dmabuf_enabled": state.dmabuf_global.is_some(),
                 "launch_feedback": state.shell.launch_feedback,
             });
+            response["flashlight"] = json!(state.shell.buttons_lights.flashlight_on);
             response["native_geometry"] = json!(state.space.elements().filter_map(|window| {
                 let id = window.user_data().get::<tarot_core::WindowId>()?;
                 let geometry = window.geometry();

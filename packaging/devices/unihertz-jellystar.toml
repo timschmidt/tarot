@@ -13,3 +13,15 @@ service = "pipewire"
 # kernel refuses to suspend with it held.
 [power]
 panel_off_before_sleep = true
+
+# The red key on the left side sends KEY_PROG1.
+[buttons]
+programmable = true
+
+# The rear flash in torch mode, through the port's tool for MediaTek's flash driver.
+[flashlight]
+command = "/usr/bin/jellystar-torch"
+
+[lights]
+notification = ["red", "green", "blue"]
+other = [{ name = "lampbelt", label = "Lamp belt" }]

@@ -7,6 +7,7 @@ pub mod app_menu;
 pub mod audio;
 pub mod authorization;
 pub mod bluetooth;
+pub mod buttons_lights;
 pub mod deck;
 pub mod design;
 pub mod display;
@@ -96,6 +97,8 @@ pub enum SystemPage {
     Activity,
     /// Android apps through Waydroid; offered only where Waydroid is set up.
     Android,
+    /// The programmable key, the lights and the flashlight; offered where a phone has them.
+    ButtonsLights,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -109,6 +112,7 @@ pub enum Command {
     RotationLock(bool),
     /// Keep Android started in the background (Waydroid).
     KeepAndroidReady(bool),
+    ButtonsLights(buttons_lights::Change),
     AndroidApp(android::AppAction),
     Lock,
     Home,
@@ -184,6 +188,10 @@ pub enum Effect {
     RotationLock(bool),
     /// Save the Android settings.
     AndroidSettings(android::Settings),
+    /// Keep the key, light and flashlight settings.
+    ButtonsLightsSettings(buttons_lights::Settings),
+    /// Switch the flashlight.
+    Flashlight(bool),
     /// Run a `waydroid session` command.
     AndroidSession(android::Session),
     /// Remove this package and its data.
@@ -245,6 +253,7 @@ pub struct ShellModel {
     pub audio_inhibition: audio::Inhibition,
     pub feedback: feedback::Snapshot,
     pub android: android::Snapshot,
+    pub buttons_lights: buttons_lights::Snapshot,
     pub media: media::Snapshot,
     pub volume_feedback: Option<audio::KeyFeedback>,
     pub network: network::Snapshot,
@@ -1011,6 +1020,24 @@ impl ShellModel {
             Command::RotationLock(locked) => {
                 self.rotation_locked = locked;
                 return vec![Effect::RotationLock(locked)];
+            }
+            Command::ButtonsLights(change) => {
+                let flashlight = match &change {
+                    buttons_lights::Change::Flashlight(on) => Some(*on),
+                    _ => None,
+                };
+                let mut effects = Vec::new();
+                if self.buttons_lights.change(change) {
+                    effects.push(Effect::ButtonsLightsSettings(
+                        self.buttons_lights.settings.clone(),
+                    ));
+                }
+                if let Some(on) = flashlight
+                    && self.buttons_lights.capabilities.flashlight
+                {
+                    effects.push(Effect::Flashlight(on));
+                }
+                return effects;
             }
             Command::KeepAndroidReady(enabled) => {
                 let android = &mut self.android;

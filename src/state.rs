@@ -75,6 +75,7 @@ pub struct Compositor {
     pub boot_settings: Option<crate::boot_settings::Server>,
     pub sleep_policy_settings: Option<crate::sleep_policy_settings::Server>,
     pub hardware: crate::hardware::State,
+    pub buttons_lights: crate::buttons_lights::State,
     pub locker: Option<crate::lock::ManagedLocker>,
     pub pointer_buttons: HashSet<u32>,
     pub suppressed_pointer_buttons: HashSet<u32>,
@@ -267,6 +268,7 @@ impl Compositor {
             boot_settings: None,
             sleep_policy_settings: None,
             hardware: Default::default(),
+            buttons_lights: Default::default(),
             locker: None,
             pointer_buttons: Default::default(),
             suppressed_pointer_buttons: Default::default(),
@@ -796,6 +798,12 @@ impl Compositor {
                     }
                     self.persist_display_preferences();
                 }
+                Effect::ButtonsLightsSettings(settings) => {
+                    if let Some(server) = &self.preferences {
+                        server.handle.buttons_lights(settings);
+                    }
+                }
+                Effect::Flashlight(on) => self.switch_flashlight(on),
                 Effect::AndroidSettings(settings) => {
                     if let Some(server) = &self.preferences {
                         server.handle.android(settings);

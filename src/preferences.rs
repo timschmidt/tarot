@@ -36,6 +36,8 @@ pub struct Preferences {
     pub feedback: tarot_core::feedback::Settings,
     #[serde(default)]
     pub android: tarot_core::android::Settings,
+    #[serde(default)]
+    pub buttons_lights: tarot_core::buttons_lights::Settings,
 }
 
 impl Default for Preferences {
@@ -48,6 +50,7 @@ impl Default for Preferences {
             launcher: None,
             feedback: tarot_core::feedback::Settings::default(),
             android: tarot_core::android::Settings::default(),
+            buttons_lights: tarot_core::buttons_lights::Settings::default(),
         }
     }
 }

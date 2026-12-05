@@ -26,6 +26,50 @@ pub struct Profile {
     pub display: Display,
     pub audio: Audio,
     pub power: Power,
+    pub buttons: Buttons,
+    pub flashlight: Flashlight,
+    pub lights: Lights,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Buttons {
+    /// The phone has a key of its own (KEY_PROG1) that the person may give actions.
+    pub programmable: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Flashlight {
+    /// A program that switches the flashlight, called with "on" or "off".
+    pub command: Option<std::path::PathBuf>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Lights {
+    /// The notification light's red, green and blue LEDs, by their names in /sys/class/leds.
+    pub notification: Vec<String>,
+    /// Other lights the person may switch.
+    pub other: Vec<Light>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Light {
+    pub name: String,
+    pub label: String,
+}
+
+/// LED names as the kernel gives them: no paths, nothing odd.
+pub fn plain_led_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-:.".contains(&b))
+        && name != "."
+        && name != ".."
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]

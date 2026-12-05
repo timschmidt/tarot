@@ -2,6 +2,7 @@
 pub mod audio;
 pub mod authorization;
 pub mod bluetooth;
+pub mod buttons_lights;
 pub mod contacts;
 pub mod controls;
 pub mod credentials;

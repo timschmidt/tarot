@@ -245,6 +245,27 @@ fn compositor_arguments(
     if profile.power.panel_off_before_sleep {
         args.push("--panel-off-before-sleep".into());
     }
+    if profile.buttons.programmable {
+        args.push("--programmable-key".into());
+    }
+    if let Some(command) = &profile.flashlight.command {
+        args.extend(["--flashlight-command".into(), command.as_os_str().into()]);
+    }
+    let names = |names: &[String]| names.iter().all(|name| tarot::device::plain_led_name(name));
+    if profile.lights.notification.len() == 3 && names(&profile.lights.notification) {
+        args.extend([
+            "--notification-light".into(),
+            profile.lights.notification.join(",").into(),
+        ]);
+    }
+    for light in &profile.lights.other {
+        if tarot::device::plain_led_name(&light.name) && !light.label.contains('=') {
+            args.extend([
+                "--light".into(),
+                format!("{}={}", light.name, light.label).into(),
+            ]);
+        }
+    }
     if let Some(path) = control {
         args.extend(["--control-socket".into(), path.as_os_str().into()]);
         args.extend(["--input-method-arg".into(), "--metadata".into()]);

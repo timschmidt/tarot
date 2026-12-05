@@ -5,6 +5,7 @@ mod audio_inhibit;
 mod authorization;
 mod bluetooth;
 mod boot_settings;
+mod buttons_lights;
 mod card_renderer;
 mod clock;
 mod control;
@@ -142,6 +143,18 @@ pub struct Options {
     /// sleep. For display drivers that keep the system awake while it is on.
     #[arg(long, requires = "sleep_coordination")]
     panel_off_before_sleep: bool,
+    /// The phone has a programmable key (KEY_PROG1).
+    #[arg(long)]
+    programmable_key: bool,
+    /// A program that switches the flashlight, given "on" or "off".
+    #[arg(long, value_name = "PATH")]
+    flashlight_command: Option<std::path::PathBuf>,
+    /// The notification light's red, green and blue LEDs, as RED,GREEN,BLUE.
+    #[arg(long, value_name = "RED,GREEN,BLUE")]
+    notification_light: Option<String>,
+    /// Another light the person may switch, as NAME=LABEL; repeatable.
+    #[arg(long = "light", value_name = "NAME=LABEL")]
+    lights: Vec<String>,
     /// Publish protected panel-off readiness to this GUI session's idle hint (opt-in).
     #[arg(long, requires = "sleep_coordination")]
     session_idle: bool,
@@ -273,6 +286,14 @@ fn main() -> Result<()> {
     };
     data.state.idle.policy = idle_policy;
     data.state.hardware.enabled = options.hardware_keys;
+    let (buttons_lights, capabilities) = buttons_lights::State::new(
+        options.programmable_key,
+        options.flashlight_command.clone(),
+        options.notification_light.as_deref(),
+        &options.lights,
+    );
+    data.state.buttons_lights = buttons_lights;
+    data.state.shell.buttons_lights.capabilities = capabilities;
     data.state.shell.display.panel_power_available = physical;
     // Reserve protection before either backend can render a normal scene.
     if options.lock_client.is_some() && !options.lock_probe_unlocked_start {
@@ -313,6 +334,7 @@ fn main() -> Result<()> {
         data.state.shell.display.idle = display.idle;
         data.state.shell.display.sleep = display.sleep;
         data.state.shell.android.keep_ready = server.initial.android.keep_ready;
+        data.state.shell.buttons_lights.settings = server.initial.buttons_lights.clone();
         data.state.shell.display.idle_configurable =
             options.idle_preferences && options.idle_lock_ms.is_none();
         if data.state.shell.display.idle_configurable {

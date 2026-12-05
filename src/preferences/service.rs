@@ -86,6 +86,9 @@ impl Handle {
     pub fn android(&self, settings: tarot_core::android::Settings) {
         self.change(|p| p.android = settings);
     }
+    pub fn buttons_lights(&self, settings: tarot_core::buttons_lights::Settings) {
+        self.change(|p| p.buttons_lights = settings);
+    }
 }
 
 pub struct Server {

@@ -45,6 +45,14 @@ impl Compositor {
         let InputEvent::Keyboard { event } = event else {
             return false;
         };
+        if self.buttons_lights.programmable_key
+            && tarot_core::buttons_lights::is_programmable_key(event.key_code().raw())
+        {
+            if !self.idle.seat_inactive {
+                self.programmable_key(event.state() == KeyState::Pressed);
+            }
+            return true;
+        }
         if let Some(action) = media::Action::from_xkb(event.key_code().raw()) {
             // Headset buttons control playback even while locked or dark,
             // without waking the display.
@@ -127,6 +135,7 @@ impl Compositor {
         if self.idle.seat_inactive {
             self.hardware.cancel();
         }
+        self.buttons_lights_tick();
         if self.hardware.volume_identity.is_some()
             && self.hardware.volume_identity != self.shell.audio.default_identity()
         {
@@ -179,6 +188,7 @@ impl Compositor {
             .deadline()
             .into_iter()
             .chain(self.hardware.feedback_until)
+            .chain(self.buttons_lights.deadline())
             .min()
             .and_then(|d| self.start_time.checked_add(d));
         if self.hardware.timer.as_ref().map(|(d, _)| *d) == deadline {
