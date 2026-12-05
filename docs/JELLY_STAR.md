@@ -40,8 +40,8 @@ with real fingers. That showed what the simulated ones had missed: Tarot dropped
 press that drifted by 0.7 mm, and the terminal took no swipes. Revision 98 fixes both
 and has not been tried by hand yet.
 
-Not checked yet: standby for hours and what it costs, real Wi-Fi association, calls
-answered and incoming calls, texts in either direction, switching from headphones
+Not checked yet: standby for hours and what it costs, real Wi-Fi association, incoming
+calls, a call answered at the other end, texts in either direction, switching from headphones
 to the speaker when they are pulled out, and daily battery life. Sound was measured
 at the sound server, not by ear.
 
