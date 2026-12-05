@@ -35,6 +35,7 @@ pub struct Tags {
     state: State,
     heard: Tasks<Heard>,
     wishes: Sender<Wish>,
+    reader: Option<std::thread::JoinHandle<()>>,
     composing: Option<(Kind, String)>,
 }
 
@@ -43,7 +44,7 @@ impl Tags {
         let heard = Tasks::new(ctx);
         let (wishes, wished) = channel();
         let reporter = heard.reporter();
-        std::thread::spawn(move || neard::run(&reporter, &wished));
+        let reader = std::thread::spawn(move || neard::run(&reporter, &wished));
         let store = Store::data("tags");
         Self {
             history: store.load(HISTORY),
@@ -51,6 +52,7 @@ impl Tags {
             state: State::Starting,
             heard,
             wishes,
+            reader: Some(reader),
             composing: None,
         }
     }
@@ -119,6 +121,7 @@ impl Tags {
     }
 
     fn radar(ui: &mut egui::Ui, text: &str) {
+        kit::report::said(ui.ctx(), text);
         ui.vertical_centered(|ui| {
             ui.add_space(24.0);
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(150.0), Sense::hover());
@@ -154,6 +157,14 @@ fn open(ctx: &egui::Context, address: &str) {
 }
 
 impl App for Tags {
+    /// The reader goes off with the app; it would keep searching otherwise.
+    fn closing(&mut self) {
+        self.wishes = channel().0;
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
+    }
+
     fn update(&mut self, ctx: &egui::Context, icon: egui::TextureId) {
         self.listen(ctx);
         let composing = self.composing.is_some();

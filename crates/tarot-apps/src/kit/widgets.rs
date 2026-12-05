@@ -684,6 +684,8 @@ pub fn field(ui: &mut Ui, text: &mut String, hint: &str, glyph: Option<Glyph>) -
 
 /// What a page without content says, and why.
 pub fn empty(ui: &mut Ui, glyph: Glyph, title: &str, text: &str) {
+    super::report::said(ui.ctx(), title);
+    super::report::said(ui.ctx(), text);
     ui.vertical_centered(|ui| {
         ui.add_space((ui.available_height() * 0.22).min(120.0));
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(72.0), Sense::hover());
@@ -769,6 +771,7 @@ pub(super) fn show_notice(ctx: &Context) {
         return;
     }
     ctx.request_repaint_after(Duration::from_secs_f64(left));
+    super::report::said(ctx, &text);
     egui::Area::new(id)
         .order(egui::Order::Tooltip)
         .interactable(false)

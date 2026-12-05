@@ -18,7 +18,7 @@ trap 'rm -f "$tarot_transfer"' EXIT INT TERM
 ssh "$@" 'cd / && tar -chf - lib/ld-musl-aarch64.so.1 usr/lib/libxkbcommon.so* usr/lib/libgcc_s.so* \
     usr/lib/libgbm.so* usr/lib/libinput.so* usr/lib/libseat.so* usr/lib/libudev.so* usr/lib/libdrm.so* \
     usr/lib/libwayland-client.so* usr/lib/libwayland-egl.so* usr/lib/libffi.so* \
-    usr/lib/libpulse.so* usr/lib/pulseaudio/libpulsecommon-*.so* \
+    usr/lib/libpulse.so* usr/lib/libpulse-simple.so* usr/lib/pulseaudio/libpulsecommon-*.so* \
     lib/libmtdev.so* lib/libevdev.so* usr/include usr/lib/pkgconfig usr/share/pkgconfig' > "$tarot_transfer"
 tar -C "$tarot_sdk" -xf "$tarot_transfer"
 ssh "$@" 'set -eu

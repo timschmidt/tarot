@@ -23,6 +23,19 @@ pub fn control(response: &Response, name: &str) {
     }
 }
 
+/// Something the window says that is not a control, such as a notice.
+pub fn said(ctx: &Context, what: &str) {
+    if REPORT.is_some() {
+        ctx.data_mut(|data| {
+            let controls: &mut Controls = data.get_temp_mut_or_default(id("now"));
+            controls.push((
+                format!("said: {what}"),
+                Rect::from_min_size(Default::default(), [1.0, 1.0].into()),
+            ));
+        });
+    }
+}
+
 pub fn write(ctx: &Context) {
     let Some(path) = &*REPORT else { return };
     let controls: Controls = ctx

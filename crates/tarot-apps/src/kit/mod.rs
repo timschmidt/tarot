@@ -1,7 +1,7 @@
 //! What every app shares: its window, the packet's look, background work and files.
 pub mod glyph;
 pub mod pictures;
-mod report;
+pub mod report;
 pub mod store;
 pub mod widgets;
 pub mod work;

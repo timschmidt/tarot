@@ -125,9 +125,12 @@ fn wish_of(record: &Record) -> HashMap<&'static str, Value<'_>> {
 /// Keep the reader on while the app is open; `wishes` ends when the app does.
 pub fn run(reporter: &Reporter<Heard>, wishes: &Receiver<Wish>) {
     if let Err(error) = serve(reporter, wishes) {
+        eprintln!("NFC: {error:#}");
         let reason = format!("{error:#}");
-        let reason = if reason.contains("ServiceUnknown") || reason.contains("AccessDenied") {
-            "This phone has no NFC, or it may not be used".into()
+        let reason = if reason.contains("ServiceUnknown") {
+            "This phone has no NFC service.".into()
+        } else if reason.contains("AccessDenied") {
+            format!("This account may not use NFC. ({reason})")
         } else {
             reason
         };
