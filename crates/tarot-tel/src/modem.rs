@@ -301,6 +301,6 @@ impl Modem {
         let sms: OwnedObjectPath = messaging.call("Create", &(wish,))?;
         let sent: Result<(), zbus::Error> = self.proxy(sms.as_str(), SMS)?.call("Send", &());
         let _ = self.delete_sms(sms.as_str());
-        Ok(sent.context("The message was not sent")?)
+        sent.context("The message was not sent")
     }
 }

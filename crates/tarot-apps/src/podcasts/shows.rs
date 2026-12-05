@@ -294,7 +294,9 @@ pub fn download(
 ) -> Result<bool> {
     ensure!(!target.exists(), "{} is here already", target.display());
     fs::create_dir_all(target.parent().context("no folder")?)?;
-    let part = target.with_added_extension("part");
+    let mut part = target.as_os_str().to_owned();
+    part.push(".part");
+    let part = PathBuf::from(part);
     let mut file = OpenOptions::new().create(true).append(true).open(&part)?;
     let have = file.metadata()?.len();
     let mut shown = -1.0;

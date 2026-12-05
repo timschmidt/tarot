@@ -107,6 +107,19 @@ impl Desk {
         }
     }
 
+    /// A chat message: the sender is named as the chat network names them.
+    pub fn chat(&self, from: &str, network: &str, text: &str) {
+        let hints = HashMap::from([("category", Value::from("im.received"))]);
+        let title = format!("{from} · {network}");
+        self.notify(
+            "org.tarot.Messages",
+            &title,
+            text,
+            &["default", "Show"],
+            hints,
+        );
+    }
+
     pub fn say(&self, summary: &str, body: &str) {
         self.notify(APP, summary, body, &[], HashMap::new());
     }

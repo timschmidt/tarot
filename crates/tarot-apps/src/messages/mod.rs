@@ -1,5 +1,6 @@
 //! Conversations by text message, and by chat accounts through the phone service.
 use crate::{
+    chat,
     kit::{self, App, Command, Glyph, Header, Identity, Row, Store},
     tel::{
         contacts::Book,
@@ -29,6 +30,14 @@ pub struct Thread {
 }
 
 impl Thread {
+    fn sms(peer: String) -> Self {
+        Self {
+            service: "sms".into(),
+            account: String::new(),
+            peer,
+        }
+    }
+
     fn of(message: &Message) -> Self {
         Self {
             service: message.service.clone(),
@@ -56,6 +65,57 @@ enum Page {
     List,
     Thread(Thread),
     New(String),
+    Accounts,
+    AddAccount(Form),
+}
+
+/// A chat account being added.
+#[derive(Default)]
+struct Form {
+    protocol: String,
+    user: String,
+    password: String,
+}
+
+/// What the phone service holds of chat, looked at now and then.
+#[derive(Default)]
+struct Chats {
+    accounts: Vec<chat::Account>,
+    protocols: Vec<(String, String)>,
+    trouble: Option<String>,
+    looked: Option<std::time::Instant>,
+}
+
+impl Chats {
+    fn look(&mut self) {
+        if self.looked.is_some_and(|at| at.elapsed().as_secs() < 2) {
+            return;
+        }
+        self.looked = Some(std::time::Instant::now());
+        match chat::accounts() {
+            Ok(accounts) => {
+                self.accounts = accounts;
+                self.trouble = None;
+                if self.protocols.is_empty() {
+                    self.protocols = chat::protocols().unwrap_or_default();
+                }
+            }
+            Err(error) => {
+                self.accounts.clear();
+                self.trouble = Some(format!("{error:#}"));
+            }
+        }
+    }
+}
+
+/// How a chat account is doing, in words.
+fn state(account: &chat::Account) -> &'static str {
+    match account.state.as_str() {
+        "connected" => "Connected",
+        "connecting" => "Connecting…",
+        "failed" => "Cannot connect",
+        _ => "Not connected",
+    }
 }
 
 pub struct Messages {
@@ -69,6 +129,9 @@ pub struct Messages {
     line: Connection,
     /// What is on its way, until the modem says it went.
     sending: Option<Message>,
+    chats: Chats,
+    /// The chat account to remove, once the person says so.
+    removing: Option<chat::Account>,
 }
 
 impl Messages {
@@ -92,6 +155,8 @@ impl Messages {
             draft: String::new(),
             line: Connection::open(ctx),
             sending: None,
+            chats: Chats::default(),
+            removing: None,
         }
     }
 
@@ -188,7 +253,7 @@ impl Messages {
                     text = format!("You: {text}");
                 }
                 if thread.service != "sms" {
-                    text = format!("{} · {text}", thread.service);
+                    text = format!("{} · {text}", chat::network(&thread.service));
                 }
                 let when = kit::when(last.at, &now);
                 let row = Row::new(&name)
@@ -264,6 +329,7 @@ impl Messages {
     }
 
     fn new_message(&mut self, ctx: &egui::Context, mut to: String) {
+        self.chats.look();
         let mut chosen = None;
         egui::TopBottomPanel::top("to")
             .frame(egui::Frame::NONE.fill(kit::PAGE))
@@ -278,7 +344,30 @@ impl Messages {
                         )
                         .clicked()
                     {
-                        chosen = Some(number);
+                        chosen = Some(Thread::sms(number));
+                    }
+                    // Chat names have no spaces: ann@example.org, or an IRC nick.
+                    let peer = to.trim();
+                    if !peer.is_empty() && !peer.contains(' ') && dialable(peer).is_none() {
+                        for account in self
+                            .chats
+                            .accounts
+                            .iter()
+                            .filter(|account| account.state == "connected")
+                        {
+                            let label = format!(
+                                "Write to {peer} on {} ({})",
+                                chat::network(&account.protocol),
+                                account.user
+                            );
+                            if kit::button(ui, &label, kit::Tone::Plain).clicked() {
+                                chosen = Some(Thread {
+                                    service: account.protocol.clone(),
+                                    account: account.user.clone(),
+                                    peer: peer.to_owned(),
+                                });
+                            }
+                        }
                     }
                 });
             });
@@ -298,19 +387,134 @@ impl Messages {
                         .show(ui, (&person.file, at))
                         .opened
                     {
-                        chosen = Some(number.clone());
+                        chosen = Some(Thread::sms(number.clone()));
                     }
                 }
             }
         });
         self.page = match chosen {
-            Some(peer) => Page::Thread(Thread {
-                service: "sms".into(),
-                account: String::new(),
-                peer,
-            }),
+            Some(thread) => Page::Thread(thread),
             None => Page::New(to),
         };
+    }
+
+    fn accounts(&mut self, ctx: &egui::Context) {
+        self.chats.look();
+        if kit::footer(ctx, &[Command::new(Glyph::Plus, "Add account")]) == Some(0) {
+            self.page = Page::AddAccount(Form::default());
+            return;
+        }
+        if let Some(account) = self.removing.clone() {
+            let question = format!("Remove {}?", account.user);
+            match kit::confirm(ctx, &question, "Its messages stay here.", "Remove") {
+                Some(true) => {
+                    if let Err(error) = chat::remove(&account.protocol, &account.user) {
+                        kit::notice(ctx, format!("{error:#}"));
+                    }
+                    self.removing = None;
+                    self.chats.looked = None;
+                }
+                Some(false) => self.removing = None,
+                None => {}
+            }
+        }
+        let accounts = self.chats.accounts.clone();
+        let trouble = self.chats.trouble.clone();
+        kit::scroll(ctx, "accounts", |ui| {
+            kit::section(ui, "Chat accounts");
+            let words = match (&trouble, accounts.is_empty()) {
+                (Some(trouble), _) => Some(trouble.clone()),
+                (None, true) => {
+                    Some("Add an XMPP, IRC or other chat account with the plus below.".into())
+                }
+                (None, false) => None,
+            };
+            if let Some(words) = words {
+                kit::inset(ui, |ui| {
+                    ui.label(egui::RichText::new(words).color(kit::MUTED))
+                });
+            }
+            for account in accounts {
+                let under = format!("{} · {}", chat::network(&account.protocol), state(&account));
+                let touch = Row::new(&account.user)
+                    .subtitle(&under)
+                    .glyph(Glyph::Message)
+                    .warning(account.state == "failed")
+                    .command(Glyph::Trash, "Remove")
+                    .show(ui, (&account.protocol, &account.user));
+                if touch.command {
+                    self.removing = Some(account);
+                }
+            }
+        });
+        ctx.request_repaint_after(std::time::Duration::from_secs(2));
+    }
+
+    fn add_account(&mut self, ctx: &egui::Context, mut form: Form) {
+        self.chats.look();
+        if form.protocol.is_empty()
+            && let Some((first, _)) = self
+                .chats
+                .protocols
+                .iter()
+                .find(|(id, _)| id == "prpl-jabber")
+                .or(self.chats.protocols.first())
+        {
+            form.protocol = first.clone();
+        }
+        let protocols = self.chats.protocols.clone();
+        let mut added = false;
+        kit::scroll(ctx, "add", |ui| {
+            kit::section(ui, "Kind of account");
+            if protocols.is_empty() {
+                let words = self
+                    .chats
+                    .trouble
+                    .clone()
+                    .unwrap_or_else(|| "Chat is starting…".into());
+                kit::inset(ui, |ui| {
+                    ui.label(egui::RichText::new(words).color(kit::MUTED))
+                });
+            }
+            for (id, name) in &protocols {
+                if Row::new(name)
+                    .marked(form.protocol == *id)
+                    .show(ui, id)
+                    .opened
+                {
+                    form.protocol = id.clone();
+                }
+            }
+            kit::section(ui, "Sign in");
+            kit::inset(ui, |ui| {
+                let hint = match form.protocol.as_str() {
+                    "prpl-jabber" => "you@example.org",
+                    "prpl-irc" => "nick@irc.libera.chat",
+                    _ => "User name",
+                };
+                kit::field(ui, &mut form.user, hint, Some(Glyph::Person));
+                ui.add_space(8.0);
+                kit::secret_field(ui, &mut form.password, "Password");
+                ui.add_space(12.0);
+                let ready = !form.protocol.is_empty() && !form.user.trim().is_empty();
+                let add = ui
+                    .add_enabled_ui(ready, |ui| kit::button(ui, "Add account", kit::Tone::Go))
+                    .inner;
+                kit::named(&add, "Add account");
+                if add.clicked() {
+                    match chat::add(&form.protocol, form.user.trim(), &form.password) {
+                        Ok(()) => added = true,
+                        Err(error) => kit::notice(ui.ctx(), format!("{error:#}")),
+                    }
+                }
+            });
+        });
+        if added {
+            self.chats.looked = None;
+            self.page = Page::Accounts;
+        } else {
+            self.page = Page::AddAccount(form);
+        }
     }
 }
 
@@ -371,8 +575,8 @@ impl App for Messages {
                 if let Err(error) = &result {
                     kit::notice(ctx, error.clone());
                 }
-                // Chats are written down by the service that sends them.
-                if message.service == "sms" && self.journal.add(&message).is_err() {
+                // Whoever sends writes it down; the phone service writes what arrives.
+                if self.journal.add(&message).is_err() {
                     kit::notice(ctx, "The message is not kept");
                 }
             }
@@ -385,6 +589,8 @@ impl App for Messages {
             Page::List => IDENTITY.name.to_owned(),
             Page::Thread(thread) => self.name(thread),
             Page::New(_) => "New message".into(),
+            Page::Accounts => "Chat accounts".into(),
+            Page::AddAccount(_) => "Add account".into(),
         };
         let back = !matches!(self.page, Page::List);
         if kit::header(
@@ -398,14 +604,21 @@ impl App for Messages {
         )
         .back
         {
-            self.page = Page::List;
+            self.page = match self.page {
+                Page::AddAccount(_) => Page::Accounts,
+                _ => Page::List,
+            };
         }
         match std::mem::replace(&mut self.page, Page::List) {
             Page::List => {
-                if kit::footer(ctx, &[Command::new(Glyph::Pencil, "New message")]) == Some(0) {
-                    self.page = Page::New(String::new());
-                } else {
-                    self.list(ctx);
+                let commands = [
+                    Command::new(Glyph::Pencil, "New message"),
+                    Command::new(Glyph::Person, "Chat accounts"),
+                ];
+                match kit::footer(ctx, &commands) {
+                    Some(0) => self.page = Page::New(String::new()),
+                    Some(_) => self.page = Page::Accounts,
+                    None => self.list(ctx),
                 }
             }
             Page::Thread(thread) => {
@@ -415,6 +628,11 @@ impl App for Messages {
                 }
             }
             Page::New(to) => self.new_message(ctx, to),
+            Page::Accounts => {
+                self.page = Page::Accounts;
+                self.accounts(ctx);
+            }
+            Page::AddAccount(form) => self.add_account(ctx, form),
         }
         // The service writes what arrives; look for it now and then.
         ctx.request_repaint_after(std::time::Duration::from_secs(2));

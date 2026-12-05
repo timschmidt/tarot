@@ -1,0 +1,25 @@
+# tarot-purple is GPL like libpurple, so it is a package of its own, apart from Tarot.
+pkgname=tarot-purple
+pkgver=0.1.0
+pkgrel=0
+pkgdesc="Chat accounts for Tarot's Messages, through libpurple"
+url="https://github.com/timschmidt/tarot"
+arch="all"
+license="GPL-2.0-or-later"
+# XMPP is the open chat network most people can join; other purple-* plugins add more.
+depends="libpurple purple-xmpp"
+makedepends="pidgin-dev json-glib-dev"
+source="tarot-purple.c"
+options="!check" # test-purple.py needs a network namespace; scripts/test-purple.sh runs it.
+
+build() {
+	${CC:-cc} $CFLAGS -Wall -Wextra -Werror "$srcdir/tarot-purple.c" -o tarot-purple \
+		$(pkg-config --cflags --libs purple json-glib-1.0) $LDFLAGS
+}
+
+package() {
+	install -Dm755 tarot-purple "$pkgdir/usr/libexec/tarot-purple"
+}
+sha512sums="
+09033b13173a9295443d352a3ad56d536f08432f5e484fc925a5c0ec0b77bf7db5562b2fdfd78283cd2a0f04016ce3b764349a773ecf67c52276c1e13b0e8207  tarot-purple.c
+"

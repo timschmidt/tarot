@@ -13,7 +13,9 @@ use std::{
 };
 use zbus::blocking::{Connection, MessageIterator, Proxy};
 
+mod chat;
 mod desk;
+pub use chat::network;
 use desk::Desk;
 
 /// What happened to a call while it lasted.
@@ -32,6 +34,9 @@ pub fn run() -> Result<()> {
         eprintln!("The phone service is running already");
         return Ok(());
     }
+    session
+        .object_server()
+        .at(chat::PATH, chat::Server(chat::Chat::start(&session)))?;
     let desk = Desk::new(&session);
     let actions = desk.actions()?;
     loop {

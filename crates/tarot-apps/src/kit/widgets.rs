@@ -643,6 +643,21 @@ pub fn button_sized(
 
 /// One line of text to fill in, in the packet's rounded field.
 pub fn field(ui: &mut Ui, text: &mut String, hint: &str, glyph: Option<Glyph>) -> Response {
+    text_field(ui, text, hint, glyph, false)
+}
+
+/// A field whose text is shown as dots, for passwords.
+pub fn secret_field(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
+    text_field(ui, text, hint, None, true)
+}
+
+fn text_field(
+    ui: &mut Ui,
+    text: &mut String,
+    hint: &str,
+    glyph: Option<Glyph>,
+    secret: bool,
+) -> Response {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
     let fill = Color32::from_rgb(208, 215, 202);
     ui.painter().rect(
@@ -678,7 +693,8 @@ pub fn field(ui: &mut Ui, text: &mut String, hint: &str, glyph: Option<Glyph>) -
         .font(FontId::proportional(17.0))
         .frame(false)
         .vertical_align(egui::Align::Center)
-        .margin(egui::Margin::ZERO);
+        .margin(egui::Margin::ZERO)
+        .password(secret);
     ui.put(inner, edit)
 }
 

@@ -253,7 +253,7 @@ impl App for Radio {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         let size = vec2(width, 52.0);
-                        let mut key = |ui: &mut egui::Ui, glyph, name: &str, tone| {
+                        let key = |ui: &mut egui::Ui, glyph, name: &str, tone| {
                             let response = kit::button_sized(
                                 ui,
                                 size,
