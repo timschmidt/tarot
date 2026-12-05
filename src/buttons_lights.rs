@@ -121,6 +121,16 @@ impl Compositor {
         self.apply_effects(effects);
     }
 
+    /// A flashlight gesture the phone recognised itself (a double chop on the
+    /// Jelly Star's sensor hub): toggle the flashlight, locked or not.
+    pub fn flashlight_gesture(&mut self) {
+        if !self.shell.buttons_lights.capabilities.flashlight {
+            return;
+        }
+        let on = !self.shell.buttons_lights.flashlight_on;
+        self.apply_while_locked(Command::ButtonsLights(Change::Flashlight(on)));
+    }
+
     fn key_gesture(&mut self, gesture: buttons_lights::Gesture) {
         let action = self.shell.buttons_lights.settings.key.action(gesture);
         if self.locked() && !action.while_locked() {

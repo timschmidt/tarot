@@ -64,15 +64,18 @@ the phone asleep. A detector running on the application processor, which needs t
 phone awake, is not wanted; one was written and tested against synthetic motion, then
 removed unmerged.
 
-On the Jelly Star that cannot be done today. The accelerometer and gyroscope are a
-Senodia SH5001 owned by MediaTek's sensor hub (SCP), which runs vendor firmware; the
-application processor reaches the IMU only through the hub. The factory sensor list
-(the port's `stock-inventory/hardware/sensors.txt`) shows the hub's wake-up sensors:
-significant motion, tilt, Android's wake gesture and a waking step detector. None is a
-chop, and there is no interface for loading another classifier into the hub. Getting
-there would mean replacing or extending the SCP firmware, or finding a programmable
-gesture engine in the SH5001 that the hub exposes, which its public documentation does
-not show.
+With MediaTek's firmware on the hub, that cannot be done: the accelerometer and
+gyroscope are a Senodia SH5001 owned by the sensor hub (SCP), and its vendor firmware
+recognises no chop. So the hub got firmware of our own:
+[mtk-sensorhub](https://github.com/timschmidt/mtk-sensorhub), in Rust with Embassy.
+It recognises a double chop on the hub (two sharp swings 150–700 ms apart, from the
+linear acceleration it computes) and reports it as a wake-up event. The port's IIO
+driver turns that into `KEY_LIGHTS_TOGGLE` on a wake-capable input device,
+`jellystar-gestures`, and Tarot toggles the flashlight on it, locked or not.
+
+Not yet checked: double chops by a hand, so the thresholds are first guesses, and
+waking from deep sleep. The hub samples the IMU at 50 Hz while the gesture is on;
+the SH5001's own motion interrupt could let it sleep longer.
 
 The flashlight itself is done: the programmable key switches it, from the device menu's
 Buttons & lights page, while locked too.

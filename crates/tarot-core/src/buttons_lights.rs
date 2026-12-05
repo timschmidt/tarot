@@ -254,6 +254,12 @@ pub fn is_programmable_key(xkb_code: u32) -> bool {
     xkb_code == 148 + 8
 }
 
+/// KEY_LIGHTS_TOGGLE, which a phone sends for a flashlight gesture (the Jelly
+/// Star's open sensor hub firmware, on a double chop), with XKB's offset.
+pub fn is_flashlight_gesture_key(xkb_code: u32) -> bool {
+    xkb_code == 0x21e + 8
+}
+
 /// Turns the programmable key's presses and releases into gestures.
 #[derive(Debug, Default)]
 pub struct Clicks {
@@ -337,6 +343,12 @@ impl Clicks {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn flashlight_gesture_key_is_lights_toggle() {
+        assert!(super::is_flashlight_gesture_key(0x21e + 8));
+        assert!(!super::is_flashlight_gesture_key(148 + 8));
+    }
+
     use super::*;
 
     fn ms(value: u64) -> Duration {

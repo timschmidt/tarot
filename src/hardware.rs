@@ -53,6 +53,12 @@ impl Compositor {
             }
             return true;
         }
+        if tarot_core::buttons_lights::is_flashlight_gesture_key(event.key_code().raw()) {
+            if event.state() == KeyState::Pressed && !self.idle.seat_inactive {
+                self.flashlight_gesture();
+            }
+            return true;
+        }
         if let Some(action) = media::Action::from_xkb(event.key_code().raw()) {
             // Headset buttons control playback even while locked or dark,
             // without waking the display.
