@@ -72,8 +72,9 @@ Checked on December 5, 2026, with Tarot r99:
 - **Radio:** tunes and streams with signal strength. At the desk only noise came
   in.
 - **Chat:** passes `tests/phone_chat_replay.py`.
-- **Phone, Messages:** they find the phone's telephony service. The modem does not
-  register on the network yet, a fault of the port, so no real call or text has
-  been made.
+- **Phone, Messages:** the phone registers on T-Mobile's LTE with IMS. A call out
+  rings the other phone and hangs up through the same interface the Phone app
+  uses. A text reaches the network, which answers that the test SIM's plan does
+  not include the service; receiving calls and texts has not been tried yet.
 - **Firefox:** installed with `mobile-config-firefox`, which fits it to small
   screens. It opens as a card and types with Tarot's keyboard.

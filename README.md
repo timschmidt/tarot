@@ -49,8 +49,8 @@ intended look, including screens that are not built yet.
   [swiping whole words](docs/GESTURE_TYPING.md).
 - **Tarot's own apps.** Phone, Messages (texts and chat accounts), Contacts,
   Camera, Music, Podcasts, FM Radio, a universal infrared Remote and NFC Tags.
-  Calls and texts have so far been made only with a stand-in modem
-  ([details](docs/APPS.md)).
+  On the Jelly Star a call goes out over VoLTE; texts are still being
+  worked on ([details](docs/APPS.md)).
 - **Notifications and media.** A standard freedesktop notification server with
   banners, a dashboard, actions, do-not-disturb and preview hiding, plus
   play/pause and track controls for any MPRIS media player.

@@ -14,8 +14,9 @@ list and the messages. The lock screen answers, declines and ends calls without 
 unlock. Messages holds texts and chats together: chat accounts work through
 libpurple, in a separate GPL helper, `tarot-purple`. On the Jelly Star, music,
 podcasts, the camera, the FM radio, infrared, NFC and a chat account work from
-Tarot. Calls and texts pass against a stand-in modem; on the phone they wait for
-the port's modem to register on the network. Firefox is installed there too.
+Tarot. Calls and texts pass against a stand-in modem. On the phone, a fix in the
+port got the modem onto the network: a VoLTE call goes out, and texts reach the
+network, which refuses them for the test SIM. Firefox is installed there too.
 [What each app does and what has been checked](APPS.md).
 
 **Typing with real fingers** (revision 98). The first use of the Jelly Star's own touchscreen showed faults that simulated touches had missed. A key was dropped when the finger drifted by 6 units, 0.7 mm on that panel, or rested for 0.8 seconds; only letters in ordinary text fields were exempt, not passwords, terminals, Space or Enter. A second finger that landed before the first had lifted cancelled both. Keys are now typed wherever the finger lifts near them, and overlapping thumbs type in order, on the lock screen too. Words can also be swiped in terminals. [Details](GESTURE_TYPING.md#taps).
