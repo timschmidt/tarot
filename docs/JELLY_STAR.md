@@ -28,7 +28,10 @@ r80, except for the sleep, which needs the cable out
 | Typing | Pass with simulated touches that drift by a millimetre and overlap, and with swiped words, in Just type and the terminal (Tarot r98, [result](recordings/jellystar/result-finger-typing.json)) |
 | Power key | Panel off and locked, then on; unlock works again |
 | Sleep on battery | Lock, panel off, 24.7 seconds in hardware suspend, woken by the clock, still locked, unlock works |
-| Rotation sensor | Reports through iio-sensor-proxy. Device package r81 corrects its axes, which turned the screen upside down; not yet seen with the phone in hand |
+| Rotation sensor | Reports through iio-sensor-proxy. Device package r81 corrects its axes, which turned the screen upside down |
+| Wi-Fi, Bluetooth | Wi-Fi scans (17 networks seen) and Bluetooth discovers devices (4 seen); neither has joined anything yet |
+| Tarot's apps | Music, Podcasts, Camera, Radio, Remote, Tags and chat work; calls and texts wait for the modem ([details](APPS.md#on-the-jelly-star)) |
+| Firefox | Opens as a card, fitted to the small screen by `mobile-config-firefox`, and types with Tarot's keyboard |
 
 All touches in these tests are simulated: they enter through the kernel's input
 layer, as a second touchscreen. The owner has unlocked the phone and opened a terminal
@@ -37,8 +40,15 @@ press that drifted by 0.7 mm, and the terminal took no swipes. Revision 98 fixes
 and has not been tried by hand yet.
 
 Not checked yet: standby for hours and what it costs, real Wi-Fi association, calls
-and SMS, the camera, and daily battery life. Sound was measured at the speaker's
-output stream, not by ear.
+and SMS (the modem does not register on the network yet), switching from headphones
+to the speaker when they are pulled out, and daily battery life. Sound was measured
+at the sound server, not by ear.
+
+Once, during an app test on December 5, the kernel stopped in
+`snd_pcm_format_set_silence`: it was writing silence into a playback buffer in
+audio SRAM, which faults. The port's sound configuration already keeps the main
+playback buffer out of SRAM for this reason. The saved log does not say which
+program asked for the silence, and the same test passed four times afterwards.
 
 The kernel refuses suspend while USB is attached. The port's
 `diagnostics/suspend-stages.sh` runs every phase except the hardware's own sleep

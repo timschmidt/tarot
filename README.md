@@ -47,6 +47,10 @@ intended look, including screens that are not built yet.
 - **Tarot's own on-screen keyboard.** A trusted Rust keyboard types into apps,
   terminals (with Ctrl/Alt and arrows) and password fields, by tapping or by
   [swiping whole words](docs/GESTURE_TYPING.md).
+- **Tarot's own apps.** Phone, Messages (texts and chat accounts), Contacts,
+  Camera, Music, Podcasts, FM Radio, a universal infrared Remote and NFC Tags.
+  Calls and texts have so far been made only with a stand-in modem
+  ([details](docs/APPS.md)).
 - **Notifications and media.** A standard freedesktop notification server with
   banners, a dashboard, actions, do-not-disturb and preview hiding, plus
   play/pause and track controls for any MPRIS media player.
@@ -137,6 +141,7 @@ scope and acceptance criteria.
 - [Architecture](docs/ARCHITECTURE.md) and [interaction design](docs/INTERACTION_DESIGN.md)
 - [Design application](docs/DESIGN_APPLICATION.md): how the Nocturne packet maps to the implementation
 - [Building](docs/BUILDING.md), [packaging](docs/PACKAGING.md) and [testing](docs/TESTING.md)
+- [Tarot's apps](docs/APPS.md): Phone, Messages, Camera, Music and the rest
 - [Jelly Star](docs/JELLY_STAR.md): setup and status on the second phone
 - [Device baseline](docs/DEVICE_BASELINE.md) and [research notes](docs/RESEARCH.md)
 

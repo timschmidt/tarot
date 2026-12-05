@@ -1,0 +1,79 @@
+# Tarot's apps
+
+Tarot ships its own phone apps, written in Rust with egui and drawn from the
+[design packet](DESIGN_APPLICATION.md): a header with the app's icon, a pill of
+commands at the foot, rows, tabs and fields. All of them are one program,
+`tarot-apps`, packaged as `tarot-apps`. The name it is started by chooses the app
+(`tarot-music`, `tarot-phone`, …), or the first argument does (`tarot-apps music`).
+
+| App | What it does | What it needs from the phone |
+| --- | --- | --- |
+| Phone | Keypad, recent calls, contacts, the call screen with speaker, mute and tones; opens `tel:` links | ModemManager's voice interface; CallAudio for speaker and microphone |
+| Messages | Texts and chats in one list of conversations; chat accounts; opens `sms:` links, with `?body=` | ModemManager's messaging interface; `tarot-purple` for chat |
+| Contacts | The address book as vCard files; opens `.vcf` files | Nothing |
+| Camera | Finder, photos with the right way up written in, video, front and rear, flash | A camera service on a socket; the Jelly Star's is in its port |
+| Music | Library of `~/Music` by artist and album, queue, shuffle and repeat; MPRIS | ffmpeg; PulseAudio or PipeWire |
+| Podcasts | Search, follow, download to `~/Podcasts`, play with resume; MPRIS | Internet; ffmpeg; PulseAudio or PipeWire |
+| Radio | FM by tenths or whole megahertz, kept stations, station names and signal | A radio service on a socket; the Jelly Star's is in its port. Headphones are the antenna |
+| Remote | A universal infrared remote: 1,762 devices and 33,598 buttons from Flipper-IRDB (CC0), 14 protocols | A LIRC transmitter (`/dev/lirc*`) |
+| Tags | Read NFC tags, write text and links to them | neard |
+
+Podcast search asks Apple's public iTunes directory, the one most podcast apps use.
+Nothing else leaves the phone except the downloads and the chat accounts you add.
+
+## The phone service
+
+`tarot-apps service` runs from login to logout without a window, from an
+[autostart](../packaging/apps/org.tarot.PhoneService.desktop) entry that Tarot
+starts even while the screen is locked. It rings and vibrates through feedbackd
+for calls, pauses music players, notifies with Answer and Decline, and keeps the
+call list and every message in JSON lines under `~/.local/share/tarot-phone` and
+`~/.local/share/tarot-messages`. A text is taken off the SIM once it is kept.
+
+The lock screen answers, declines and ends calls itself, without an unlock, through
+the same modem client (the `tarot-tel` crate). Nothing else of the phone becomes
+reachable from it.
+
+## Chat accounts
+
+libpurple is GPL, so it lives in a program of its own, `tarot-purple`
+([source](../helpers/purple/tarot-purple.c)), packaged apart from Tarot under
+GPL-2.0-or-later. The phone service runs it and talks to it in JSON lines, keeps
+what arrives with the texts, and offers it to Messages on the session bus as
+`org.tarot.Chat` (`Protocols`, `Accounts`, `Add`, `Remove`, `Send`). The package
+brings XMPP; other `purple-*` plugins add their networks. Accounts and their
+passwords are kept by libpurple, as Pidgin keeps them, in a folder only the user
+can read. When libpurple asks a question, such as whether to trust an unknown
+certificate, the careful answer is given and the question is shown as a
+notification.
+
+`scripts/build-purple-package.sh` builds the package for aarch64 in an Alpine
+container (an x86 host needs qemu-user).
+
+## Checks
+
+| Where | Test | What it shows |
+| --- | --- | --- |
+| Host | `cargo test -p tarot-apps -p tarot-tel` | Decoders, feeds, infrared encodings, vCards, numbers, links, EXIF orientation |
+| Host, nested Tarot | `tests/apps_nested_replay.py` | Phone, Messages and Contacts against a stand-in ModemManager and CallAudio, with the phone service: calls out, in and missed, the speaker, the call list, texts in and out |
+| Host, container | `scripts/test-purple.sh` | `tarot-purple` against a stand-in IRC server |
+| Phone | `tests/phone_apps_replay.py` | Music and Podcasts are heard at the sound server, with MPRIS; Remote drives the transmitter; Tags switches the reader on and off |
+| Phone | `tests/phone_chat_replay.py` | A chat account connects, a message in is kept and shown, a word swiped in Messages goes out |
+
+## On the Jelly Star
+
+Checked on December 5, 2026, with Tarot r99:
+
+- **Music, Podcasts:** pass; sound measured at the sound server.
+- **Remote:** the transmitter sends; not yet pointed at a television.
+- **Tags:** the reader switches on and off; no tag has been read yet.
+- **Camera:** finder and stills from both cameras, the right way up. Recording
+  video in the app has not been checked yet.
+- **Radio:** tunes and streams with signal strength. At the desk only noise came
+  in.
+- **Chat:** passes `tests/phone_chat_replay.py`.
+- **Phone, Messages:** they find the phone's telephony service. The modem does not
+  register on the network yet, a fault of the port, so no real call or text has
+  been made.
+- **Firefox:** installed with `mobile-config-firefox`, which fits it to small
+  screens. It opens as a card and types with Tarot's keyboard.

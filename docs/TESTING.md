@@ -48,6 +48,15 @@ CARGO_TARGET_DIR=target/asan RUSTFLAGS=-Zsanitizer=address \
 export TAROT_PROGRAMS=target/asan/x86_64-unknown-linux-gnu/debug ASAN_OPTIONS=detect_leaks=0
 ```
 
+## Tarot's apps
+
+`tests/apps_nested_replay.py` drives Phone, Messages and Contacts in a nested
+Tarot against a stand-in ModemManager and CallAudio (`tests/modem_fixture.py`),
+with the phone service running. Build `tarot-apps` first: `cargo build -p
+tarot-apps --bins`. `scripts/test-purple.sh` tests the chat helper in an Alpine
+container. The phone checks are `tests/phone_apps_replay.py` and
+`tests/phone_chat_replay.py`; see [Tarot's apps](APPS.md#checks).
+
 ## On a phone
 
 `tests/phone_port_replay.py` is the first acceptance run on any supported
