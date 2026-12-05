@@ -1,0 +1,2 @@
+# Tarot's Remote sends through the infrared transmitter. The user at the phone may.
+SUBSYSTEM=="lirc", TAG+="uaccess"

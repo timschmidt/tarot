@@ -1,7 +1,7 @@
 # Local source-snapshot recipe. Keep Phosh installed as a recovery session.
 pkgname=tarot
 pkgver=0.1.0
-pkgrel=98
+pkgrel=99
 pkgdesc="Rust phone shell and Wayland compositor (development preview)"
 url="https://github.com/timschmidt/tarot"
 arch="aarch64"
@@ -10,7 +10,7 @@ depends="dbus tarot-session-bus elogind linux-pam polkit-elogind pulseaudio blue
 	wayland-libs-client wayland-libs-egl xkeyboard-config glib xdg-utils"
 makedepends="cargo clang lld pkgconf libinput-dev libseat-dev mesa-dev
 	wayland-dev libxkbcommon-dev eudev-dev pulseaudio-dev"
-subpackages="$pkgname-automatic-sleep:_automatic_sleep:noarch $pkgname-android"
+subpackages="$pkgname-automatic-sleep:_automatic_sleep:noarch $pkgname-android $pkgname-apps:_apps"
 source="tarot-$pkgver.tar.gz"
 builddir="$srcdir/tarot-$pkgver"
 _rust_target=${TAROT_RUST_TARGET:-aarch64-alpine-linux-musl}
@@ -92,6 +92,28 @@ android() {
 		"$subpkgdir/usr/bin/tarot-android"
 	install -Dm644 "$builddir/packaging/nura/tarot-android.desktop" \
 		"$subpkgdir/usr/share/applications/tarot-android.desktop"
+}
+
+_apps() {
+	pkgdesc="Tarot's own apps: music, podcasts, an infrared remote and NFC tags"
+	depends="$pkgname=$pkgver-r$pkgrel ffmpeg xdg-utils"
+	install -Dm755 "$builddir/target/$_rust_target/release/tarot-apps" "$subpkgdir/usr/bin/tarot-apps"
+	local app
+	for app in music podcasts remote tags; do
+		ln -s tarot-apps "$subpkgdir/usr/bin/tarot-$app"
+	done
+	install -Dm644 -t "$subpkgdir/usr/share/applications" "$builddir"/packaging/apps/*.desktop
+	local icon
+	for icon in music:Music camera:Camera; do
+		install -Dm644 "$builddir/docs/Tarot_Design_Packet/icons/${icon%%:*}.svg" \
+			"$subpkgdir/usr/share/icons/hicolor/scalable/apps/org.tarot.${icon#*:}.svg"
+	done
+	for icon in podcasts:Podcasts remote:Remote tags:Tags radio:Radio; do
+		install -Dm644 "$builddir/crates/tarot-apps/assets/icons/${icon%%:*}.svg" \
+			"$subpkgdir/usr/share/icons/hicolor/scalable/apps/org.tarot.${icon#*:}.svg"
+	done
+	install -Dm644 "$builddir/packaging/apps/70-tarot-infrared.rules" \
+		"$subpkgdir/usr/lib/udev/rules.d/70-tarot-infrared.rules"
 }
 
 # The source-snapshot command appends the exact archive checksum to its staged

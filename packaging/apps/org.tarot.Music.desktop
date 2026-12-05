@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Music
+Comment=Play the music on this phone
+Exec=tarot-music
+TryExec=tarot-music
+Icon=org.tarot.Music
+Categories=AudioVideo;Audio;Player;
+Keywords=songs;albums;player;
+StartupWMClass=org.tarot.Music

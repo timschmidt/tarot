@@ -292,37 +292,42 @@ fn pill(ui: &mut Ui, center: Pos2, room: f32, commands: &[Command]) -> Option<us
 pub fn tabs<T: Copy + PartialEq>(ctx: &Context, choices: &[(T, &str)], chosen: &mut T) {
     egui::TopBottomPanel::top("kit-tabs")
         .exact_height(TOUCH)
-        .frame(egui::Frame::NONE.fill(SECTION))
+        .frame(egui::Frame::NONE)
         .show_separator_line(false)
-        .show(ctx, |ui| {
-            let rect = ui.max_rect();
-            let width = rect.width() / choices.len() as f32;
-            for (index, (value, label)) in choices.iter().enumerate() {
-                let cell = Rect::from_min_size(
-                    pos2(rect.left() + width * index as f32, rect.top()),
-                    vec2(width, rect.height()),
-                );
-                let response = ui.interact(cell, ui.id().with(("tab", index)), Sense::click());
-                named(&response, label);
-                let selected = *chosen == *value;
-                if selected {
-                    ui.painter().rect_filled(cell, 0.0, PAGE);
-                } else if response.is_pointer_button_down_on() {
-                    ui.painter().rect_filled(cell, 0.0, ROW_PRESSED);
-                }
-                let font = if selected {
-                    theme::bold(ctx, 14.0)
-                } else {
-                    FontId::proportional(14.0)
-                };
-                let color = if selected { TEXT } else { MUTED };
-                ui.painter()
-                    .text(cell.center(), Align2::CENTER_CENTER, label, font, color);
-                if response.clicked() {
-                    *chosen = *value;
-                }
-            }
-        });
+        .show(ctx, |ui| tabs_inline(ui, choices, chosen));
+}
+
+/// The same choice, inside a page.
+pub fn tabs_inline<T: Copy + PartialEq>(ui: &mut Ui, choices: &[(T, &str)], chosen: &mut T) {
+    let ctx = ui.ctx().clone();
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), TOUCH), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, SECTION);
+    let width = rect.width() / choices.len() as f32;
+    for (index, (value, label)) in choices.iter().enumerate() {
+        let cell = Rect::from_min_size(
+            pos2(rect.left() + width * index as f32, rect.top()),
+            vec2(width, rect.height()),
+        );
+        let response = ui.interact(cell, ui.id().with(("tab", index)), Sense::click());
+        named(&response, label);
+        let selected = *chosen == *value;
+        if selected {
+            ui.painter().rect_filled(cell, 0.0, PAGE);
+        } else if response.is_pointer_button_down_on() {
+            ui.painter().rect_filled(cell, 0.0, ROW_PRESSED);
+        }
+        let font = if selected {
+            theme::bold(&ctx, 14.0)
+        } else {
+            FontId::proportional(14.0)
+        };
+        let color = if selected { TEXT } else { MUTED };
+        ui.painter()
+            .text(cell.center(), Align2::CENTER_CENTER, label, font, color);
+        if response.clicked() {
+            *chosen = *value;
+        }
+    }
 }
 
 /// The part of the window between the header and the footer.

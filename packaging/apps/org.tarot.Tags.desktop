@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Tags
+Comment=Read and write NFC tags
+Exec=tarot-tags
+TryExec=tarot-tags
+Icon=org.tarot.Tags
+Categories=Utility;
+Keywords=NFC;tag;contactless;
+StartupWMClass=org.tarot.Tags

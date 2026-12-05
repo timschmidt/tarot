@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Remote
+Comment=Control TVs and other devices by infrared
+Exec=tarot-remote
+TryExec=tarot-remote
+Icon=org.tarot.Remote
+Categories=Utility;
+Keywords=infrared;IR;TV;control;
+StartupWMClass=org.tarot.Remote

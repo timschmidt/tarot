@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Podcasts
+Comment=Find, download and listen to podcasts
+Exec=tarot-podcasts
+TryExec=tarot-podcasts
+Icon=org.tarot.Podcasts
+Categories=AudioVideo;Audio;Player;
+Keywords=shows;episodes;feeds;
+StartupWMClass=org.tarot.Podcasts
