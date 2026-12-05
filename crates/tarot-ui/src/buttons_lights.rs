@@ -1,5 +1,5 @@
 //! The Buttons & lights page: what the programmable key does, when the lights show,
-//! the flashlight, and the double chop.
+//! and the flashlight.
 use crate::controls::Switch as _;
 use crate::menu::glyph::{Glyph, button};
 use egui::Vec2;
@@ -73,15 +73,6 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
                 let mut on = snapshot.flashlight_on;
                 if ui.switch(&mut on, "Flashlight").changed() {
                     commands.push(Command::ButtonsLights(Change::Flashlight(on)));
-                }
-                if has.motion {
-                    let mut chop = settings.double_chop;
-                    if ui
-                        .switch(&mut chop, "Chop twice for the flashlight")
-                        .changed()
-                    {
-                        commands.push(Command::ButtonsLights(Change::DoubleChop(chop)));
-                    }
                 }
                 ui.separator();
             }

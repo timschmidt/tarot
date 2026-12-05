@@ -78,7 +78,6 @@ impl State {
             flashlight: flashlight.is_some(),
             notification_light: notification.is_some(),
             lamps,
-            motion: false,
         };
         let leds = (capabilities.notification_light || !capabilities.lamps.is_empty())
             .then(led_worker)

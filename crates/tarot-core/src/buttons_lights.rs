@@ -134,8 +134,6 @@ pub struct Settings {
     pub charging_light: bool,
     /// Other lights, by the name the device profile gives them.
     pub lamps: BTreeMap<String, LampMode>,
-    /// Chop the phone twice to switch the flashlight.
-    pub double_chop: bool,
 }
 
 impl Default for Settings {
@@ -145,7 +143,6 @@ impl Default for Settings {
             notification_light: true,
             charging_light: true,
             lamps: BTreeMap::new(),
-            double_chop: false,
         }
     }
 }
@@ -158,7 +155,6 @@ pub struct Capabilities {
     pub notification_light: bool,
     /// Other lights: the name and how it is shown.
     pub lamps: Vec<(String, String)>,
-    pub motion: bool,
 }
 
 impl Capabilities {
@@ -183,7 +179,6 @@ pub enum Change {
     NotificationLight(bool),
     ChargingLight(bool),
     Lamp(String, LampMode),
-    DoubleChop(bool),
     Flashlight(bool),
 }
 
@@ -205,7 +200,6 @@ impl Snapshot {
                     self.settings.lamps.insert(name, mode);
                 }
             }
-            Change::DoubleChop(on) => self.settings.double_chop = on && self.capabilities.motion,
             Change::Flashlight(on) => self.flashlight_on = on && self.capabilities.flashlight,
         }
         self.settings != before
@@ -417,8 +411,6 @@ mod tests {
     #[test]
     fn changes_respect_what_the_phone_has() {
         let mut snapshot = Snapshot::default();
-        assert!(!snapshot.change(Change::DoubleChop(true)));
-        assert!(!snapshot.settings.double_chop);
         assert!(!snapshot.change(Change::Lamp("belt".into(), LampMode::On)));
         assert!(snapshot.change(Change::Key(Gesture::LongPress, KeyAction::Lock)));
         assert_eq!(

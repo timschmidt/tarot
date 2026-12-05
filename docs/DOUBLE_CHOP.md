@@ -56,6 +56,27 @@ this baseline until the actual chip's current-selection behavior and safe
 operating level are established; a software timer alone does not correct an
 excessive hardware drive current.
 
+## Unihertz Jelly Star
+
+December 5, 2026. The owner restated the requirement: a double chop is worth having
+only if the sensor hub or the IMU recognises it and raises the interrupt itself, with
+the phone asleep. A detector running on the application processor, which needs the
+phone awake, is not wanted; one was written and tested against synthetic motion, then
+removed unmerged.
+
+On the Jelly Star that cannot be done today. The accelerometer and gyroscope are a
+Senodia SH5001 owned by MediaTek's sensor hub (SCP), which runs vendor firmware; the
+application processor reaches the IMU only through the hub. The factory sensor list
+(the port's `stock-inventory/hardware/sensors.txt`) shows the hub's wake-up sensors:
+significant motion, tilt, Android's wake gesture and a waking step detector. None is a
+chop, and there is no interface for loading another classifier into the hub. Getting
+there would mean replacing or extending the SCP firmware, or finding a programmable
+gesture engine in the SH5001 that the hub exposes, which its public documentation does
+not show.
+
+The flashlight itself is done: the programmable key switches it, from the device menu's
+Buttons & lights page, while locked too.
+
 ## Implementation gates
 
 1. Map the installed kernel/package/patch identities to the MPU and flash driver
