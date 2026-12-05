@@ -1,4 +1,5 @@
 //! Tarot's own apps. One program holds them all; its name or first argument chooses.
+mod camera;
 mod chat;
 mod contacts;
 mod kit;
@@ -17,6 +18,7 @@ use std::{path::Path, process::ExitCode};
 
 fn open(app: &str) -> Option<anyhow::Result<()>> {
     Some(match app {
+        "camera" => kit::run(&camera::IDENTITY, |ctx| Box::new(camera::Camera::new(ctx))),
         "contacts" => {
             let open = std::env::args()
                 .skip(1)
@@ -73,7 +75,7 @@ fn main() -> ExitCode {
         }
         None => {
             eprintln!(
-                "Usage: tarot-apps contacts|messages|music|podcasts|phone|remote|tags|service"
+                "Usage: tarot-apps camera|contacts|messages|music|podcasts|phone|remote|tags|service"
             );
             ExitCode::from(2)
         }

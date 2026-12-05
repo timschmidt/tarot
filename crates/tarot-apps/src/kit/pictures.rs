@@ -54,8 +54,16 @@ impl Pictures {
         let used = ctx.cumulative_frame_nr();
         if !self.entries.contains_key(key) {
             let (name, side) = (key.to_owned(), self.side);
-            self.tasks
-                .spawn(move || (name, read().and_then(|file| decode(&file, side))));
+            self.tasks.spawn(move || {
+                let started = std::time::Instant::now();
+                let picture = read().and_then(|file| decode(&file, side));
+                if picture.is_none() {
+                    eprintln!("Cannot show the picture {name}");
+                } else if started.elapsed().as_secs() >= 1 {
+                    eprintln!("Showing {name} took {:.1} s", started.elapsed().as_secs_f32());
+                }
+                (name, picture)
+            });
             let entry = Entry {
                 texture: None,
                 used,
@@ -104,6 +112,14 @@ pub fn decode(file: &[u8], side: u32) -> Option<egui::ColorImage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs TAROT_PICTURE"]
+    fn a_given_picture_decodes() {
+        let file = std::fs::read(std::env::var("TAROT_PICTURE").unwrap()).unwrap();
+        let picture = decode(&file, 1600);
+        assert!(picture.is_some());
+    }
 
     #[test]
     fn pictures_are_fitted_and_other_files_refused() {

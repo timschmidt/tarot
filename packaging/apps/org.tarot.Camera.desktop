@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Camera
+Comment=Take photos and videos
+Exec=tarot-camera
+TryExec=tarot-camera
+Icon=org.tarot.Camera
+Categories=AudioVideo;Video;Photography;
+Keywords=photo;picture;video;selfie;
+StartupWMClass=org.tarot.Camera
