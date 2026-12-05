@@ -87,3 +87,7 @@ path = "src/bin/sleep_policy.rs"
 [[bin]]
 name = "tarot-usb-sleep-hook"
 path = "src/bin/usb_sleep_hook.rs"
+
+[[bin]]
+name = "tarot-wake-alarm-hook"
+path = "src/bin/wake_alarm_hook.rs"

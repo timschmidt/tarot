@@ -41,6 +41,9 @@ package() {
 	# elogind runs this around every system sleep; it only unbinds detached gadgets.
 	install -Dm755 "target/$_rust_target/release/tarot-usb-sleep-hook" \
 		"$pkgdir/usr/libexec/elogind/system-sleep/tarot-usb-gadget"
+	# Sets the clock to wake the phone for the next alarm, from the phone service's note.
+	install -Dm755 "target/$_rust_target/release/tarot-wake-alarm-hook" \
+		"$pkgdir/usr/libexec/elogind/system-sleep/tarot-wake-alarm"
 	install -Dm644 packaging/nura/tarot.desktop "$pkgdir/usr/share/wayland-sessions/tarot.desktop"
 	# One profile per supported handset; the running device's codename selects it.
 	install -Dm644 -t "$pkgdir/usr/share/tarot/devices" packaging/devices/*.toml
@@ -95,11 +98,11 @@ android() {
 }
 
 _apps() {
-	pkgdesc="Tarot's own apps: phone, messages, contacts, camera, music, podcasts, radio, a calculator, a remote and NFC tags"
+	pkgdesc="Tarot's own apps: phone, messages, contacts, camera, music, podcasts, radio, alarms, a calculator, a remote and NFC tags"
 	depends="$pkgname=$pkgver-r$pkgrel feedbackd ffmpeg xdg-utils"
 	install -Dm755 "$builddir/target/$_rust_target/release/tarot-apps" "$subpkgdir/usr/bin/tarot-apps"
 	local app
-	for app in calculator camera contacts messages music phone podcasts radio remote tags; do
+	for app in alarms calculator camera contacts messages music phone podcasts radio remote tags; do
 		ln -s tarot-apps "$subpkgdir/usr/bin/tarot-$app"
 	done
 	install -Dm644 -t "$subpkgdir/usr/share/applications" "$builddir"/packaging/apps/org.tarot.[!P]*.desktop \
@@ -108,7 +111,7 @@ _apps() {
 	install -Dm644 "$builddir/packaging/apps/org.tarot.PhoneService.desktop" \
 		"$subpkgdir/etc/xdg/autostart/org.tarot.PhoneService.desktop"
 	local icon
-	for icon in music:Music camera:Camera phone:Phone messages:Messages contacts:Contacts; do
+	for icon in music:Music camera:Camera phone:Phone messages:Messages contacts:Contacts clock:Alarms; do
 		install -Dm644 "$builddir/docs/Tarot_Design_Packet/icons/${icon%%:*}.svg" \
 			"$subpkgdir/usr/share/icons/hicolor/scalable/apps/org.tarot.${icon#*:}.svg"
 	done

@@ -1,7 +1,10 @@
 //! What the phone service says and plays: notifications, the ring and vibration.
 use crate::tel::{contacts::Book, readable};
 use anyhow::Result;
-use std::{collections::HashMap, sync::mpsc::Receiver};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex, mpsc::Receiver},
+};
 use zbus::{
     blocking::{Connection, MessageIterator, Proxy},
     zvariant::Value,
@@ -11,11 +14,16 @@ const APP: &str = "org.tarot.Phone";
 
 pub struct Desk {
     bus: Connection,
+    /// Notifications this desk posted: only their buttons are its business.
+    own: Arc<Mutex<HashSet<u32>>>,
 }
 
 impl Desk {
     pub fn new(bus: &Connection) -> Self {
-        Self { bus: bus.clone() }
+        Self {
+            bus: bus.clone(),
+            own: Arc::default(),
+        }
     }
 
     fn notifications(&self) -> Option<Proxy<'static>> {
@@ -61,7 +69,48 @@ impl Desk {
         hints.insert("desktop-entry", Value::from(entry));
         let message = (entry, 0_u32, "", summary, body, actions, hints, -1_i32);
         let notifications = self.notifications()?;
-        notifications.call::<_, _, u32>("Notify", &message).ok()
+        let id = notifications.call::<_, _, u32>("Notify", &message).ok()?;
+        self.own.lock().unwrap().insert(id);
+        Some(id)
+    }
+
+    /// An alarm: rings and vibrates until stopped, over the lock screen.
+    pub fn alarm(&self, title: &str, body: &str) -> (Option<u32>, Option<u32>) {
+        let hints = HashMap::from([
+            ("urgency", Value::from(2_u8)),
+            ("resident", Value::from(true)),
+            ("category", Value::from("x-tarot.alarm")),
+        ]);
+        let actions = ["snooze", "Snooze", "stop", "Stop"];
+        let notice = self.notify("org.tarot.Alarms", title, body, &actions, hints);
+        let ring = self.feedback().and_then(|feedback| {
+            let hints = HashMap::<&str, Value>::new();
+            feedback
+                .call(
+                    "TriggerFeedback",
+                    &("org.tarot.Alarms", "alarm-clock-elapsed", hints, 0_i32),
+                )
+                .ok()
+        });
+        (notice, ring)
+    }
+
+    /// A timer's end: one chime and a notice.
+    pub fn timer_done(&self, title: &str, body: &str) {
+        self.notify(
+            "org.tarot.Alarms",
+            title,
+            body,
+            &["default", "Show"],
+            HashMap::new(),
+        );
+        if let Some(feedback) = self.feedback() {
+            let hints = HashMap::<&str, Value>::new();
+            let _: Result<u32, _> = feedback.call(
+                "TriggerFeedback",
+                &("org.tarot.Alarms", "timeout-completed", hints, -1_i32),
+            );
+        }
     }
 
     pub fn incoming(&self, number: &str) -> Option<u32> {
@@ -183,9 +232,11 @@ impl Desk {
             .build();
         let messages = MessageIterator::for_match_rule(rule, &self.bus, Some(16))?;
         let (sender, receiver) = std::sync::mpsc::channel();
+        let own = self.own.clone();
         std::thread::spawn(move || {
             for message in messages.flatten() {
                 if let Ok((id, key)) = message.body().deserialize::<(u32, String)>()
+                    && own.lock().unwrap().contains(&id)
                     && sender.send((id, key)).is_err()
                 {
                     break;

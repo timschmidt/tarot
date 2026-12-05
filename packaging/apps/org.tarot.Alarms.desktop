@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Alarms
+Comment=Alarms on chosen days, and a pomodoro timer
+Exec=tarot-alarms
+TryExec=tarot-alarms
+Icon=org.tarot.Alarms
+Categories=Utility;Clock;
+Keywords=alarm;clock;wake;pomodoro;timer;focus;
+StartupWMClass=org.tarot.Alarms

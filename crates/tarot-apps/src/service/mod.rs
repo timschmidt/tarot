@@ -13,6 +13,7 @@ use std::{
 };
 use zbus::blocking::{Connection, MessageIterator, Proxy};
 
+mod alarms;
 mod chat;
 mod desk;
 pub use chat::network;
@@ -37,6 +38,7 @@ pub fn run() -> Result<()> {
     session
         .object_server()
         .at(chat::PATH, chat::Server(chat::Chat::start(&session)))?;
+    alarms::start(&session);
     let desk = Desk::new(&session);
     let actions = desk.actions()?;
     loop {
