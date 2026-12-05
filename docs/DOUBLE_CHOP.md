@@ -68,13 +68,17 @@ With MediaTek's firmware on the hub, that cannot be done: the accelerometer and
 gyroscope are a Senodia SH5001 owned by the sensor hub (SCP), and its vendor firmware
 recognises no chop. So the hub got firmware of our own:
 [mtk-sensorhub](https://github.com/timschmidt/mtk-sensorhub), in Rust with Embassy.
-It recognises a double chop on the hub (two sharp swings 150–700 ms apart, from the
+It recognises a double chop on the hub (two sharp swings 150–1000 ms apart, from the
 linear acceleration it computes) and reports it as a wake-up event. The port's IIO
 driver turns that into `KEY_LIGHTS_TOGGLE` on a wake-capable input device,
 `jellystar-gestures`, and Tarot toggles the flashlight on it, locked or not.
 
-Not yet checked: double chops by a hand, so the thresholds are first guesses, and
-waking from deep sleep. The hub samples the IMU at 50 Hz while the gesture is on;
+Tried by hand on December 5, 2026, with Tarot r100: the gesture reached Tarot and
+switched the flashlight, locked or not, but some chops were missed, so the hub's
+thresholds were loosened (10 m/s² peaks, up to a second apart). The flash itself
+stayed dark at first: its driver is opt-in and was only loaded with the camera, so the
+port's `jellystar-torch` now loads it when needed. Not yet checked: the loosened
+thresholds by hand, and waking from deep sleep. The hub samples the IMU at 50 Hz while the gesture is on;
 the SH5001's own motion interrupt could let it sleep longer.
 
 The flashlight itself is done: the programmable key switches it, from the device menu's
