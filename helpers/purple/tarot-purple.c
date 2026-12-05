@@ -290,26 +290,34 @@ static void answer(JsonObject *ask)
     }
 }
 
-static gboolean read_line(GIOChannel *channel, GIOCondition condition, gpointer data)
+/* Every whole line that has come, not only the first: lines that arrive together
+ * wait in the channel's buffer, and the descriptor would not wake us for them. */
+static gboolean read_lines(GIOChannel *channel, GIOCondition condition, gpointer data)
 {
     GMainLoop *loop = data;
-    gchar *line = NULL;
-    gsize length = 0;
-    GIOStatus status = g_io_channel_read_line(channel, &line, &length, NULL, NULL);
-    if (status == G_IO_STATUS_EOF || (condition & (G_IO_HUP | G_IO_ERR) && status != G_IO_STATUS_NORMAL)) {
-        g_main_loop_quit(loop);
-        return FALSE;
-    }
-    if (line && length < 64 * 1024) {
-        JsonParser *parser = json_parser_new();
-        if (json_parser_load_from_data(parser, line, -1, NULL) &&
-            JSON_NODE_HOLDS_OBJECT(json_parser_get_root(parser)))
-            answer(json_node_get_object(json_parser_get_root(parser)));
-        else
-            error("That was not a question");
-        g_object_unref(parser);
-    }
-    g_free(line);
+    (void)condition;
+    do {
+        gchar *line = NULL;
+        gsize length = 0;
+        GIOStatus status = g_io_channel_read_line(channel, &line, &length, NULL, NULL);
+        if (status == G_IO_STATUS_EOF || status == G_IO_STATUS_ERROR) {
+            g_free(line);
+            g_main_loop_quit(loop);
+            return FALSE;
+        }
+        if (status != G_IO_STATUS_NORMAL)
+            break;
+        if (line && length < 64 * 1024) {
+            JsonParser *parser = json_parser_new();
+            if (json_parser_load_from_data(parser, line, -1, NULL) &&
+                JSON_NODE_HOLDS_OBJECT(json_parser_get_root(parser)))
+                answer(json_node_get_object(json_parser_get_root(parser)));
+            else
+                error("That was not a question");
+            g_object_unref(parser);
+        }
+        g_free(line);
+    } while (g_io_channel_get_buffer_condition(channel) & G_IO_IN);
     return TRUE;
 }
 
@@ -331,6 +339,10 @@ int main(int argc, char **argv)
     purple_set_blist(purple_blist_new());
     purple_blist_load();
     purple_prefs_load();
+    /* Messages keeps the conversations; libpurple would keep a second, hidden copy. */
+    purple_prefs_set_bool("/purple/logging/log_ims", FALSE);
+    purple_prefs_set_bool("/purple/logging/log_chats", FALSE);
+    purple_prefs_set_bool("/purple/logging/log_system", FALSE);
     void *connections = purple_connections_get_handle();
     purple_signal_connect(connections, "signed-on", &handle, PURPLE_CALLBACK(signed_on), NULL);
     purple_signal_connect(connections, "signed-off", &handle, PURPLE_CALLBACK(signed_off), NULL);
@@ -339,7 +351,7 @@ int main(int argc, char **argv)
                           PURPLE_CALLBACK(received), NULL);
     purple_savedstatus_activate(purple_savedstatus_new(NULL, PURPLE_STATUS_AVAILABLE));
     GIOChannel *input = g_io_channel_unix_new(STDIN_FILENO);
-    g_io_add_watch(input, G_IO_IN | G_IO_HUP | G_IO_ERR, read_line, loop);
+    g_io_add_watch(input, G_IO_IN | G_IO_HUP | G_IO_ERR, read_lines, loop);
     list_accounts();
     g_main_loop_run(loop);
     purple_core_quit();

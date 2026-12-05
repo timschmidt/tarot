@@ -1,7 +1,7 @@
 # tarot-purple is GPL like libpurple, so it is a package of its own, apart from Tarot.
 pkgname=tarot-purple
 pkgver=0.1.0
-pkgrel=0
+pkgrel=2
 pkgdesc="Chat accounts for Tarot's Messages, through libpurple"
 url="https://github.com/timschmidt/tarot"
 arch="all"
@@ -21,5 +21,5 @@ package() {
 	install -Dm755 tarot-purple "$pkgdir/usr/libexec/tarot-purple"
 }
 sha512sums="
-09033b13173a9295443d352a3ad56d536f08432f5e484fc925a5c0ec0b77bf7db5562b2fdfd78283cd2a0f04016ce3b764349a773ecf67c52276c1e13b0e8207  tarot-purple.c
+5ee05b598f0cbcb9066ffecd06c71b562baa3ed1a51cd69f08c799948c94bed6ef3854d75885174693ef6d00e3a7d7e2f164aefd369277e248d1c6a93ed3f0b8  tarot-purple.c
 "

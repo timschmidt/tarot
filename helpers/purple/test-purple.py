@@ -32,14 +32,21 @@ helper = subprocess.Popen([sys.argv[1], folder], stdin=subprocess.PIPE, stdout=s
 def ask(**question):
     helper.stdin.write(json.dumps(question) + '\n'); helper.stdin.flush()
 
+events = __import__('queue').Queue()
+threading.Thread(target=lambda: [events.put(json.loads(line)) for line in helper.stdout], daemon=True).start()
+
+
 def until(kind, seconds=20, **fields):
     end = time.time() + seconds
     while time.time() < end:
-        if select.select([helper.stdout], [], [], .5)[0]:
-            event = json.loads(helper.stdout.readline())
-            if event['event'] == kind and all(event.get(key) == value for key, value in fields.items()):
-                return event
+        try:
+            event = events.get(timeout=.5)
+        except Exception:
+            continue
+        if event['event'] == kind and all(event.get(key) == value for key, value in fields.items()):
+            return event
     raise AssertionError(f'no {kind} {fields}')
+
 
 until('accounts')
 ask(ask='protocols')
@@ -52,9 +59,15 @@ message = until('message')
 assert message['from'] == 'jun' and message['text'] == 'Shall we walk?', message
 ask(ask='send', protocol='prpl-irc', user=user, to='jun', text='Yes <now>')
 until('sent', to='jun')
-time.sleep(1)
-assert any(line == 'PRIVMSG jun :Yes <now>' for line in heard), heard
-ask(ask='remove', protocol='prpl-irc', user=user)
+end = time.time() + 5
+while 'PRIVMSG jun :Yes <now>' not in heard and time.time() < end:
+    time.sleep(.1)
+assert 'PRIVMSG jun :Yes <now>' in heard, heard
+# Two questions at once must both be answered.
+helper.stdin.write(json.dumps(dict(ask='protocols')) + '\n' + json.dumps(dict(ask='remove', protocol='prpl-irc', user=user)) + '\n')
+helper.stdin.flush()
 assert until('accounts')['accounts'] == []
 helper.stdin.close(); helper.wait(timeout=10)
+logs = [path for path in __import__('pathlib').Path(folder, 'logs').rglob('*') if path.is_file()]
+assert not logs, logs
 print('PASS: protocols, an account connects, a message in, a message out, the account removed')
