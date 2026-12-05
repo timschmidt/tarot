@@ -228,6 +228,7 @@ fn compositor_arguments(
         "--scale".into(),
         profile.scale(panel.mode).to_string().into(),
         "--publish-session-environment".into(),
+        "--autostart".into(),
         "--notifications".into(),
         "--system-services".into(),
         "--sleep-coordination".into(),

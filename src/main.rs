@@ -123,6 +123,9 @@ pub struct Options {
     /// Publish this session's display details to its explicitly private D-Bus activation environment.
     #[arg(long)]
     publish_session_environment: bool,
+    /// Start the desktop's autostart entries that are meant for Tarot.
+    #[arg(long, requires = "publish_session_environment")]
+    autostart: bool,
     /// Own the notification service on this launcher's explicitly private session bus.
     #[arg(long, requires = "publish_session_environment")]
     notifications: bool,
@@ -513,6 +516,9 @@ fn main() -> Result<()> {
             .map_err(|error| anyhow::anyhow!(error.to_string()))?;
     }
     tracing::info!(socket = ?data.state.socket_name, "Tarot Wayland session ready");
+    if options.autostart {
+        apps::autostart::start(data.state.socket_name.as_ref());
+    }
 
     if let Some((program, arguments)) = options.client.split_first() {
         let child = std::process::Command::new(program)

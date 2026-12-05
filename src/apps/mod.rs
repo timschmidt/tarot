@@ -1,6 +1,7 @@
 //! Installed applications. XDG precedence is applied before visibility filters.
 
 pub(crate) mod android;
+pub mod autostart;
 mod exec;
 pub(crate) mod uri;
 mod watch;
