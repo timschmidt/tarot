@@ -186,7 +186,8 @@ class ModemFixture:
                 self.calls.pop(values[0], None)
             elif method == 'Start':
                 self.set_state(path, 1)
-                self.later(300, lambda: self.set_state(path, 2))
+                # The far end rings, unless it has already answered.
+                self.later(300, lambda: self.calls.get(path, {}).get('state') == 1 and self.set_state(path, 2))
             elif method == 'Accept':
                 self.set_state(path, 4)
             elif method == 'Hangup':

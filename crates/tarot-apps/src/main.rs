@@ -29,7 +29,7 @@ fn open(app: &str) -> Option<anyhow::Result<()>> {
             })
         }
         "messages" => kit::run(&messages::IDENTITY, |ctx| {
-            Box::new(messages::Messages::new(ctx, number()))
+            Box::new(messages::Messages::new(ctx, number(), body()))
         }),
         "music" => kit::run(&music::IDENTITY, |ctx| Box::new(music::Music::new(ctx))),
         "podcasts" => kit::run(&podcasts::IDENTITY, |ctx| {
@@ -48,13 +48,60 @@ fn open(app: &str) -> Option<anyhow::Result<()>> {
 
 /// A phone number given to the program, also as a `tel:` or `sms:` link.
 fn number() -> Option<String> {
-    std::env::args().skip(1).find_map(|argument| {
-        let argument = argument
-            .strip_prefix("tel:")
-            .or(argument.strip_prefix("sms:"))
-            .unwrap_or(&argument);
-        tel::dialable(argument)
-    })
+    std::env::args()
+        .skip(1)
+        .find_map(|argument| link(&argument).0)
+}
+
+/// The message an sms: link brings with it.
+fn body() -> Option<String> {
+    std::env::args()
+        .skip(1)
+        .find_map(|argument| link(&argument).1)
+}
+
+/// A number, or a tel: or sms: link, which may carry a message: sms:+15550100?body=Hi%20there
+fn link(argument: &str) -> (Option<String>, Option<String>) {
+    let argument = argument
+        .strip_prefix("tel:")
+        .or(argument.strip_prefix("sms:"))
+        .unwrap_or(argument);
+    let (number, query) = argument.split_once('?').unwrap_or((argument, ""));
+    let body = query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("body="))
+        .map(|body| unescape(body, true))
+        .filter(|body| !body.is_empty());
+    (tel::dialable(&unescape(number, false)), body)
+}
+
+/// Undo a link's %-escapes, and + for spaces in its query.
+fn unescape(text: &str, query: bool) -> String {
+    let bytes = text.as_bytes();
+    let hex = |index: usize| {
+        bytes
+            .get(index)
+            .and_then(|byte| (*byte as char).to_digit(16))
+    };
+    let mut plain = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let escaped = (bytes[at] == b'%')
+            .then(|| hex(at + 1).zip(hex(at + 2)))
+            .flatten();
+        if let Some((high, low)) = escaped {
+            plain.push((high * 16 + low) as u8);
+            at += 3;
+        } else {
+            plain.push(if query && bytes[at] == b'+' {
+                b' '
+            } else {
+                bytes[at]
+            });
+            at += 1;
+        }
+    }
+    String::from_utf8_lossy(&plain).into_owned()
 }
 
 fn main() -> ExitCode {
@@ -81,5 +128,27 @@ fn main() -> ExitCode {
             );
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn links_give_a_number_and_a_message() {
+        assert_eq!(
+            super::link("tel:+1%20555%20010%209999"),
+            (Some("+15550109999".into()), None)
+        );
+        let (number, body) = super::link("sms:5550109999?body=Tea%20at%205%3F%20%E2%98%95");
+        assert_eq!(
+            (number.as_deref(), body.as_deref()),
+            (Some("5550109999"), Some("Tea at 5? ☕"))
+        );
+        assert_eq!(
+            super::link("sms:+15550109999?body=On+my+way").1.as_deref(),
+            Some("On my way")
+        );
+        assert_eq!(super::link("sms:5550109999?subject=x&body=").1, None);
+        assert_eq!(super::link("Contacts.vcf").0, None);
     }
 }

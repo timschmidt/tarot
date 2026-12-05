@@ -135,7 +135,8 @@ pub struct Messages {
 }
 
 impl Messages {
-    pub fn new(ctx: &egui::Context, number: Option<String>) -> Self {
+    /// Open with one conversation, and a message ready to send in it.
+    pub fn new(ctx: &egui::Context, number: Option<String>, body: Option<String>) -> Self {
         let store = Store::data("messages");
         let mut journal = Journal::messages();
         journal.changed();
@@ -152,7 +153,7 @@ impl Messages {
                     peer,
                 })
             }),
-            draft: String::new(),
+            draft: body.unwrap_or_default(),
             line: Connection::open(ctx),
             sending: None,
             chats: Chats::default(),

@@ -2,7 +2,10 @@
 //! interface that Linux phones' call services offer, on the session bus or on the
 //! system bus.
 use anyhow::{Context, Result};
-use zbus::blocking::{Connection, Proxy};
+use zbus::{
+    blocking::{Connection, Proxy, proxy::Builder},
+    proxy::CacheProperties,
+};
 
 const NAME: &str = "org.mobian_project.CallAudio";
 const PATH: &str = "/org/mobian_project/CallAudio";
@@ -16,9 +19,15 @@ impl CallAudio {
         let session = Connection::session().ok();
         let system = crate::modem::bus().ok();
         for bus in [session, system].into_iter().flatten() {
-            let Ok(proxy) = Proxy::new(&bus, NAME, PATH, NAME) else {
-                continue;
-            };
+            // Read fresh each time: a cached state is only as good as the
+            // service's change signals.
+            let proxy = Builder::<Proxy<'static>>::new(&bus)
+                .destination(NAME)
+                .and_then(|builder| builder.path(PATH))
+                .and_then(|builder| builder.interface(NAME))
+                .map(|builder| builder.cache_properties(CacheProperties::No))
+                .and_then(|builder| builder.build());
+            let Ok(proxy) = proxy else { continue };
             if proxy.get_property::<u32>("SpeakerState").is_ok() {
                 return Some(Self { proxy });
             }
