@@ -72,5 +72,8 @@ class Keys:
     def backspace(self):
         return self.left+self.width*.9375, self.letter('m')[1]
 
+    def enter(self):
+        return self.left+self.width*.695, self.letter('m')[1]+self.row+4
+
     def offer(self, index, count):
         return self.left+self.width*(index+.5)/count, self.top+15

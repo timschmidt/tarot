@@ -13,6 +13,7 @@ cargo-fuzz = true
 [dependencies]
 anyhow = "1"
 arbitrary = { version = "1", features = ["derive"] }
+egui = { version = "=0.33.3", default-features = false }
 libfuzzer-sys = "0.4"
 png = "0.18"
 resvg = { version = "=0.48.1", default-features = false, features = ["text"] }
@@ -20,6 +21,7 @@ serde = { version = "1", features = ["derive"] }
 tarot-android = { path = "../crates/tarot-android" }
 tarot-core = { path = "../crates/tarot-core" }
 tarot-swipe = { path = "../crates/tarot-swipe" }
+tarot-ui = { path = "../crates/tarot-ui" }
 toml = "=1.1.8"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
@@ -43,6 +45,13 @@ bench = false
 [[bin]]
 name = "icon"
 path = "fuzz_targets/icon.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "keyboard"
+path = "fuzz_targets/keyboard.rs"
 test = false
 doc = false
 bench = false

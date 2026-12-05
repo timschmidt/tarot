@@ -131,7 +131,8 @@ def capture_shell(folder, device, app):
             session.until(lambda s: s['cards'], seconds=20)
             time.sleep(1.5)
             capture('app')
-        for command, view in VIEWS:
+        # Card view closes at once when there is no card.
+        for command, view in VIEWS if app else VIEWS[:2]:
             session.request(command)
             session.until(lambda s: s['view'] == view)
             capture(command)

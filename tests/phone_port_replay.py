@@ -14,6 +14,7 @@ import getpass
 import json
 import os
 from pathlib import Path
+import pwd
 import struct
 import subprocess
 import sys
@@ -74,9 +75,28 @@ class Replay:
         return await_value(self.status, condition, seconds=seconds)
 
     def tap(self, x, y):
+        """A fingertip rolls by about a millimetre; a tap must survive that."""
         self.touch.down(x, y)
+        self.touch.move(x+7, y+6)
         self.touch.up()
         time.sleep(.09)
+
+    def overlap(self, points):
+        """Type with two thumbs: each lands before the other has lifted."""
+        for index, point in enumerate(points):
+            self.touch.down(*point, slot=index % 2)
+            if index:
+                self.touch.up(slot=(index-1) % 2)
+        self.touch.up(slot=(len(points)-1) % 2)
+        time.sleep(.09)
+
+    def swipe_word(self, keys, word):
+        route = [keys.letter(letter) for letter in word]
+        self.touch.down(*route[0])
+        for start, end in zip(route, route[1:]):
+            for step in range(1, 9):
+                self.touch.move(*(a+(b-a)*step/8 for a, b in zip(start, end)), delay=.012)
+        self.touch.up()
 
     def swipe(self, start, end, steps=10):
         self.touch.down(*start)
@@ -150,16 +170,13 @@ class Replay:
         time.sleep(1)
         keys = Keys(dict(x=0, y=height-36-240, width=width, height=240))
         for word, wanted in (('hello', 'hello'), ('world', 'hello world')):
-            route = [keys.letter(letter) for letter in word]
-            self.touch.down(*route[0])
-            for start, end in zip(route, route[1:]):
-                for step in range(1, 9):
-                    self.touch.move(*(a+(b-a)*step/8 for a, b in zip(start, end)), delay=.012)
-            self.touch.up()
+            self.swipe_word(keys, word)
             self.until(lambda s: s['launcher_query'] == wanted, seconds=5)
         self.capture('gesture-typing')
         self.tap(*keys.backspace())
         self.until(lambda s: s['launcher_query'] == 'hello ', seconds=5)
+        self.overlap([keys.letter(letter) for letter in 'quick'])
+        self.until(lambda s: s['launcher_query'] == 'hello quick', seconds=5)
         self.request('home')
 
     def application(self, app):
@@ -177,6 +194,34 @@ class Replay:
         self.until(lambda s: card['id'] not in {c['id'] for c in s['cards']})
         self.request('home')
         return dict(app=app, seconds_to_card=round(shown, 2))
+
+    def terminal_typing(self, app):
+        """Swipe and tap a command in the terminal, and find what it did."""
+        home = Path(pwd.getpwuid(self.control.stat().st_uid).pw_dir)
+        files = [home/'hello', home/'quick']
+        assert not any(file.exists() for file in files), files
+        before = {card['id'] for card in self.status()['cards']}
+        self.request('launch', id=app)
+        shown = self.until(lambda s: s['keyboard_visible'] and {c['id'] for c in s['cards']} - before, seconds=30)
+        time.sleep(2)
+        rect = shown['keyboard_rect']
+        # The terminal's own row of keys is above the ordinary ones.
+        keys = Keys(dict(rect, y=rect['y']+48, height=rect['height']-48))
+        try:
+            self.swipe_word(keys, 'touch')
+            self.swipe_word(keys, 'hello')
+            self.overlap([keys.letter(letter) for letter in 'quick'])
+            self.capture('terminal-typing')
+            self.tap(*keys.enter())
+            await_value(lambda: [file.exists() for file in files], all, seconds=5)
+        finally:
+            for file in files:
+                file.unlink(missing_ok=True)
+        card = next(card for card in self.status()['cards'] if card['id'] not in before)
+        self.request('close', id=card['id'])
+        self.until(lambda s: card['id'] not in {c['id'] for c in s['cards']})
+        self.request('home')
+        return dict(typed='touch hello quick')
 
     def rotation(self):
         for orientation in ('left-up', 'bottom-up', 'right-up', 'normal'):
@@ -269,6 +314,7 @@ def main():
         replay.check('views', replay.views)
         replay.check('gesture-typing', replay.gesture_typing)
         replay.check('application', lambda: replay.application(args.app))
+        replay.check('terminal-typing', lambda: replay.terminal_typing('foot.desktop'))
         replay.check('rotation', replay.rotation)
         replay.check('panel-off-and-on', replay.panel_off_and_on)
         if args.suspend_seconds and args.unplug_minutes:
