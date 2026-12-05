@@ -1,0 +1,15 @@
+[package]
+name = "tarot-tel"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+license.workspace = true
+description = "Calls and the address book, for Tarot's apps and lock screen"
+
+[dependencies]
+anyhow = "1"
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+zbus = "=5.16.0"
+
+[dev-dependencies]
+tempfile = "3"

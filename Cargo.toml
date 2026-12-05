@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [workspace]
-members = ["crates/tarot-core", "crates/tarot-ui", "crates/tarot-keyboard", "crates/tarot-egui-probe", "crates/tarot-wayland-egui", "crates/tarot-lock", "crates/tarot-swipe", "crates/tarot-android", "crates/tarot-apps"]
+members = ["crates/tarot-core", "crates/tarot-ui", "crates/tarot-keyboard", "crates/tarot-egui-probe", "crates/tarot-wayland-egui", "crates/tarot-lock", "crates/tarot-swipe", "crates/tarot-android", "crates/tarot-apps", "crates/tarot-tel"]
 exclude = ["third-party/smithay"]
 resolver = "2"
 

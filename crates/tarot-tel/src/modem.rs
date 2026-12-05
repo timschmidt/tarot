@@ -225,7 +225,7 @@ impl Modem {
 
     /// Start a call. Its number must be one a person could dial.
     pub fn dial(&self, number: &str) -> Result<Call> {
-        let number = super::dialable(number).context("This is not a phone number")?;
+        let number = crate::dialable(number).context("This is not a phone number")?;
         let voice = self.proxy(&self.path()?, VOICE)?;
         let call: OwnedObjectPath = voice.call(
             "CreateCall",
@@ -292,7 +292,7 @@ impl Modem {
 
     /// Send a text, and say when it has gone.
     pub fn send_sms(&self, number: &str, text: &str) -> Result<()> {
-        let number = super::dialable(number).context("This is not a phone number")?;
+        let number = crate::dialable(number).context("This is not a phone number")?;
         let messaging = self.proxy(&self.path()?, MESSAGING)?;
         let wish = HashMap::from([
             ("number", Value::from(number.as_str())),

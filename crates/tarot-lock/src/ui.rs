@@ -13,6 +13,8 @@ pub struct View {
     pub editing: bool,
     pub keyboard: bool,
     keys: KeyboardUi,
+    /// What the call panel asked for in the last frame.
+    pub call_wish: Option<crate::calls::Wish>,
     /// Upward travel of the current swipe. egui reports drag movement only
     /// per frame, and not at all on the release frame, so it is kept here.
     swipe: Option<f32>,
@@ -27,8 +29,70 @@ pub struct Frame<'a> {
     pub acknowledged: bool,
     pub clock: &'a str,
     pub date: &'a str,
+    pub call: Option<&'a crate::calls::Shown>,
 }
+/// A call takes the lower part of the lock screen, as the design packet shows it.
+const CALL_HEIGHT: f32 = 210.0;
+
 impl View {
+    fn call_panel(&mut self, ctx: &egui::Context, call: &crate::calls::Shown) {
+        egui::TopBottomPanel::bottom("lock_call")
+            .exact_height(CALL_HEIGHT.min(ctx.content_rect().height() * 0.5))
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(38, 44, 46))
+                    .inner_margin(16),
+            )
+            .show(ctx, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.label(
+                        egui::RichText::new(&call.who)
+                            .size(26.0)
+                            .color(Color32::WHITE),
+                    );
+                    let state = match (call.ringing, call.since) {
+                        (true, _) => "Incoming call".to_owned(),
+                        (false, Some(since)) => {
+                            let seconds = since.elapsed().as_secs();
+                            format!("{}:{:02}", seconds / 60, seconds % 60)
+                        }
+                        (false, None) => "Calling…".to_owned(),
+                    };
+                    ui.label(
+                        egui::RichText::new(state)
+                            .size(17.0)
+                            .color(Color32::from_gray(200)),
+                    );
+                });
+                ui.add_space(ui.available_height() - 62.0);
+                let width = ui.available_width();
+                let button = |ui: &mut egui::Ui, label: &str, fill: Color32, wide: f32| {
+                    let text = egui::RichText::new(label).size(20.0).color(Color32::WHITE);
+                    ui.add_sized(
+                        [wide, 58.0],
+                        egui::Button::new(text).fill(fill).corner_radius(10.0),
+                    )
+                    .clicked()
+                };
+                let red = Color32::from_rgb(185, 64, 52);
+                let green = Color32::from_rgb(70, 140, 64);
+                if call.ringing {
+                    ui.horizontal(|ui| {
+                        let half = (width - 12.0) / 2.0;
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        if button(ui, "Decline", red, half) {
+                            self.call_wish = Some(crate::calls::Wish::HangUp(call.path.clone()));
+                        }
+                        if button(ui, "Answer", green, half) {
+                            self.call_wish = Some(crate::calls::Wish::Answer(call.path.clone()));
+                        }
+                    });
+                } else if button(ui, "End call", red, width) {
+                    self.call_wish = Some(crate::calls::Wish::HangUp(call.path.clone()));
+                }
+            });
+    }
+
     pub fn reset(&mut self) {
         self.editing = false;
         self.keyboard = false;
@@ -41,6 +105,9 @@ impl View {
     }
     pub fn show(&mut self, ctx: &egui::Context, frame: Frame<'_>) -> Vec<Action> {
         tarot_ui::theme::install(ctx);
+        if let Some(call) = frame.call {
+            self.call_panel(ctx, call);
+        }
         let mut actions = Vec::new();
         let ready =
             frame.acknowledged && frame.status != Status::Checking && frame.retry_seconds == 0;
@@ -312,6 +379,7 @@ mod tests {
                                 acknowledged: ack,
                                 clock: "12:34",
                                 date: "Tuesday",
+                                call: None,
                             },
                         );
                     });
@@ -344,6 +412,7 @@ mod tests {
                     acknowledged: ready,
                     clock: "12:34",
                     date: "Tuesday",
+                    call: None,
                 },
             );
         });

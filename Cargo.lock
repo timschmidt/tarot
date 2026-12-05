@@ -3412,6 +3412,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tarot-core",
+ "tarot-tel",
  "tarot-ui",
  "tempfile",
  "ureq",
@@ -3470,6 +3471,7 @@ dependencies = [
  "libc",
  "libloading",
  "tarot-core",
+ "tarot-tel",
  "tarot-ui",
  "tarot-wayland-egui",
  "tempfile",
@@ -3482,6 +3484,16 @@ dependencies = [
 [[package]]
 name = "tarot-swipe"
 version = "0.1.0"
+
+[[package]]
+name = "tarot-tel"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "jiff",
+ "tempfile",
+ "zbus",
+]
 
 [[package]]
 name = "tarot-ui"

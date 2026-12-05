@@ -1,8 +1,11 @@
 //! The address book: one vCard file per person in the user's contacts folder, which
 //! other programs can read and write as well.
-use crate::kit::{Store, write_whole};
-use anyhow::Result;
-use std::{fs, path::PathBuf};
+use anyhow::{Context, Result};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Contact {
@@ -120,7 +123,7 @@ pub fn parse(text: &str, file: &str) -> Vec<Contact> {
                     }
                     "TEL" => {
                         let number = unescape(value.trim_start_matches("tel:"));
-                        if super::dialable(&number).is_some() {
+                        if crate::dialable(&number).is_some() {
                             person.numbers.push((number, kind_of(parameters)));
                         }
                     }
@@ -132,6 +135,21 @@ pub fn parse(text: &str, file: &str) -> Vec<Contact> {
         }
     }
     people
+}
+
+/// Replace a file at once: after a crash it is the old one or the new one.
+fn write_whole(path: &Path, contents: &[u8]) -> Result<()> {
+    let part = path.with_extension(format!("part{}", std::process::id()));
+    let written = (|| {
+        let mut file = fs::File::create(&part)?;
+        file.write_all(contents)?;
+        file.sync_all()?;
+        fs::rename(&part, path)
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    written.with_context(|| format!("Cannot write {}", path.display()))
 }
 
 pub fn card(person: &Contact) -> String {
@@ -160,8 +178,16 @@ pub fn card(person: &Contact) -> String {
 }
 
 impl Book {
+    /// The user's address book, as Tarot's Contacts app keeps it.
     pub fn load() -> Self {
-        Self::at(Store::data("contacts").path("cards"))
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let data = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or_else(|| home.join(".local/share"));
+        Self::at(data.join("tarot-contacts/cards"))
     }
 
     pub fn at(folder: PathBuf) -> Self {
@@ -185,14 +211,14 @@ impl Book {
             person
                 .numbers
                 .iter()
-                .any(|(own, _)| super::same_number(own, number))
+                .any(|(own, _)| crate::same_number(own, number))
         })
     }
 
     /// The person's name, or the number in groups.
     pub fn say(&self, number: &str) -> String {
         self.named(number)
-            .map_or_else(|| super::readable(number), |person| person.name.clone())
+            .map_or_else(|| crate::readable(number), |person| person.name.clone())
     }
 
     /// Write a person's card. Returns its file's name, which a new person gets here.

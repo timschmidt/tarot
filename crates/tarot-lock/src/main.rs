@@ -1,5 +1,6 @@
 //! Trusted same-user Rust/egui locker. Launch only over Tarot's private socket.
 mod auth;
+mod calls;
 mod ui;
 use anyhow::{Context, Result, ensure};
 use calloop::EventLoop;
@@ -88,6 +89,9 @@ struct Locker {
     closed: bool,
     unlocked: bool,
     capture_dir: Option<PathBuf>,
+    /// The call to answer or end, if any.
+    call: Option<calls::Shown>,
+    call_wishes: Option<std::sync::mpsc::Sender<calls::Wish>>,
     captured: HashSet<&'static str>,
 }
 impl Locker {
@@ -250,19 +254,25 @@ impl Locker {
                     acknowledged: self.acknowledged,
                     clock: &clock,
                     date: &date,
+                    call: self.call.as_ref(),
                 },
             );
         });
+        if let (Some(wish), Some(wishes)) = (self.view.call_wish.take(), &self.call_wishes) {
+            let _ = wishes.send(wish);
+        }
         self.trace_frame("layout-ready");
         let delay = output
             .viewport_output
             .get(&egui::ViewportId::ROOT)
             .map_or(Duration::MAX, |o| o.repaint_delay);
-        self.repaint_at = Instant::now().checked_add(delay.min(if self.retry_at.is_some() {
-            Duration::from_secs(1)
-        } else {
-            Duration::from_secs(20)
-        }));
+        self.repaint_at = Instant::now().checked_add(delay.min(
+            if self.retry_at.is_some() || self.call.is_some() {
+                Duration::from_secs(1)
+            } else {
+                Duration::from_secs(20)
+            },
+        ));
         let settled = self.warmup >= 2;
         if self.warmup < 2 {
             self.warmup += 1;
@@ -274,13 +284,17 @@ impl Locker {
         }
         surface.frame(&self.qh, self.frame_gate.request());
         self.dirty = !self.events.is_empty();
-        let label = match self.status {
-            ui::Status::Checking => "checking",
-            ui::Status::Rejected => "rejected",
-            ui::Status::Unavailable => "unavailable",
-            ui::Status::Ready if !self.view.editing => "cover",
-            ui::Status::Ready if self.entry.count() == 0 => "entry-empty",
-            ui::Status::Ready => "entry-masked",
+        let label = match (&self.call, self.status) {
+            (Some(call), _) if call.ringing => "call-ringing",
+            (Some(_), _) => "call-active",
+            (None, status) => match status {
+                ui::Status::Checking => "checking",
+                ui::Status::Rejected => "rejected",
+                ui::Status::Unavailable => "unavailable",
+                ui::Status::Ready if !self.view.editing => "cover",
+                ui::Status::Ready if self.entry.count() == 0 => "entry-empty",
+                ui::Status::Ready => "entry-masked",
+            },
         };
         let capture = self
             .capture_dir
@@ -412,6 +426,8 @@ fn main() -> Result<()> {
         unlocked: false,
         capture_dir,
         captured: HashSet::new(),
+        call: None,
+        call_wishes: None,
     };
     queue.roundtrip(&mut state)?;
     let output = state.output.as_ref().context("no output")?;
@@ -433,6 +449,19 @@ fn main() -> Result<()> {
     WaylandSource::new(connection, queue)
         .insert(event_loop.handle())
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+    let (told, heard) = calloop::channel::channel();
+    event_loop
+        .handle()
+        .insert_source(heard, |event, _, state: &mut Locker| {
+            if let calloop::channel::Event::Msg(call) = event {
+                state.call = call;
+                state.dirty = true;
+            }
+        })
+        .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+    state.call_wishes = Some(calls::watch(move |call| {
+        let _ = told.send(call);
+    }));
     state.connection.flush()?;
     while !state.closed {
         let now = Instant::now();

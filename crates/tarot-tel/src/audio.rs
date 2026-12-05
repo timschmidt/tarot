@@ -14,7 +14,7 @@ pub struct CallAudio {
 impl CallAudio {
     pub fn find() -> Option<Self> {
         let session = Connection::session().ok();
-        let system = super::modem::bus().ok();
+        let system = crate::modem::bus().ok();
         for bus in [session, system].into_iter().flatten() {
             let Ok(proxy) = Proxy::new(&bus, NAME, PATH, NAME) else {
                 continue;
