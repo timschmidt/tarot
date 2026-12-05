@@ -29,7 +29,7 @@ r80, except for the sleep, which needs the cable out
 | Power key | Panel off and locked, then on; unlock works again |
 | Sleep on battery | Lock, panel off, 24.7 seconds in hardware suspend, woken by the clock, still locked, unlock works |
 | Rotation sensor | Reports through iio-sensor-proxy. Device package r81 corrects its axes, which turned the screen upside down; not yet seen with the phone in hand |
-| Wi-Fi, Bluetooth | Wi-Fi scans (17 networks seen) and Bluetooth discovers devices (4 seen); neither has joined anything yet |
+| Wi-Fi, Bluetooth | Wi-Fi joins a WPA2 network and reaches the internet (-32 dBm, 65 Mbit/s); Bluetooth pairs and bonds with a computer |
 | Mobile network | Registered on LTE with IMS from boot (port package r26), with the APN found by itself; data works. A VoLTE call out rings; the test SIM's network refuses texts as not subscribed |
 | Tarot's apps | Music, Podcasts, Camera, Radio, Remote, Tags and chat work ([details](APPS.md#on-the-jelly-star)) |
 | Firefox | Opens as a card, fitted to the small screen by `mobile-config-firefox`, and types with Tarot's keyboard |
@@ -40,7 +40,7 @@ with real fingers. That showed what the simulated ones had missed: Tarot dropped
 press that drifted by 0.7 mm, and the terminal took no swipes. Revision 98 fixes both
 and has not been tried by hand yet.
 
-Not checked yet: standby for hours and what it costs, real Wi-Fi association, incoming
+Not checked yet: standby for hours and what it costs, incoming
 calls, a call answered at the other end, texts in either direction, switching from headphones
 to the speaker when they are pulled out, and daily battery life. Sound was measured
 at the sound server, not by ear.
