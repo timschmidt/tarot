@@ -77,8 +77,12 @@ Tried by hand on December 5, 2026, with Tarot r100: the gesture reached Tarot an
 switched the flashlight, locked or not, but some chops were missed, so the hub's
 thresholds were loosened (10 m/s² peaks, up to a second apart). The flash itself
 stayed dark at first: its driver is opt-in and was only loaded with the camera, so the
-port's `jellystar-torch` now loads it when needed. Not yet checked: the loosened
-thresholds by hand, and waking from deep sleep. The hub samples the IMU at 50 Hz while the gesture is on;
+port now loads it at boot. And while locked, Tarot dropped the flashlight command
+with the other effects its lock screen holds back, though its indicator flipped;
+r101 lets the flashlight through. With both fixed, double chops switch the flash
+from the lock screen and with the screen off, though some are still missed
+(owner's test, same evening); the hub's thresholds need tuning on recorded chops.
+Not yet checked: waking from deep sleep. The hub samples the IMU at 50 Hz while the gesture is on;
 the SH5001's own motion interrupt could let it sleep longer.
 
 The flashlight itself is done: the programmable key switches it, from the device menu's

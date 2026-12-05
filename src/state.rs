@@ -721,6 +721,9 @@ impl Compositor {
                             ..
                         })
                         | Effect::Bluetooth(tarot_core::bluetooth::UiAction::CancelPairing)
+                        // The flashlight works locked: the programmable key and
+                        // the Jelly Star's double chop switch it from the lock.
+                        | Effect::Flashlight(_)
                 )
             {
                 continue;
