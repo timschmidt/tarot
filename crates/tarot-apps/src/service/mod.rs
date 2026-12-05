@@ -38,6 +38,7 @@ pub fn run() -> Result<()> {
     session
         .object_server()
         .at(chat::PATH, chat::Server(chat::Chat::start(&session)))?;
+    outlive_not(&session);
     alarms::start(&session);
     let desk = Desk::new(&session);
     let actions = desk.actions()?;
@@ -53,6 +54,47 @@ pub fn run() -> Result<()> {
         // The modem's service may come later, or start again.
         std::thread::sleep(Duration::from_secs(5));
     }
+}
+
+/// End with the session. elogind may leave a session's programs, even its bus, running
+/// after logout; then this service would ring for nobody. Its login session tells.
+fn outlive_not(session: &Connection) {
+    let session = session.clone();
+    let id = std::env::var("XDG_SESSION_ID").ok();
+    std::thread::spawn(move || {
+        let system = Connection::system().ok();
+        loop {
+            std::thread::sleep(Duration::from_secs(15));
+            let bus_gone = Proxy::new(
+                &session,
+                "org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus.Peer",
+            )
+            .and_then(|bus| bus.call::<_, _, ()>("Ping", &()))
+            .is_err();
+            let login_gone = match (&system, &id) {
+                (Some(system), Some(id)) => Proxy::new(
+                    system,
+                    "org.freedesktop.login1",
+                    "/org/freedesktop/login1",
+                    "org.freedesktop.login1.Manager",
+                )
+                .and_then(|manager| {
+                    manager.call::<_, _, zbus::zvariant::OwnedObjectPath>(
+                        "GetSession",
+                        &(id.as_str(),),
+                    )
+                })
+                .is_err_and(|error| matches!(error, zbus::Error::MethodError(..))),
+                _ => false,
+            };
+            if bus_gone || login_gone {
+                eprintln!("Phone service: the session has ended");
+                std::process::exit(0);
+            }
+        }
+    });
 }
 
 /// Signals from the modem's service, on a thread of their own.

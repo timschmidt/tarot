@@ -570,6 +570,8 @@ fn main() -> Result<()> {
         data.state.sync_app_menu();
         data.state.hardware_tick();
         data.state.idle_tick();
+        // The panel may have just gone off or on, which the lights follow.
+        data.state.refresh_lights();
         if let Err(error) = data.state.schedule_hardware(&handle) {
             data.state.fatal_error = Some(error.to_string());
             data.state.loop_signal.stop();

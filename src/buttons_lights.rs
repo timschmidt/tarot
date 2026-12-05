@@ -168,7 +168,8 @@ impl Compositor {
         self.refresh_lights();
     }
 
-    fn refresh_lights(&mut self) {
+    /// Bring the lights up to date; cheap when nothing changed.
+    pub fn refresh_lights(&mut self) {
         let Some(leds) = &self.buttons_lights.leds else {
             return;
         };
