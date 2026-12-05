@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Phone
+Comment=Make and answer calls
+Exec=tarot-phone %u
+TryExec=tarot-phone
+Icon=org.tarot.Phone
+Categories=Network;Telephony;
+Keywords=call;dial;telephone;
+StartupWMClass=org.tarot.Phone
+MimeType=x-scheme-handler/tel;

@@ -95,16 +95,20 @@ android() {
 }
 
 _apps() {
-	pkgdesc="Tarot's own apps: music, podcasts, an infrared remote and NFC tags"
-	depends="$pkgname=$pkgver-r$pkgrel ffmpeg xdg-utils"
+	pkgdesc="Tarot's own apps: phone, messages, contacts, music, podcasts, a remote and NFC tags"
+	depends="$pkgname=$pkgver-r$pkgrel feedbackd ffmpeg xdg-utils"
 	install -Dm755 "$builddir/target/$_rust_target/release/tarot-apps" "$subpkgdir/usr/bin/tarot-apps"
 	local app
-	for app in music podcasts remote tags; do
+	for app in contacts messages music phone podcasts remote tags; do
 		ln -s tarot-apps "$subpkgdir/usr/bin/tarot-$app"
 	done
-	install -Dm644 -t "$subpkgdir/usr/share/applications" "$builddir"/packaging/apps/*.desktop
+	install -Dm644 -t "$subpkgdir/usr/share/applications" "$builddir"/packaging/apps/org.tarot.[!P]*.desktop \
+		"$builddir"/packaging/apps/org.tarot.Phone.desktop "$builddir"/packaging/apps/org.tarot.Podcasts.desktop
+	# The phone service rings for calls from login on.
+	install -Dm644 "$builddir/packaging/apps/org.tarot.PhoneService.desktop" \
+		"$subpkgdir/etc/xdg/autostart/org.tarot.PhoneService.desktop"
 	local icon
-	for icon in music:Music camera:Camera; do
+	for icon in music:Music camera:Camera phone:Phone messages:Messages contacts:Contacts; do
 		install -Dm644 "$builddir/docs/Tarot_Design_Packet/icons/${icon%%:*}.svg" \
 			"$subpkgdir/usr/share/icons/hicolor/scalable/apps/org.tarot.${icon#*:}.svg"
 	done

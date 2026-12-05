@@ -57,7 +57,7 @@ const KEYS: [(&str, &str); 12] = [
 ];
 
 impl Phone {
-    pub fn new(ctx: &egui::Context) -> Self {
+    pub fn new(ctx: &egui::Context, number: Option<String>) -> Self {
         let name = zbus::blocking::connection::Builder::session()
             .and_then(|builder| builder.name("org.tarot.Phone"))
             .and_then(|builder| builder.build())
@@ -71,7 +71,7 @@ impl Phone {
             calls: log.read(),
             log,
             tab: Tab::Keypad,
-            number: String::new(),
+            number: number.unwrap_or_default(),
             person: None,
             call: call::Screen::default(),
             _name: name,

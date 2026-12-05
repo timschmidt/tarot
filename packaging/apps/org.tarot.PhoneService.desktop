@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Phone service
+Comment=Rings for calls and keeps calls and messages
+Exec=tarot-apps service
+TryExec=tarot-apps
+OnlyShowIn=Tarot;
+NoDisplay=true

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Messages
+Comment=Text messages and chats
+Exec=tarot-messages %u
+TryExec=tarot-messages
+Icon=org.tarot.Messages
+Categories=Network;InstantMessaging;
+Keywords=SMS;text;chat;
+StartupWMClass=org.tarot.Messages
+MimeType=x-scheme-handler/sms;

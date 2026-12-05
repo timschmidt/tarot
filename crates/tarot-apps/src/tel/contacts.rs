@@ -195,7 +195,8 @@ impl Book {
             .map_or_else(|| super::readable(number), |person| person.name.clone())
     }
 
-    pub fn save(&mut self, mut person: Contact) -> Result<()> {
+    /// Write a person's card. Returns its file's name, which a new person gets here.
+    pub fn save(&mut self, mut person: Contact) -> Result<String> {
         if person.file.is_empty() {
             let stamp = jiff::Timestamp::now().as_nanosecond();
             person.file = format!("{stamp:x}.vcf");
@@ -203,9 +204,10 @@ impl Book {
         fs::create_dir_all(&self.folder)?;
         write_whole(&self.folder.join(&person.file), card(&person).as_bytes())?;
         self.people.retain(|other| other.file != person.file);
+        let file = person.file.clone();
         self.people.push(person);
         self.people.sort_by_key(|person| person.name.to_lowercase());
-        Ok(())
+        Ok(file)
     }
 
     pub fn remove(&mut self, file: &str) -> Result<()> {

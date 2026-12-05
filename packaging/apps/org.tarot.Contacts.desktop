@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Contacts
+Comment=People, their numbers and addresses
+Exec=tarot-contacts %f
+TryExec=tarot-contacts
+Icon=org.tarot.Contacts
+Categories=Office;ContactManagement;
+Keywords=address book;people;vcard;
+StartupWMClass=org.tarot.Contacts
+MimeType=text/vcard;text/x-vcard;
