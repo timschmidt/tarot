@@ -1,10 +1,13 @@
 //! Tarot's own apps. One program holds them all; its name or first argument chooses.
 mod kit;
 mod music;
+mod phone;
 mod player;
 mod podcasts;
 mod remote;
+mod service;
 mod tags;
+mod tel;
 mod web;
 
 use std::{path::Path, process::ExitCode};
@@ -17,6 +20,8 @@ fn open(app: &str) -> Option<anyhow::Result<()>> {
         }),
         "remote" => kit::run(&remote::IDENTITY, |ctx| Box::new(remote::Remote::new(ctx))),
         "tags" => kit::run(&tags::IDENTITY, |ctx| Box::new(tags::Tags::new(ctx))),
+        "phone" => kit::run(&phone::IDENTITY, |ctx| Box::new(phone::Phone::new(ctx))),
+        "service" => service::run(),
         _ => return None,
     })
 }
@@ -40,7 +45,7 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
         None => {
-            eprintln!("Usage: tarot-apps music|podcasts|remote|tags");
+            eprintln!("Usage: tarot-apps music|podcasts|phone|remote|tags|service");
             ExitCode::from(2)
         }
     }

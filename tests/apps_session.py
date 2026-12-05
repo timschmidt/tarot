@@ -18,12 +18,11 @@ class AppSession:
         self.report = self.folder/'controls.json'
         self.device = DEVICES[device]
         self.app = app
-        os.environ.update(HOME=str(self.home), TAROT_APPS_REPORT=str(self.report),
-                          XDG_CONFIG_HOME=str(self.home/'.config'), XDG_DATA_HOME=str(self.home/'.local/share'),
-                          XDG_CACHE_HOME=str(self.home/'.cache'),
-                          # Never the developer's speakers or session services.
-                          PULSE_SERVER='unix:/nonexistent', DBUS_SESSION_BUS_ADDRESS='unix:path=/nonexistent',
-                          **environment)
+        # Never the developer's speakers or session services, unless a test brings its own.
+        os.environ.update(dict(dict(HOME=str(self.home), TAROT_APPS_REPORT=str(self.report),
+                                    XDG_CONFIG_HOME=str(self.home/'.config'), XDG_DATA_HOME=str(self.home/'.local/share'),
+                                    XDG_CACHE_HOME=str(self.home/'.cache'), PULSE_SERVER='unix:/nonexistent',
+                                    DBUS_SESSION_BUS_ADDRESS='unix:path=/nonexistent'), **environment))
         self.session = Session(self.folder/'session.log', self.device, '--input-method', programs()/'tarot-keyboard',
                                '--', programs()/'tarot-apps', app, *arguments, seconds=300)
 
