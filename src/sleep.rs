@@ -383,7 +383,22 @@ impl Compositor {
                     return;
                 }
                 self.sleep.rearming = !start;
-                self.idle_system_wake();
+                // A panel already dark over the current lock's protected frame
+                // stays dark. That frame was presented before it went off, so
+                // it proves the lock for sleep, and a resume the user did not
+                // ask for (the modem, an alarm) must not light the screen: on
+                // a phone they come every few minutes. Unlock stays blocked
+                // until a fresh protected frame is shown on the next wake.
+                if self.panel_dark_over_lock() {
+                    if start
+                        && let Some(barrier) = self.sleep.gate.barrier
+                        && self.sleep.gate.presented(barrier) == Some(Purpose::Prepare)
+                    {
+                        self.sleep.inhibitor = None;
+                    }
+                } else {
+                    self.idle_system_wake();
+                }
                 if let Err(error) = self.request_lock() {
                     self.sleep.error = Some(error.to_string());
                 }
@@ -402,6 +417,19 @@ impl Compositor {
             }
             _ => {}
         }
+    }
+    /// The panel is off, the idle policy keeps it off, and the frame shown
+    /// before it went dark was the current lock's protected one.
+    fn panel_dark_over_lock(&self) -> bool {
+        self.idle.output_off
+            && self
+                .idle
+                .policy
+                .as_ref()
+                .is_some_and(|policy| policy.phase == tarot_core::idle::Phase::Off)
+            && self.idle.off_presentation.as_ref().is_some_and(|proof| {
+                Some(proof.generation) == self.lock_generation()
+            })
     }
     /// The panel should be dark, for sleep or because the session is idle.
     pub fn panel_off_wanted(&self) -> bool {
