@@ -420,7 +420,7 @@ impl Compositor {
     }
     /// The panel is off, the idle policy keeps it off, and the frame shown
     /// before it went dark was the current lock's protected one.
-    fn panel_dark_over_lock(&self) -> bool {
+    pub(crate) fn panel_dark_over_lock(&self) -> bool {
         self.idle.output_off
             && self
                 .idle
@@ -430,6 +430,15 @@ impl Compositor {
             && self.idle.off_presentation.as_ref().is_some_and(|proof| {
                 Some(proof.generation) == self.lock_generation()
             })
+    }
+    /// Resumed with the panel kept dark: unlock waits for the next protected
+    /// frame, but the system may sleep again meanwhile.
+    pub(crate) fn dark_resume_pending(&self) -> bool {
+        self.sleep
+            .gate
+            .barrier
+            .is_some_and(|barrier| barrier.purpose == Purpose::Resume)
+            && self.panel_dark_over_lock()
     }
     /// The panel should be dark, for sleep or because the session is idle.
     pub fn panel_off_wanted(&self) -> bool {

@@ -104,7 +104,7 @@ impl Compositor {
             sleep_armed: self.sleep.enabled
                 && self.sleep.available
                 && self.sleep.armed()
-                && !self.sleep.blocks_unlock()
+                && (!self.sleep.blocks_unlock() || self.dark_resume_pending())
                 && !self.sleep.gate.preparing,
             audio_observed: self.shell.audio.available && self.shell.audio_inhibition.available,
             audio_block_ready: !self.shell.audio.activity.active()
