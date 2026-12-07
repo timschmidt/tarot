@@ -386,7 +386,14 @@ pub fn init(
                 }
                 SessionEvent::ActivateSession => {
                     data.state.idle.seat_inactive = false;
-                    data.state.idle_system_wake();
+                    // elogind pauses and reactivates the session around system
+                    // sleep: a panel dark over the lock stays dark then (see
+                    // `Update::Prepare`). Any other return to the seat wakes it.
+                    let dark_sleep = data.state.panel_dark_over_lock()
+                        && (data.state.sleep.gate.preparing || data.state.dark_resume_pending());
+                    if !dark_sleep {
+                        data.state.idle_system_wake();
+                    }
                     let result = device
                         .drm
                         .activate(false)

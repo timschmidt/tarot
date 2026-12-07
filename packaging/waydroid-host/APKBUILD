@@ -4,7 +4,7 @@
 # Upstream maintainer: Bart Ribbers <bribbers@disroot.org>
 pkgname=waydroid
 pkgver=1.6.2
-pkgrel=103
+pkgrel=104
 pkgdesc="A container-based approach to boot a full Android system on a regular Linux system"
 url="https://github.com/waydroid/waydroid"
 # Only x86, armv7, x86_64 and aarch64 supported upstream
