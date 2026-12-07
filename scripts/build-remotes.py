@@ -4,6 +4,8 @@
     git clone https://github.com/Lucaslhm/Flipper-IRDB
     scripts/build-remotes.py Flipper-IRDB
 
+Devices missing from Flipper-IRDB live in crates/tarot-apps/assets/remotes-extra, in the
+same layout and format, and are added to the list (--extra).
 The folder _Converted_ is left out. Its automatic conversion lost parts of many codes.
 The list is text: a line "@kind<TAB>brand<TAB>model" starts a device, and each button
 follows as "name<TAB>protocol<TAB>address<TAB>command" or, for a recorded signal, as
@@ -94,13 +96,16 @@ def words(text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('source', type=Path)
+    parser.add_argument('--extra', type=Path,
+                        default=Path(__file__).resolve().parent.parent/'crates/tarot-apps/assets/remotes-extra')
     parser.add_argument('--output', type=Path,
                         default=Path(__file__).resolve().parent.parent/'crates/tarot-apps/assets/remotes.txt.gz')
     args = parser.parse_args()
     revision = subprocess.check_output(['git', '-C', args.source, 'rev-parse', 'HEAD'], text=True).strip()
     devices = []
-    for path in args.source.rglob('*.ir'):
-        top, *between, file = path.relative_to(args.source).parts
+    sources = [args.source, *([args.extra] if args.extra.is_dir() else [])]
+    for root, path in ((root, path) for root in sources for path in root.rglob('*.ir')):
+        top, *between, file = path.relative_to(root).parts
         if top not in KINDS:
             continue
         brand = words(between[0]) if between else 'Other'
@@ -112,7 +117,7 @@ def main():
         if buttons:
             devices.append(((KINDS[top], brand, model or brand), buttons))
     devices.sort(key=lambda entry: ([part.lower() for part in entry[0]], entry[1]))
-    lines, seen = [f'# Flipper-IRDB {revision}, CC0 1.0'], set()
+    lines, seen = [f'# Flipper-IRDB {revision}, CC0 1.0, and Tarot\'s additions'], set()
     for title, buttons in devices:
         if (title[:2], tuple(buttons)) not in seen:
             seen.add((title[:2], tuple(buttons)))

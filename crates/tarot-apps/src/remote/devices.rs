@@ -274,6 +274,20 @@ mod tests {
     }
 
     #[test]
+    fn devices_missing_from_the_irdb_are_listed() {
+        let capsule = all()
+            .into_iter()
+            .find(|device| device.brand == "Anker" && device.model == "Nebula Capsule II")
+            .expect("Tarot's own addition");
+        assert_eq!(capsule.kind, "Projector");
+        assert_eq!(
+            capsule.find(Role::Home).map(|button| &button.signal),
+            Signal::coded("NEC", "8", "c").as_ref()
+        );
+        assert!(capsule.find(Role::VolumeUp).is_some() && capsule.find(Role::Ok).is_some());
+    }
+
+    #[test]
     fn names_mean_the_same_however_they_are_written() {
         for name in ["Vol_up", "VOL +", "Volume Up", "vol+"] {
             assert_eq!(Role::of(name), Some(Role::VolumeUp), "{name}");

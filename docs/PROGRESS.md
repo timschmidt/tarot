@@ -7,6 +7,13 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**The Remote knows the Anker Nebula Capsule II** (revision 105). Devices missing from
+Flipper-IRDB now come from Tarot's own folder, in the same format, and the list is
+rebuilt from the same IRDB revision plus that folder. The first addition is the Nebula
+Capsule II projector (NEC, address 0x08), read from its stock firmware's remote tables.
+Home now repeats while held, like the arrows: the projector's bootloader only enters USB
+burning mode if it sees Home during the half second it looks, at power-on.
+
 **The Jelly Star sleeps by itself** (revisions 102 to 104). With automatic sleep on,
 a panel that is already dark over the lock now stays dark through system sleep and
 resume, and through the session's return that elogind makes around each sleep: the

@@ -18,7 +18,7 @@ commands at the foot, rows, tabs and fields. All of them are one program,
 | Alarms | Alarms on chosen days or once, with snooze; a pomodoro timer with focus, short and long breaks | Nothing; the phone service rings them, and a sleep hook wakes the phone for them |
 | Calculator | The usual keys, the result as you type, percent of the total after + and − | Nothing |
 | Fingerprints | Add a finger, check one, forget one | fprintd's interface: fprintd, or on the Jelly Star the port's service in its place |
-| Remote | A universal infrared remote: 1,762 devices and 33,598 buttons from Flipper-IRDB (CC0), 14 protocols | A LIRC transmitter (`/dev/lirc*`) |
+| Remote | A universal infrared remote: 1,763 devices and 33,615 buttons from Flipper-IRDB (CC0) plus Tarot's own additions (`assets/remotes-extra`), 14 protocols | A LIRC transmitter (`/dev/lirc*`) |
 | Tags | Read NFC tags, write text and links to them | neard |
 
 Podcast search asks Apple's public iTunes directory, the one most podcast apps use.
@@ -85,7 +85,7 @@ container (an x86 host needs qemu-user).
 Checked on December 5, 2026, with Tarot r99:
 
 - **Music, Podcasts:** pass; sound measured at the sound server.
-- **Remote:** the transmitter sends; not yet pointed at a television.
+- **Remote:** the transmitter sends; not yet pointed at a television. Its first real target is the Anker Nebula Capsule II, whose bootloader enters USB burning mode when Home is held at power-on (Home repeats while held).
 - **Tags:** the reader switches on and off; no tag has been read yet.
 - **Camera:** finder and stills from both cameras, the right way up. Recording
   video in the app has not been checked yet.

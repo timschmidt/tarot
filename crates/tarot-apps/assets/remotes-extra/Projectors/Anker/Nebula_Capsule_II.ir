@@ -1,0 +1,108 @@
+Filetype: IR signals file
+Version: 1
+# Anker Nebula Capsule II (D2421). NEC, address 0x08 (custom code 0xf708).
+# From the projector's stock /vendor/etc/remote.conf and remote.tab1.
+# Holding Home while the projector powers on makes its bootloader enter
+# USB burning mode (irremote_update: irkey 0xf30cf708).
+#
+name: Power
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 0A 00 00 00
+#
+name: Ok
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 1F 00 00 00
+#
+name: Back
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 1C 00 00 00
+#
+name: Up
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 00 00 00 00
+#
+name: Down
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 01 00 00 00
+#
+name: Left
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 03 00 00 00
+#
+name: Right
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 02 00 00 00
+#
+name: Home
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 0C 00 00 00
+#
+name: Menu
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 1A 00 00 00
+#
+name: Mute
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 0D 00 00 00
+#
+name: Vol_up
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 58 00 00 00
+#
+name: Vol_dn
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 5D 00 00 00
+#
+name: Play_pause
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 07 00 00 00
+#
+name: Stop
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 0B 00 00 00
+#
+name: Rewind
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 44 00 00 00
+#
+name: Fast_forward
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 45 00 00 00
+#
+name: Info
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 40 00 00 00

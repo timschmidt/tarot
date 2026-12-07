@@ -232,8 +232,11 @@ impl Remote {
                             ] {
                                 row(ui, &mut |ui| {
                                     for (role, glyph, label) in line {
-                                        let arrow = glyph.is_some() && role != Role::Home;
-                                        self.key(ui, &device, role, glyph, label, size, arrow);
+                                        // Home repeats too: some devices look for it held
+                                        // at power-on (Amlogic bootloaders enter USB
+                                        // burning mode), and a held Home stays home.
+                                        let repeats = glyph.is_some();
+                                        self.key(ui, &device, role, glyph, label, size, repeats);
                                     }
                                 });
                             }

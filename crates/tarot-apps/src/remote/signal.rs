@@ -409,6 +409,9 @@ mod tests {
             (bits(&frame.times, false, 1000) as u32).reverse_bits(),
             0x20DF_10EF
         );
+        // Anker Nebula Capsule II's Home, as its bootloader's irkey reads it: 0xf30cf708.
+        let home = coded("NEC", "8", "c");
+        assert_eq!(bits(&home.frames[0].times, false, 1000), 0xf30c_f708);
         let free = coded("NECext", "7201", "e11e");
         assert_eq!(bits(&free.frames[0].times, false, 1000), 0xe11e_7201);
         // Samsung's power button: 0xE0E040BF.
