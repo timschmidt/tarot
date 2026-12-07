@@ -7,6 +7,18 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**The Jelly Star sleeps by itself** (revisions 102 to 104). With automatic sleep on,
+a panel that is already dark over the lock now stays dark through system sleep and
+resume, and through the session's return that elogind makes around each sleep: the
+frame shown before it went off proves the lock, and unlock still waits for a fresh
+protected frame on the next wake. Before, every wake the user had not asked for (the
+modem, an alarm) lit the screen. A resume that keeps the panel dark no longer counts as
+sleep being unavailable. On the phone, idle sleep also needed the port's elogind to
+stop counting the user service manager's background session (patched there, as
+systemd-logind does since v256), the call poller to stop asking the modem every 0.7 s,
+and the sensor hub to hold its log while the phone sleeps. Unplugged with the screen
+off for ten minutes: 82-89 % of the time suspended, the screen dark throughout.
+
 **More of Tarot's own apps, and the phone's keys and lights** (revision 99). A
 Calculator; Alarms with a pomodoro timer, rung by the phone service and woken for by
 a new sleep hook that sets the real-time clock; Fingerprints, through fprintd's
