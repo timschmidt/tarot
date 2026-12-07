@@ -7,6 +7,11 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**The Capsule II remote gets a Bluetooth button** (revision 106). The projector's
+light engine reads the remote itself, and NEC command 0x8B, missing from the stock
+firmware's tables, switches it to its own Bluetooth speaker; pressed again, the projector
+starts up again. Twice is also the way back from its HDMI input.
+
 **The Remote knows the Anker Nebula Capsule II** (revision 105). Devices missing from
 Flipper-IRDB now come from Tarot's own folder, in the same format, and the list is
 rebuilt from the same IRDB revision plus that folder. The first addition is the Nebula

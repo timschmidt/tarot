@@ -4,6 +4,10 @@ Version: 1
 # From the projector's stock /vendor/etc/remote.conf and remote.tab1.
 # Holding Home while the projector powers on makes its bootloader enter
 # USB burning mode (irremote_update: irkey 0xf30cf708).
+# Bluetooth (0x8B) is not in the stock tables: the light engine handles it
+# itself.  It switches to the projector's own Bluetooth speaker (the media
+# board powers off); pressed again, the projector starts up again.  Twice
+# also brings the projector back from its HDMI input.
 #
 name: Power
 type: parsed
@@ -106,3 +110,9 @@ type: parsed
 protocol: NEC
 address: 08 00 00 00
 command: 40 00 00 00
+#
+name: Bluetooth
+type: parsed
+protocol: NEC
+address: 08 00 00 00
+command: 8B 00 00 00
