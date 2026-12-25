@@ -35,6 +35,14 @@ def share(path, colour):
     return 100*near/sum(pixels.values())
 
 
+def beside_card(path):
+    """The mean colour of the wallpaper to the left of the card."""
+    with Image.open(path) as image:
+        width, height = image.size
+        strip = image.convert('RGB').crop((0, height*2//5, width//24, height*3//5))
+        return strip.resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
+
+
 def children(pid):
     return [int(child) for child in Path(f'/proc/{pid}/task/{pid}/children').read_text().split()]
 
@@ -81,6 +89,21 @@ def main():
         saved = await_value(lambda: tomllib.loads(settings.read_text()), lambda s: s['appearance']['theme'] == 'gold')
         assert saved['appearance'] == dict(theme='gold', text_scale=1.3), saved
         assert app.session.request('status')['appearance'] == saved['appearance']
+
+        # The card view's wallpaper follows too, whether it is showing or behind an app.
+        app.session.request('overview')
+        app.session.until(lambda s: s['view'] == 'Overview')
+        behind = {}
+        for theme in ('gold', 'nocturne', 'heritage', 'vellum'):
+            choose(app, theme, 1)
+            time.sleep(.8)
+            behind[theme] = beside_card(app.capture(f'cards-{theme}'))
+        for theme, colour in behind.items():
+            others = [other for name, other in behind.items() if name != theme]
+            assert all(sum(abs(a-b) for a, b in zip(colour, other)) > 24 for other in others), behind
+        assert behind['gold'][0] > behind['gold'][2], behind
+        app.session.request('activate', id=app.session.request('status')['cards'][0]['id'])
+        app.session.until(lambda s: s['view'] != 'Overview')
 
         # By hand, from the device menu's page: the first theme, then the first size.
         choose(app, 'gold', 1)
