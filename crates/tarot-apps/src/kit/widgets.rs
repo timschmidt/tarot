@@ -720,6 +720,16 @@ fn text_field(
     let response = ui.put(inner, edit);
     super::report::control(&response, hint);
     access::name(&response, hint);
+    // Tells the keyboard not to learn from it, and Tarot not to take pictures of it.
+    if secret && (response.gained_focus() || response.lost_focus()) {
+        let purpose = if response.gained_focus() {
+            egui::viewport::IMEPurpose::Password
+        } else {
+            egui::viewport::IMEPurpose::Normal
+        };
+        let command = egui::ViewportCommand::IMEPurpose(purpose);
+        ui.ctx().send_viewport_cmd(command);
+    }
     response
 }
 

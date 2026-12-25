@@ -263,7 +263,7 @@ impl KeyQueue {
                 target.percent = (i16::from(target.percent) + i16::from(step)).clamp(0, 100) as u8;
             }
             crate::hardware::Action::ToggleMute => target.muted = !target.muted,
-            crate::hardware::Action::TogglePanel => {}
+            crate::hardware::Action::TogglePanel | crate::hardware::Action::Screenshot => {}
         }
     }
     pub fn next(&mut self, snapshot: &Snapshot) -> Option<(u64, UiAction)> {

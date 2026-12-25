@@ -5,6 +5,7 @@ use tarot_core::{
     Application, Command, Layout, ShellModel, SystemPage, View, WindowId,
     menu::Action as Menu,
     notifications::{self, Incoming, Store},
+    portal::{Answer, Wish},
 };
 
 const SIZE: Vec2 = Vec2::new(320.0, 569.0);
@@ -236,10 +237,71 @@ fn states() -> Vec<(String, ShellModel)> {
             ..Default::default()
         });
     });
+    for (name, wish) in questions() {
+        add(name, &|m| ask(m, wish.clone()));
+    }
     add("Wi-Fi password", &wifi_password);
     add("Bluetooth PIN", &bluetooth_pin);
     add("authentication", &|m| authentication(m, false));
     states
+}
+
+fn questions() -> [(&'static str, Wish); 3] {
+    [
+        ("picture question", Wish::Screenshot),
+        (
+            "app question",
+            Wish::Access {
+                title: "Allow Notes to use the camera?".into(),
+                subtitle: "It wants to take photos.".into(),
+                body: String::new(),
+                allow: "Grant access".into(),
+                deny: "Deny access".into(),
+            },
+        ),
+        (
+            "open with",
+            Wish::OpenWith {
+                what: "list.txt".into(),
+                apps: vec!["a".into(), "b".into()],
+                last: None,
+            },
+        ),
+    ]
+}
+
+fn ask(m: &mut ShellModel, wish: Wish) {
+    m.show_question(tarot_core::portal::Question {
+        id: 4,
+        app_id: "a".into(),
+        wish,
+    });
+}
+
+/// An app's question can be answered, and no sooner than a finger could.
+#[test]
+fn a_question_is_answered_by_the_person_only() {
+    for ((_, wish), (name, answer)) in questions().into_iter().zip([
+        ("Take the picture", Answer::Allowed),
+        ("Grant access", Answer::Allowed),
+        ("Maps", Answer::App("b".into())),
+    ]) {
+        let ctx = egui::Context::default();
+        let mut m = model();
+        ask(&mut m, wish);
+        let hasty = settled(&ctx, &m).get(name);
+        let (commands, _) = frame(&ctx, &m, vec![hasty.press()]);
+        let answers = |c: &[Command]| c.iter().any(|c| matches!(c, Command::PortalAnswer { .. }));
+        assert!(!answers(&commands), "{name}: {commands:?}");
+        for _ in 0..60 {
+            frame(&ctx, &m, vec![]);
+        }
+        let commands = press(&ctx, &mut m, name);
+        assert!(
+            commands.contains(&Command::PortalAnswer { id: 4, answer }),
+            "{commands:?}"
+        );
+    }
 }
 
 const SECRET: &str = "hunter2";

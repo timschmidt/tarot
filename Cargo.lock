@@ -3535,6 +3535,7 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "url",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
@@ -3670,6 +3671,25 @@ dependencies = [
  "wayland-protocols",
  "xkbcommon",
  "zeroize",
+]
+
+[[package]]
+name = "tarot-portal"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-process",
+ "blocking",
+ "freedesktop-desktop-entry",
+ "futures-lite",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "tarot-core",
+ "tempfile",
+ "url",
+ "zbus",
 ]
 
 [[package]]

@@ -22,6 +22,8 @@ This covers Tarot's own programs. Other apps, such as GTK ones, publish what the
 
 AT-SPI has no permissions: any program of the same user may read and press what is described. Tarot cannot change that. Programs in a Flatpak without access to the accessibility bus cannot.
 
+That includes the shell's questions, such as whether an app may take a picture of the screen: a person who cannot see them must be able to answer them. An answer that allows something waits as long as it does for a finger.
+
 ## What it costs
 
 Each of Tarot's programs has one thread that sleeps on the session bus until an assistive program starts. Nothing is described, and the accessibility bus is not started. A session without either bus works as before and says nothing about it.

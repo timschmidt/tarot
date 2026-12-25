@@ -75,6 +75,8 @@ impl Compositor {
         let Some(key) = Key::from_xkb(event.key_code().raw()) else {
             return false;
         };
+        // Locked or dark, power must act at once: it wakes the screen.
+        self.hardware.buttons.chord = !self.protected();
         let action = self.hardware.buttons.event(
             &event.device().id(),
             key,
@@ -115,6 +117,11 @@ impl Compositor {
             }
             self.shell.volume_feedback = None;
             self.hardware.feedback_until = None;
+            return;
+        }
+        if action == Action::Screenshot {
+            self.idle_activity();
+            self.want_picture(crate::screenshots::For::Person);
             return;
         }
         // Volume keys remain controls while the display is off. They never
