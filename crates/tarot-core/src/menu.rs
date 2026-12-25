@@ -68,6 +68,7 @@ pub enum Target {
         generation: u64,
         percent: u8,
     },
+    Airplane,
     Lock,
     Notifications,
     JustType,
@@ -194,6 +195,17 @@ pub fn items(model: &ShellModel) -> Vec<Item> {
             rows.insert(
                 at,
                 Item::submenu("Buttons & lights", Page(SystemPage::ButtonsLights)),
+            );
+        }
+        if model.airplane.available {
+            // Below the radios it switches.
+            rows.insert(
+                3,
+                Item {
+                    detail: model.airplane.detail(),
+                    enabled: model.airplane.pending.is_none(),
+                    ..Item::new("Airplane mode", Airplane)
+                },
             );
         }
         if model.lock_available {
@@ -488,6 +500,7 @@ impl ShellModel {
         }
         let command = match target {
             Target::Lock => Command::Lock,
+            Target::Airplane => Command::Airplane(self.airplane_next()),
             Target::Notifications => Command::NotificationsOpen(true),
             Target::JustType => Command::JustType(search::Action::Open),
             Target::Launcher if matches!(previous, View::App(_)) => Command::Overview,
@@ -605,6 +618,13 @@ impl ShellModel {
                 );
                 self.menus.selected = Some(targets[next].clone());
                 vec![]
+            }
+            // A switch: the menu stays, to show what comes of it.
+            Choose {
+                revision,
+                target: Target::Airplane,
+            } if revision == self.menus.revision => {
+                self.apply(Command::Airplane(self.airplane_next()))
             }
             Submit => self.menus.selected.clone().map_or_else(Vec::new, |target| {
                 self.menu_action(Choose {

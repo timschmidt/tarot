@@ -63,6 +63,17 @@ pub fn paint_status(painter: &egui::Painter, model: &ShellModel, right: f32, cen
         }
         x = body.left() - 8.0;
     }
+    // Wi-Fi may be switched on again during airplane mode; then both are true.
+    if model.airplane.on {
+        paint_scaled(
+            painter,
+            egui::pos2(x - 8.0, center_y),
+            Glyph::Airplane,
+            crate::theme::TEXT,
+            0.62,
+        );
+        x -= 21.0;
+    }
     if model.network.state == tarot_core::network::State::Connected {
         paint_scaled(
             painter,

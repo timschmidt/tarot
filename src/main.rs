@@ -1,3 +1,4 @@
+mod airplane;
 mod app_menus;
 mod apps;
 mod audio;
@@ -414,6 +415,11 @@ fn main() -> Result<()> {
                 bus: options.platform_bus.clone(),
                 helper: options.authorization_helper.clone(),
             },
+        )?);
+        data.state.airplane = Some(airplane::start(
+            &event_loop.handle(),
+            &mut data.state,
+            options.platform_bus.clone(),
         )?);
         data.state.bluetooth = Some(bluetooth::start(
             event_loop.handle(),

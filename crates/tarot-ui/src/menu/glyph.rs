@@ -19,6 +19,7 @@ pub(crate) enum Glyph {
     Close,
     Chevron,
     Bluetooth,
+    Airplane,
     Search,
 }
 
@@ -137,6 +138,27 @@ pub(crate) fn paint_scaled(p: &Painter, center: Pos2, glyph: Glyph, color: Color
             (12.0, 1.0),
             (19.0, 6.0),
             (7.0, 18.0),
+        ]),
+        Glyph::Airplane => grid(&[
+            (12.0, 1.0),
+            (14.0, 4.0),
+            (14.0, 9.0),
+            (23.0, 15.0),
+            (23.0, 17.5),
+            (14.0, 14.5),
+            (14.0, 20.0),
+            (17.0, 22.0),
+            (17.0, 23.5),
+            (12.0, 22.0),
+            (7.0, 23.5),
+            (7.0, 22.0),
+            (10.0, 20.0),
+            (10.0, 14.5),
+            (1.0, 17.5),
+            (1.0, 15.0),
+            (10.0, 9.0),
+            (10.0, 4.0),
+            (12.0, 1.0),
         ]),
         Glyph::Search => {
             p.circle_stroke(at(-2.0 * 0.85, -2.0 * 0.85), 6.6 * 0.85 * scale, stroke);

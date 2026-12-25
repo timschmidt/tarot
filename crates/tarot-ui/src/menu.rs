@@ -177,6 +177,7 @@ fn row(ui: &mut egui::Ui, model: &ShellModel, item: Item, commands: &mut Vec<Com
             Target::Page(SystemPage::Audio) => Some(Glyph::Sound),
             Target::Page(SystemPage::Bluetooth) => Some(Glyph::Bluetooth),
             Target::Page(SystemPage::Power) => Some(Glyph::Power),
+            Target::Airplane => Some(Glyph::Airplane),
             Target::Notifications => Some(Glyph::Notifications),
             Target::Lock => Some(Glyph::Lock),
             _ => None,

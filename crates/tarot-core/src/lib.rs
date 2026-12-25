@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod airplane;
 pub mod android;
 pub mod app_menu;
 pub mod audio;
@@ -110,6 +111,7 @@ pub enum Command {
     /// Allow or stop the system's own sleep when every session is idle.
     SleepPolicy(bool),
     RotationLock(bool),
+    Airplane(bool),
     /// Keep Android started in the background (Waydroid).
     KeepAndroidReady(bool),
     ButtonsLights(buttons_lights::Change),
@@ -186,6 +188,7 @@ pub enum Effect {
     /// Reread system settings changed outside this session.
     RefreshSystemSettings,
     RotationLock(bool),
+    Airplane(bool),
     /// Save the Android settings.
     AndroidSettings(android::Settings),
     /// Keep the key, light and flashlight settings.
@@ -248,6 +251,7 @@ pub struct ShellModel {
     pub power: power::Snapshot,
     pub sensors: orientation::SensorSnapshot,
     pub rotation_locked: bool,
+    pub airplane: airplane::Snapshot,
     pub display: display::Snapshot,
     pub audio: audio::Snapshot,
     pub audio_inhibition: audio::Inhibition,
@@ -1017,6 +1021,7 @@ impl ShellModel {
                 policy.error = None;
                 return vec![Effect::SleepPolicy(enabled)];
             }
+            Command::Airplane(on) => return self.set_airplane(on),
             Command::RotationLock(locked) => {
                 self.rotation_locked = locked;
                 return vec![Effect::RotationLock(locked)];

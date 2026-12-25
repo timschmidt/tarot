@@ -128,6 +128,7 @@ pub struct Compositor {
     pub output_geometry: tarot_core::orientation::OutputGeometry,
     pub sensors: Option<crate::sensors::Server>,
     pub ear: crate::ear::State,
+    pub airplane: Option<crate::airplane::Server>,
     pub scale: tarot_core::scale::Scale,
     pub next_window_id: u64,
     pub pointer_shell_owned: Option<bool>,
@@ -322,6 +323,7 @@ impl Compositor {
             output_geometry: Default::default(),
             sensors: None,
             ear: Default::default(),
+            airplane: None,
             next_window_id: 0,
             metrics: Default::default(),
             app_events: None,
@@ -795,6 +797,15 @@ impl Compositor {
                         let policy = &mut self.shell.display.sleep_policy;
                         policy.pending = None;
                         policy.error = Some("Sleep policy is busy; try again".into());
+                    }
+                }
+                Effect::Airplane(on) => {
+                    if !self
+                        .airplane
+                        .as_ref()
+                        .is_some_and(|server| server.request(on))
+                    {
+                        self.shell.airplane.pending = None;
                     }
                 }
                 Effect::RotationLock(locked) => {

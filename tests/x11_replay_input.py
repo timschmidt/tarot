@@ -52,8 +52,9 @@ class X11Input:
             raise AssertionError('Do not begin synthetic input while button 1 is already held')
 
     def key(self, character):
-        """Press and release the key of an unshifted ASCII character."""
-        code = self.x.XKeysymToKeycode(self.display, ord(character))
+        """Press and release the key of an unshifted ASCII character, Down or Return."""
+        named = {'Down': 0xff54, 'Return': 0xff0d}
+        code = self.x.XKeysymToKeycode(self.display, named.get(character) or ord(character))
         assert code, f'No key for {character!r}'
         for down in (1, 0):
             self.xtest.XTestFakeKeyEvent(self.display, code, down, 0)
