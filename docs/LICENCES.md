@@ -90,7 +90,7 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [bit-vec](https://crates.io/crates/bit-vec) | 0.8.0 | Apache-2.0 OR MIT |
 | [bitflags](https://crates.io/crates/bitflags) | 2.13.2 | MIT OR Apache-2.0 |
 | [block-buffer](https://crates.io/crates/block-buffer) | 0.10.4 | MIT OR Apache-2.0 |
-| [blocking](https://crates.io/crates/blocking) | 1.7.0 | Apache-2.0 OR MIT |
+| [blocking](https://crates.io/crates/blocking) | 1.6.2 | Apache-2.0 OR MIT |
 | [bstr](https://crates.io/crates/bstr) | 1.13.1 | MIT OR Apache-2.0 |
 | [bumpalo](https://crates.io/crates/bumpalo) | 3.20.3 | MIT OR Apache-2.0 |
 | [bytemuck](https://crates.io/crates/bytemuck) | 1.25.2 | Zlib OR Apache-2.0 OR MIT |

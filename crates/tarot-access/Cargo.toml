@@ -11,6 +11,8 @@ description = "Tarot's screens for screen readers and other assistive programs, 
 accesskit_unix = "=0.17.2"
 anyhow = "1"
 async-trait = "=0.1.92"
+# Not used here. zbus brings it, and from 1.7.0 its idle thread wakes twice a second for ever.
+blocking = ">=1.6.2, <1.7"
 egui.workspace = true
 rustix = { version = "1", features = ["process"] }
 serde.workspace = true
