@@ -185,6 +185,7 @@ fn spawn(state: &mut Compositor) -> Result<()> {
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("DISPLAY")
             .stdin(std::process::Stdio::null());
+        crate::appearance::tell(&mut command);
         // SAFETY: the fork child only clears CLOEXEC on its owned private socket.
         // No other connection acquires the locker permission through this path.
         unsafe {
@@ -610,7 +611,8 @@ impl Compositor {
         if self.protected() {
             [0.0, 0.0, 0.0, 1.0]
         } else {
-            [0.10, 0.14, 0.16, 1.0]
+            // Seen where a window does not fill its place.
+            tarot_ui::theme::roles().wallpaper[0].to_normalized_gamma_f32()
         }
     }
     pub fn lock_frame_presented(&mut self, generation: u64, surface: bool, recovery: bool) {

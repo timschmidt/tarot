@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub mod airplane;
 pub mod android;
 pub mod app_menu;
+pub mod appearance;
 pub mod audio;
 pub mod authorization;
 pub mod bluetooth;
@@ -102,6 +103,8 @@ pub enum SystemPage {
     Android,
     /// The programmable key, the lights and the flashlight; offered where a phone has them.
     ButtonsLights,
+    /// The theme and the size of text.
+    Appearance,
     /// Whether an app may do what it asks for through the portal.
     Question,
 }
@@ -119,6 +122,7 @@ pub enum Command {
     /// Keep Android started in the background (Waydroid).
     KeepAndroidReady(bool),
     ButtonsLights(buttons_lights::Change),
+    Appearance(appearance::Change),
     AndroidApp(android::AppAction),
     Lock,
     Home,
@@ -202,6 +206,8 @@ pub enum Effect {
     AndroidSettings(android::Settings),
     /// Keep the key, light and flashlight settings.
     ButtonsLightsSettings(buttons_lights::Settings),
+    /// Show and keep the theme and text size.
+    Appearance(appearance::Settings),
     /// Switch the flashlight.
     Flashlight(bool),
     /// Run a `waydroid session` command.
@@ -270,6 +276,7 @@ pub struct ShellModel {
     pub audio_inhibition: audio::Inhibition,
     pub feedback: feedback::Snapshot,
     pub android: android::Snapshot,
+    pub appearance: appearance::Settings,
     pub buttons_lights: buttons_lights::Snapshot,
     pub media: media::Snapshot,
     pub volume_feedback: Option<audio::KeyFeedback>,
@@ -1069,6 +1076,13 @@ impl ShellModel {
                 }
                 return effects;
             }
+            Command::Appearance(change) => {
+                return if self.appearance.change(change) {
+                    vec![Effect::Appearance(self.appearance)]
+                } else {
+                    Vec::new()
+                };
+            }
             Command::KeepAndroidReady(enabled) => {
                 let android = &mut self.android;
                 if !android.available || android.keep_ready == enabled {
@@ -1549,7 +1563,7 @@ impl Layout {
         }
     }
     pub fn volume_feedback(self) -> Rect {
-        let width = (self.width - 24.0).clamp(1.0, 260.0);
+        let width = (self.width - 24.0).clamp(1.0, 300.0);
         Rect {
             x: (self.width - width) / 2.0,
             y: Self::STATUS + 12.0,
@@ -1560,9 +1574,9 @@ impl Layout {
     pub fn launch_feedback(self) -> Rect {
         Rect {
             x: 12.0,
-            y: (self.gesture().y - self.keyboard_height - Self::DOCK - 76.0).max(Self::STATUS),
+            y: (self.gesture().y - self.keyboard_height - Self::DOCK - 84.0).max(Self::STATUS),
             width: (self.width - 24.0).max(1.0),
-            height: 64.0,
+            height: 72.0,
         }
     }
 

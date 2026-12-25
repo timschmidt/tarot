@@ -20,6 +20,8 @@ pub(crate) enum Glyph {
     Chevron,
     Bluetooth,
     Airplane,
+    /// A circle, half of it filled.
+    Appearance,
     Search,
 }
 
@@ -160,6 +162,18 @@ pub(crate) fn paint_scaled(p: &Painter, center: Pos2, glyph: Glyph, color: Color
             (10.0, 4.0),
             (12.0, 1.0),
         ]),
+        Glyph::Appearance => {
+            p.circle_stroke(center, 8.0 * scale, stroke);
+            let half = (0..=12).map(|step| {
+                let angle = std::f32::consts::PI * (step as f32 / 12.0 - 0.5);
+                center + Vec2::new(angle.cos(), angle.sin()) * 8.0 * scale
+            });
+            p.add(egui::Shape::convex_polygon(
+                half.collect(),
+                color,
+                Stroke::NONE,
+            ));
+        }
         Glyph::Search => {
             p.circle_stroke(at(-2.0 * 0.85, -2.0 * 0.85), 6.6 * 0.85 * scale, stroke);
             grid(&[(15.0, 15.0), (22.0, 22.0)]);
@@ -203,7 +217,7 @@ pub(crate) fn button(
         let color = if ui.is_enabled() {
             visuals.fg_stroke.color
         } else {
-            visuals.fg_stroke.color.gamma_multiply(0.45)
+            visuals.fg_stroke.color.gamma_multiply(0.7)
         };
         match text {
             Some(text) => {

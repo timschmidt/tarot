@@ -1,8 +1,13 @@
 //! The shell's screens with much on them, drawn without a display. Every theme, text size
 //! and screen size must show all text, whole and readable. With `TAROT_SCREENS=DIR` the
 //! pictures are kept there to be looked at.
+use tarot_core::appearance::{Settings, TextSize};
+use tarot_core::portal::{Question, Wish};
 use tarot_core::{Command, Layout, ShellModel, SystemPage, View, WindowId};
-use tarot_ui::check::Stage;
+use tarot_ui::{
+    check::{PANELS, Stage, looks},
+    theme,
+};
 
 struct Screen {
     name: &'static str,
@@ -111,6 +116,7 @@ fn base() -> ShellModel {
         flashlight: true,
         notification_light: true,
         lamps: vec![("lampbelt".into(), "Lamp belt".into())],
+        missing: vec!["Side light".into()],
     };
     model.android.available = true;
     model.android.settings_available = true;
@@ -325,12 +331,53 @@ fn screens() -> Vec<Screen> {
         ("menu-bluetooth", SystemPage::Bluetooth),
         ("menu-android", SystemPage::Android),
         ("menu-buttons", SystemPage::ButtonsLights),
+        ("menu-appearance", SystemPage::Appearance),
     ] {
         add(
             name,
             vec![Command::Menu(menu.clone()), Command::SystemPage(page)],
             &keep,
         );
+    }
+    let asks = [
+        ("question-picture", Wish::Screenshot),
+        (
+            "question-access",
+            Wish::Access {
+                title: "Allow Document Reader to use the camera?".into(),
+                subtitle: "It wants to take photos and to scan letters.".into(),
+                body: "This can be changed later.".into(),
+                allow: "Grant access".into(),
+                deny: "Deny access".into(),
+            },
+        ),
+        (
+            "question-open",
+            Wish::OpenWith {
+                what: "The harbour office's opening hours.pdf".into(),
+                apps: base()
+                    .applications
+                    .iter()
+                    .take(3)
+                    .map(|app| app.id.trim_end_matches(".desktop").to_owned())
+                    .collect(),
+                last: None,
+            },
+        ),
+    ];
+    for (id, (name, wish)) in (1..).zip(asks) {
+        let mut model = with_cards(base());
+        model.show_question(Question {
+            id,
+            app_id: "org.example.DocumentReader".into(),
+            wish,
+        });
+        assert!(model.portal.question.is_some());
+        screens.push(Screen {
+            name,
+            model,
+            keyboard: false,
+        });
     }
     let mut model = with_cards(base());
     model.apply(Command::Overview);
@@ -382,31 +429,79 @@ fn keyboard(stage: &mut Stage, terminal: bool, numeric: bool) {
     });
 }
 
+/// Every screen in turn, laid out for this panel.
+fn each(size: [u32; 2], scale: f32, mut look: impl FnMut(&str, &Stage)) {
+    // As in a session: one screen follows the other in the same program.
+    let mut stage = Stage::new(size[0], size[1], scale);
+    for screen in screens() {
+        let layout = layout(&stage, &screen);
+        stage.show(|ctx| {
+            tarot_ui::show(ctx, &screen.model, layout);
+        });
+        look(screen.name, &stage);
+    }
+    for (name, terminal, numeric) in [
+        ("keyboard", false, false),
+        ("keyboard-numbers", false, true),
+        ("keyboard-terminal", true, false),
+    ] {
+        let height = if terminal { 288.0 } else { 240.0 };
+        let mut stage = Stage::new(size[0], (height * scale) as u32, scale);
+        keyboard(&mut stage, terminal, numeric);
+        look(name, &stage);
+    }
+}
+
+#[test]
+fn text_fits_every_panel_at_every_size() {
+    let mut faults = Vec::new();
+    for text in TextSize::ALL {
+        // Themes change colours only.
+        theme::set(Settings {
+            text,
+            ..Default::default()
+        });
+        for (panel, size, scale) in PANELS {
+            each(size, scale, |screen, stage| {
+                // Rows of keys end where they start: at the same small margin.
+                if let Some(line) = stage.lines().into_iter().find(|line| {
+                    screen.starts_with("keyboard") && line.ink.right() > stage.units().x - 4.0
+                }) {
+                    faults.push(format!("{panel} {screen} {text:?}: outside {line:?}"));
+                }
+                for fault in stage.misplaced() {
+                    faults.push(format!("{panel} {screen} {text:?}: {fault:?}"));
+                }
+            });
+        }
+    }
+    assert!(faults.is_empty(), "{}: {faults:#?}", faults.len());
+}
+
+#[test]
+fn text_can_be_read_in_every_theme() {
+    let mut faults = Vec::new();
+    for look in looks() {
+        theme::set(look);
+        let (_, size, scale) = PANELS[1];
+        each(size, scale, |screen, stage| {
+            for fault in stage.faint() {
+                faults.push(format!("{screen} {look:?}: {fault:?}"));
+            }
+        });
+    }
+    assert!(faults.is_empty(), "{}: {faults:#?}", faults.len());
+}
+
+/// In the look that the settings file at `TAROT_SETTINGS` has.
 #[test]
 fn pictures() {
     let Some(folder) = std::env::var_os("TAROT_SCREENS").map(std::path::PathBuf::from) else {
         return;
     };
-    for (device, width, height, scale) in [("jelly", 480, 854, 1.5), ("pinephone", 720, 1440, 2.0)]
-    {
-        let folder = folder.join(device);
-        std::fs::create_dir_all(&folder).unwrap();
-        for screen in screens() {
-            let mut stage = Stage::new(width, height, scale);
-            let layout = layout(&stage, &screen);
-            stage.show(|ctx| {
-                tarot_ui::show(ctx, &screen.model, layout);
-            });
-            stage.save(&folder.join(format!("{}.png", screen.name)));
-        }
-        for (name, terminal, numeric) in [
-            ("keyboard", false, false),
-            ("keyboard-numbers", false, true),
-            ("keyboard-terminal", true, false),
-        ] {
-            let mut stage = Stage::new(width, height / 2, scale);
-            keyboard(&mut stage, terminal, numeric);
-            stage.save(&folder.join(format!("{name}.png")));
-        }
-    }
+    let _ = theme::follow::start();
+    let (_, size, scale) = PANELS[1];
+    each(size, scale, |screen, stage| {
+        stage.save(&folder.join(format!("{screen}.png")));
+    });
 }

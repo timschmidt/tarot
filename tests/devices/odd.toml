@@ -1,0 +1,19 @@
+# No phone: a panel whose size and scale divide badly, and lights that no test has.
+name = "Odd"
+
+[build]
+architecture = "aarch64"
+
+[display]
+panel = [541, 963]
+scale = 1.625
+
+[buttons]
+programmable = true
+
+[flashlight]
+command = "/nonexistent/torch"
+
+[lights]
+notification = ["tarot-red", "tarot-green", "tarot-blue"]
+other = [{ name = "tarot-lamp", label = "Lamp" }]

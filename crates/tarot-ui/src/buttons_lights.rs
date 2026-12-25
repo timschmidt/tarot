@@ -27,7 +27,7 @@ fn chooser<T: Copy + PartialEq>(
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.set_min_width(name_width);
-                ui.add(egui::Label::new(egui::RichText::new(name).size(16.0)).truncate())
+                ui.add(egui::Label::new(egui::RichText::new(name).size(16.0)).wrap())
             },
         );
         let before = button(
@@ -118,6 +118,13 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
                 if let Some(mode) = chooser(ui, shown, &LampMode::ALL, current, LampMode::label) {
                     commands.push(Command::ButtonsLights(Change::Lamp(name.clone(), mode)));
                 }
+            }
+            for part in &has.missing {
+                ui.label(
+                    egui::RichText::new(format!("{part}: not found on this phone"))
+                        .size(15.0)
+                        .color(crate::theme::roles().secondary),
+                );
             }
         });
 }

@@ -1,6 +1,7 @@
 mod access;
 mod airplane;
 mod app_menus;
+mod appearance;
 mod apps;
 mod audio;
 mod audio_inhibit;
@@ -168,6 +169,9 @@ pub struct Options {
     /// Another light the person may switch, as NAME=LABEL; repeatable.
     #[arg(long = "light", value_name = "NAME=LABEL")]
     lights: Vec<String>,
+    /// Something the device profile promised and the phone does not have; repeatable.
+    #[arg(long = "missing-part", value_name = "LABEL")]
+    missing_parts: Vec<String>,
     /// Publish protected panel-off readiness to this GUI session's idle hint (opt-in).
     #[arg(long, requires = "sleep_coordination")]
     session_idle: bool,
@@ -302,12 +306,13 @@ fn main() -> Result<()> {
     };
     data.state.idle.policy = idle_policy;
     data.state.hardware.enabled = options.hardware_keys;
-    let (buttons_lights, capabilities) = buttons_lights::State::new(
+    let (buttons_lights, mut capabilities) = buttons_lights::State::new(
         options.programmable_key,
         options.flashlight_command.clone(),
         options.notification_light.as_deref(),
         &options.lights,
     );
+    capabilities.missing = options.missing_parts.clone();
     data.state.buttons_lights = buttons_lights;
     data.state.shell.buttons_lights.capabilities = capabilities;
     data.state.shell.display.panel_power_available = physical;
@@ -342,6 +347,7 @@ fn main() -> Result<()> {
                 })
         })?;
         let server = preferences::start(event_loop.handle(), config, isolated_config)?;
+        appearance::init(&server.path);
         let display = &server.initial.display;
         data.state.shell.rotation_locked = display.rotation_locked;
         if options.orientation.is_none() && display.rotation_locked {
@@ -351,6 +357,8 @@ fn main() -> Result<()> {
         data.state.shell.display.sleep = display.sleep;
         data.state.shell.android.keep_ready = server.initial.android.keep_ready;
         data.state.shell.buttons_lights.settings = server.initial.buttons_lights.clone();
+        data.state.shell.appearance = server.initial.appearance;
+        tarot_ui::theme::set(server.initial.appearance);
         data.state.shell.display.idle_configurable =
             options.idle_preferences && options.idle_lock_ms.is_none();
         if data.state.shell.display.idle_configurable {
@@ -581,6 +589,7 @@ fn main() -> Result<()> {
 
     if let Some((program, arguments)) = options.client.split_first() {
         let mut command = std::process::Command::new(program);
+        appearance::tell(&mut command);
         command
             .args(arguments)
             .env("WAYLAND_DISPLAY", &data.state.socket_name)

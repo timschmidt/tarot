@@ -182,10 +182,14 @@ pub fn items(model: &ShellModel) -> Vec<Item> {
                 ..Item::submenu("Bluetooth", Page(SystemPage::Bluetooth))
             },
             Item::submenu("Power & display", Page(SystemPage::Power)),
+            Item {
+                detail: model.appearance.theme.label().into(),
+                ..Item::submenu("Appearance", Page(SystemPage::Appearance))
+            },
             Item::new("Notifications", Notifications),
         ];
         if model.android.available || model.android_apps().next().is_some() {
-            rows.insert(4, Item::submenu("Android apps", Page(SystemPage::Android)));
+            rows.insert(5, Item::submenu("Android apps", Page(SystemPage::Android)));
         }
         if model.buttons_lights.capabilities.any() {
             let at = rows

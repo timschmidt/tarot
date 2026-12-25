@@ -5,3 +5,8 @@ rustflags = ["-C", "target-feature=-crt-static"]
 [target.aarch64-alpine-linux-musl]
 linker = "scripts/aarch64-linker.sh"
 rustflags = ["-C", "target-feature=-crt-static"]
+
+# For phones like the ones in tests/devices; nothing has run on one yet.
+[target.armv7-unknown-linux-musleabihf]
+linker = "scripts/aarch64-linker.sh"
+rustflags = ["-C", "target-feature=-crt-static"]

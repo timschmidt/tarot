@@ -145,9 +145,12 @@ fn button(
     height: f32,
     selected: bool,
 ) -> egui::Response {
+    let room = width - 2.0 * ui.spacing().button_padding.x;
+    let font = egui::FontId::proportional(13.0);
+    let font = crate::theme::fitting(ui.painter(), label, font, room);
     let response = ui.add_sized(
         [width, height],
-        egui::Button::new(egui::RichText::new(label).size(13.0))
+        egui::Button::new(egui::RichText::new(label).font(font))
             .corner_radius(5.0)
             .selected(selected),
     );

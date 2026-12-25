@@ -1,0 +1,10 @@
+# The LG Fx0 as its design packet draws it. Tarot has not run on one: this file only
+# lets the layout and build tests treat it as a phone.
+name = "LG Fx0 (drawing)"
+
+[build]
+architecture = "armv7"
+
+[display]
+panel = [720, 1280]
+scale = 2
