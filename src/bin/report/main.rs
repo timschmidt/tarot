@@ -135,7 +135,7 @@ fn choices(name: &str, value: &toml::Value, out: &mut String) {
         "buttons_lights.key.press",
         "buttons_lights.key.double_press",
         "buttons_lights.key.long_press",
-        "theme",
+        "appearance.theme",
     ];
     let shown = match value {
         toml::Value::Table(table) => {
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn settings_keep_choices_and_lose_names() {
-        let text = settings(include_str!("../../../tests/settings/v7.toml"));
+        let text = settings(include_str!("../../../tests/settings/v8.toml"));
         for line in [
             "notifications.dnd = true",
             "display.locked_orientation = left-up",
@@ -264,6 +264,7 @@ mod tests {
             "quick_launch.fifth = set",
             "launcher.pages = a list of 2",
             "buttons_lights.key.press = camera",
+            "appearance.theme = vellum",
         ] {
             assert!(text.lines().any(|found| found == line), "{line}\n{text}");
         }

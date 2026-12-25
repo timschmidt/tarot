@@ -7,7 +7,7 @@ use std::{
 };
 
 /// One file as each version wrote it. Never change these; add the next one.
-const WRITTEN: [&str; 7] = [
+const WRITTEN: [&str; 8] = [
     include_str!("../../tests/settings/v1.toml"),
     include_str!("../../tests/settings/v2.toml"),
     include_str!("../../tests/settings/v3.toml"),
@@ -15,6 +15,7 @@ const WRITTEN: [&str; 7] = [
     include_str!("../../tests/settings/v5.toml"),
     include_str!("../../tests/settings/v6.toml"),
     include_str!("../../tests/settings/v7.toml"),
+    include_str!("../../tests/settings/v8.toml"),
 ];
 
 #[test]
@@ -46,6 +47,7 @@ fn files_of_every_version_keep_every_choice() {
         assert_eq!(found.display.sleep.automatic, version >= 6);
         assert_eq!(found.android.keep_ready, version >= 7);
         assert_eq!(found.buttons_lights.notification_light, version < 7);
+        assert_eq!(found.appearance != Default::default(), version >= 8);
         // The first change writes the present version, with everything in it.
         store.replace(found.clone());
         assert!(store.saved, "version {version}: {:?}", store.error);
@@ -57,8 +59,8 @@ fn files_of_every_version_keep_every_choice() {
 fn a_newer_file_is_used_as_far_as_it_is_known_and_never_written() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("settings.toml");
-    let newer = WRITTEN[6]
-        .replacen("version = 7", "version = 99", 1)
+    let newer = WRITTEN[7]
+        .replacen("version = 8", "version = 99", 1)
         .replacen("dnd = true", "dnd = true\nschedule = [{ from = 1 }]", 1)
         .replacen("[android]", "[later]\nnews = 1\n\n[android]", 1)
         .replacen("press = \"camera\"", "press = \"juggle\"", 1);
@@ -69,7 +71,7 @@ fn a_newer_file_is_used_as_far_as_it_is_known_and_never_written() {
     let found = store.current.clone();
     let same = Store::load({
         let path = directory.path().join("same.toml");
-        fs::write(&path, WRITTEN[6]).unwrap();
+        fs::write(&path, WRITTEN[7]).unwrap();
         path
     })
     .current;

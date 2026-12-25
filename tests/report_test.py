@@ -106,7 +106,7 @@ def main():
     root = Path(__file__).resolve().parent.parent
     program = Path(os.environ.get('TAROT_PROGRAMS', root/'target/debug'))/'tarot-report'
     home = output/'Villekulla'
-    settings = (root/'tests/settings/v7.toml').read_text().replace('org.example.Mail', 'org.example.Tagebuch')
+    settings = (root/'tests/settings/v8.toml').read_text().replace('org.example.Mail', 'org.example.Tagebuch')
     write(home/'.config/tarot/settings.toml', settings.replace('"Work"', '"Geheimes"'))
     write(home/'.local/share/tarot-contacts/cards/1.vcf',
           f'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:{PERSON}\r\nTEL:{NUMBER}\r\nEMAIL:{MAIL}\r\nEND:VCARD\r\n')
