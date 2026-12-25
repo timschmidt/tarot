@@ -27,7 +27,7 @@ fn chooser<T: Copy + PartialEq>(
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.set_min_width(name_width);
-                ui.add(egui::Label::new(egui::RichText::new(name).size(16.0)).truncate())
+                ui.add(egui::Label::new(egui::RichText::new(name).size(16.0)).wrap())
             },
         );
         if button(

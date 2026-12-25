@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [workspace]
-members = ["crates/tarot-core", "crates/tarot-ui", "crates/tarot-keyboard", "crates/tarot-egui-probe", "crates/tarot-wayland-egui", "crates/tarot-lock", "crates/tarot-swipe", "crates/tarot-android", "crates/tarot-apps", "crates/tarot-tel"]
+members = ["crates/tarot-core", "crates/tarot-ui", "crates/tarot-keyboard", "crates/tarot-egui-probe", "crates/tarot-wayland-egui", "crates/tarot-lock", "crates/tarot-swipe", "crates/tarot-android", "crates/tarot-apps", "crates/tarot-tel", "crates/tarot-portal"]
 exclude = ["third-party/smithay"]
 resolver = "2"
 
@@ -51,6 +51,7 @@ tarot-ui = { path = "crates/tarot-ui" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 xkbcommon = "=0.8.0"
+url = "=2.5.8"
 zbus = "=5.16.0"
 zeroize = "=1.8.2"
 

@@ -2,6 +2,7 @@
 //! and screen size must show all text, whole and readable. With `TAROT_SCREENS=DIR` the
 //! pictures are kept there to be looked at.
 use tarot_core::appearance::{Settings, TextSize};
+use tarot_core::portal::{Question, Wish};
 use tarot_core::{Command, Layout, ShellModel, SystemPage, View, WindowId};
 use tarot_ui::{
     check::{PANELS, Stage, looks},
@@ -337,6 +338,46 @@ fn screens() -> Vec<Screen> {
             vec![Command::Menu(menu.clone()), Command::SystemPage(page)],
             &keep,
         );
+    }
+    let asks = [
+        ("question-picture", Wish::Screenshot),
+        (
+            "question-access",
+            Wish::Access {
+                title: "Allow Document Reader to use the camera?".into(),
+                subtitle: "It wants to take photos and to scan letters.".into(),
+                body: "This can be changed later.".into(),
+                allow: "Grant access".into(),
+                deny: "Deny access".into(),
+            },
+        ),
+        (
+            "question-open",
+            Wish::OpenWith {
+                what: "The harbour office's opening hours.pdf".into(),
+                apps: base()
+                    .applications
+                    .iter()
+                    .take(3)
+                    .map(|app| app.id.trim_end_matches(".desktop").to_owned())
+                    .collect(),
+                last: None,
+            },
+        ),
+    ];
+    for (id, (name, wish)) in (1..).zip(asks) {
+        let mut model = with_cards(base());
+        model.show_question(Question {
+            id,
+            app_id: "org.example.DocumentReader".into(),
+            wish,
+        });
+        assert!(model.portal.question.is_some());
+        screens.push(Screen {
+            name,
+            model,
+            keyboard: false,
+        });
     }
     let mut model = with_cards(base());
     model.apply(Command::Overview);

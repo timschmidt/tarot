@@ -135,6 +135,7 @@ pub fn show(ctx: &egui::Context, model: &ShellModel, layout: Layout, commands: &
                 SystemPage::Android => "Android apps",
                 SystemPage::ButtonsLights => "Buttons & lights",
                 SystemPage::Appearance => "Appearance",
+                SystemPage::Question => super::question::title(model),
                 _ => "Power & display",
             };
             crate::theme::centered(
@@ -163,6 +164,7 @@ pub fn show(ctx: &egui::Context, model: &ShellModel, layout: Layout, commands: &
             SystemPage::Android => android_controls(ui, model, commands),
             SystemPage::ButtonsLights => super::buttons_lights::show(ui, model, commands),
             SystemPage::Appearance => super::appearance::show(ui, model, commands),
+            SystemPage::Question => super::question::show(ui, model, commands),
             SystemPage::Wifi => {
                 if model.network_input.is_some() {
                     egui::ScrollArea::vertical()

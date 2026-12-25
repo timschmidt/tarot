@@ -3,7 +3,10 @@
 use crate::kit::{self, App};
 use eframe::egui;
 use std::{fs, path::Path, process::Command, time::Duration};
-use tarot_core::appearance::{Settings, TextSize};
+use tarot_core::{
+    appearance::{Settings, TextSize},
+    portal::Purpose,
+};
 use tarot_ui::{
     check::{PANELS, Stage, looks},
     theme,
@@ -33,6 +36,10 @@ const PAGES: &[(&str, &str, &[&str])] = &[
     ("messages-accounts", "messages", &["Chat accounts"]),
     ("phone-typed", "phone", &["5", "5", "5", "0", "1"]),
     ("phone-recent", "phone", &["Recent"]),
+    ("choose", "choose", &[]),
+    ("choose-places", "choose", &["Places"]),
+    ("choose-save", "choose-save", &[]),
+    ("choose-new-folder", "choose-save", &["New folder"]),
     ("podcasts-add", "podcasts", &["Add a show"]),
 ];
 
@@ -41,6 +48,8 @@ fn create(app: &str, ctx: &egui::Context) -> Box<dyn App> {
         "alarms" => Box::new(crate::alarms::Alarms::new()),
         "calculator" => Box::<crate::calculator::Calculator>::default(),
         "camera" => Box::new(crate::camera::Camera::new(ctx)),
+        "choose" => crate::choose::sample(ctx, Purpose::Open),
+        "choose-save" => crate::choose::sample(ctx, Purpose::Save),
         "contacts" => Box::new(crate::contacts::Contacts::new(None)),
         "fingerprints" => Box::new(crate::fingerprints::Fingerprints::new(ctx)),
         "messages" => Box::new(crate::messages::Messages::new(ctx, None, None)),
@@ -254,6 +263,15 @@ fn check() {
             page.stage.resize(width, height, scale);
             page.settle();
             for fault in page.stage.faint() {
+                // The page behind a dialog is dimmed on purpose; the dialog is not.
+                let dialog = ["New folder", "Folder name", "Make it", "Cancel "];
+                if name == "choose-new-folder"
+                    && !dialog
+                        .iter()
+                        .any(|words| format!("{fault:?}").contains(words))
+                {
+                    continue;
+                }
                 faults.push(format!("{name} {look:?}: {fault:?}"));
             }
         }
