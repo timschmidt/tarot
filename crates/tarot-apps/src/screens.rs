@@ -3,7 +3,11 @@
 use crate::kit::{self, App};
 use eframe::egui;
 use std::{fs, path::Path, process::Command, time::Duration};
-use tarot_ui::check::Stage;
+use tarot_core::appearance::{Settings, TextSize};
+use tarot_ui::{
+    check::{PANELS, Stage, looks},
+    theme,
+};
 
 /// The pages: a name, the app, and what is touched to get there.
 const PAGES: &[(&str, &str, &[&str])] = &[
@@ -204,29 +208,80 @@ fn alone(test: &str) {
     assert!(done.success());
 }
 
+/// What the shell leaves of a panel for an app.
+fn window([width, height]: [u32; 2], scale: f32) -> [u32; 2] {
+    [width, height - (62.0 * scale) as u32]
+}
+
+fn page((_, app, touches): &(&str, &str, &[&str])) -> Window {
+    theme::set(Settings::default());
+    let (_, size, scale) = PANELS[1];
+    let mut page = Window::open(app, window(size, scale), scale);
+    for touch in *touches {
+        page.touch(touch);
+    }
+    page
+}
+
+#[test]
+#[ignore = "run by the tests below"]
+fn check() {
+    let mut faults = Vec::new();
+    for named in PAGES {
+        let name = named.0;
+        let mut page = page(named);
+        for text in TextSize::ALL {
+            // Themes change colours only.
+            theme::set(Settings {
+                text,
+                ..Default::default()
+            });
+            kit::prepare(&page.stage.ctx);
+            for (panel, size, scale) in PANELS {
+                let [width, height] = window(size, scale);
+                page.stage.resize(width, height, scale);
+                page.settle();
+                for fault in page.stage.misplaced() {
+                    faults.push(format!("{panel} {name} {text:?}: {fault:?}"));
+                }
+            }
+        }
+        for look in looks() {
+            theme::set(look);
+            kit::prepare(&page.stage.ctx);
+            let (_, size, scale) = PANELS[1];
+            let [width, height] = window(size, scale);
+            page.stage.resize(width, height, scale);
+            page.settle();
+            for fault in page.stage.faint() {
+                faults.push(format!("{name} {look:?}: {fault:?}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}: {faults:#?}", faults.len());
+}
+
+#[test]
+fn text_fits_every_panel_and_can_be_read_in_every_theme() {
+    alone("check");
+}
+
 #[test]
 #[ignore = "run by the test below"]
 fn draw() {
-    let Some(folder) = std::env::var_os("TAROT_SCREENS").map(std::path::PathBuf::from) else {
-        return;
-    };
-    for (device, size, scale) in [
-        ("jelly", [480, 854 - 93], 1.5),
-        ("pinephone", [720, 1440 - 128], 2.0),
-    ] {
-        let folder = folder.join(device);
-        fs::create_dir_all(&folder).unwrap();
-        for (name, app, touches) in PAGES {
-            let mut window = Window::open(app, size, scale);
-            for touch in *touches {
-                window.touch(touch);
-            }
-            if std::env::var_os("TAROT_SCREENS_CONTROLS").is_some() {
-                let names: Vec<_> = Window::controls().into_iter().map(|c| c.0).collect();
-                println!("{name}: {names:?}");
-            }
-            window.stage.save(&folder.join(format!("app-{name}.png")));
+    let folder = std::path::PathBuf::from(std::env::var_os("TAROT_SCREENS").unwrap());
+    for named in PAGES {
+        let mut page = page(named);
+        if std::env::var_os("TAROT_SCREENS_CONTROLS").is_some() {
+            let names: Vec<_> = Window::controls().into_iter().map(|c| c.0).collect();
+            println!("{}: {names:?}", named.0);
         }
+        // In the look that the settings file at `TAROT_SETTINGS` has.
+        let _ = theme::follow::start();
+        kit::prepare(&page.stage.ctx);
+        page.settle();
+        page.stage
+            .save(&folder.join(format!("app-{}.png", named.0)));
     }
 }
 

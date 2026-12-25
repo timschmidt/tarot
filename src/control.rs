@@ -38,6 +38,9 @@ enum Request {
     KeepAndroidReady {
         enabled: bool,
     },
+    Appearance {
+        settings: tarot_core::appearance::Settings,
+    },
     Rotate {
         orientation: tarot_core::orientation::Orientation,
     },
@@ -168,6 +171,11 @@ pub fn start(path: &Path, handle: &LoopHandle<'_, CalloopData>) -> Result<Contro
                         return;
                     }
                     state.apply_command(Command::SleepSettings(settings));
+                },
+                Request::Appearance { settings } => {
+                    use tarot_core::appearance::Change;
+                    state.apply_command(Command::Appearance(Change::Theme(settings.theme)));
+                    state.apply_command(Command::Appearance(Change::Text(settings.text)));
                 },
                 Request::KeepAndroidReady { enabled } => {
                     if !state.shell.android.available {
@@ -338,6 +346,7 @@ pub fn start(path: &Path, handle: &LoopHandle<'_, CalloopData>) -> Result<Contro
             // Added after the macro, which is at its recursion limit.
             response["media"] = json!(state.shell.media);
             response["android"] = json!(state.shell.android);
+            response["appearance"] = json!(state.shell.appearance);
             if include_apps {
                 response["applications"] = json!(state.shell.applications);
             }

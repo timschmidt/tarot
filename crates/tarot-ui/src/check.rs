@@ -3,6 +3,26 @@
 use egui::{Color32, Pos2, Rect, Shape, TextureId, Vec2, pos2, vec2};
 use std::collections::HashMap;
 
+/// Panels to lay out for: the phones Tarot runs on, those the design packets draw, and
+/// some that no phone has. A name, the pixels and the scale.
+pub const PANELS: [(&str, [u32; 2], f32); 7] = [
+    ("pinephone-pro", [720, 1440], 2.0),
+    ("jellystar", [480, 854], 1.5),
+    ("fx0", [720, 1280], 2.0),
+    ("pre3", [480, 800], 4.0 / 3.0),
+    ("tall", [1080, 2520], 3.0),
+    ("odd", [541, 963], 1.625),
+    ("small", [480, 800], 1.5),
+];
+
+/// Every theme, with ordinary and with the largest text.
+pub fn looks() -> impl Iterator<Item = tarot_core::appearance::Settings> {
+    use tarot_core::appearance::{Settings, TextSize, Theme};
+    Theme::ALL
+        .into_iter()
+        .flat_map(|theme| [TextSize::Normal, TextSize::Larger].map(|text| Settings { theme, text }))
+}
+
 /// A screen of this many pixels, which draws what a view gives egui.
 pub struct Stage {
     pub ctx: egui::Context,
@@ -22,8 +42,8 @@ pub struct Line {
     pub ink: Rect,
     pub clip: Rect,
     pub size: f32,
-    /// It ends in "…" for want of space.
-    pub elided: bool,
+    /// Opaque things that were drawn over a part of it later.
+    covers: Vec<Rect>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +64,11 @@ impl Stage {
             textures: HashMap::new(),
             shapes: Vec::new(),
         }
+    }
+
+    /// Go on with another panel.
+    pub fn resize(&mut self, width: u32, height: u32, scale: f32) {
+        (self.size, self.scale) = ([width, height], scale);
     }
 
     /// The screen in the units a view is laid out in.
@@ -93,13 +118,13 @@ impl Stage {
     }
 
     pub fn picture(&self) -> egui::ColorImage {
-        self.draw(self.shapes.clone())
+        self.draw(self.shapes.clone(), self.scale)
     }
 
-    fn draw(&self, shapes: Vec<egui::epaint::ClippedShape>) -> egui::ColorImage {
-        let size = [self.size[0] as usize, self.size[1] as usize];
+    fn draw(&self, shapes: Vec<egui::epaint::ClippedShape>, scale: f32) -> egui::ColorImage {
+        let size = [self.units().x, self.units().y].map(|side| (side * scale).round() as usize);
         let mut picture = egui::ColorImage::filled(size, Color32::BLACK);
-        for part in self.ctx.tessellate(shapes, self.scale) {
+        for part in self.ctx.tessellate(shapes, scale) {
             let egui::epaint::Primitive::Mesh(mesh) = part.primitive else {
                 continue;
             };
@@ -107,8 +132,8 @@ impl Stage {
                 continue;
             };
             let clip = Rect::from_min_max(
-                (part.clip_rect.min * self.scale).round(),
-                (part.clip_rect.max * self.scale).round(),
+                (part.clip_rect.min * scale).round(),
+                (part.clip_rect.max * scale).round(),
             )
             .intersect(Rect::from_min_size(
                 Pos2::ZERO,
@@ -117,7 +142,7 @@ impl Stage {
             for corners in mesh.indices.chunks_exact(3) {
                 let corners = [corners[0], corners[1], corners[2]].map(|i| {
                     let vertex = mesh.vertices[i as usize];
-                    (vertex.pos * self.scale, vertex.uv, vertex.color)
+                    (vertex.pos * scale, vertex.uv, vertex.color)
                 });
                 triangle(&mut picture, clip, texture, corners);
             }
@@ -151,15 +176,22 @@ impl Stage {
         lines
     }
 
-    /// `faint` is the least contrast for ordinary text; large text may have less.
-    pub fn faults(&self, faint: f32) -> Vec<Fault> {
+    /// Text that is cut off or lies over other text.
+    pub fn misplaced(&self) -> Vec<Fault> {
         let lines = self.lines();
         let mut faults = Vec::new();
         for line in &lines {
             let seen = line.ink.intersect(line.clip);
             let sideways = line.ink.width() - seen.width() > 1.5;
             // A list may end in the middle of a line; a small box must not cut one.
-            let small = line.clip.height() < line.ink.height().max(line.size) * 1.6;
+            let small = line.clip.height() < line.ink.height().max(line.size) * 1.6
+                && !self.shapes.iter().any(|shape| {
+                    let list = shape.clip_rect;
+                    let ends = |a: f32, b: f32| (a - b).abs() < 0.5;
+                    list.height() > line.size * 4.0
+                        && (ends(list.top(), line.clip.top())
+                            || ends(list.bottom(), line.clip.bottom()))
+                });
             if sideways || (small && line.ink.height() - seen.height() > 1.5) {
                 faults.push(Fault::Cut(line.text.clone()));
             }
@@ -170,11 +202,20 @@ impl Stage {
                     .ink
                     .intersect(line.clip)
                     .intersect(other.ink.intersect(other.clip));
-                if shared.width() > 1.0 && shared.height() > 1.0 {
+                let hidden = line.covers.iter().any(|area| area.contains_rect(shared));
+                if shared.width() > 1.0 && shared.height() > 1.0 && !hidden {
                     faults.push(Fault::Overlap(line.text.clone(), other.text.clone()));
                 }
             }
         }
+        faults
+    }
+
+    /// Text that can hardly be read: 4.5 is asked for, 3 for large text and for what is
+    /// faded because it does not work now.
+    pub fn faint(&self) -> Vec<Fault> {
+        // Coarse is enough: no text is in this picture, only what is behind it.
+        const COARSE: f32 = 0.5;
         let bare = self.draw(
             self.shapes
                 .iter()
@@ -183,32 +224,38 @@ impl Stage {
                     shape: without_text(&clipped.shape),
                 })
                 .collect(),
+            COARSE,
         );
-        for line in &lines {
+        let mut faults = Vec::new();
+        for line in self.lines() {
             let seen = line.ink.intersect(line.clip);
-            let worst = self.worst(&bare, seen, line.color);
-            let least = if line.size >= 24.0 { 3.0_f32 } else { 4.5 }.min(faint);
+            let worst = worst(&bare, seen * COARSE, line.color);
+            let least = if line.size >= 24.0 || !line.color.is_opaque() {
+                3.0
+            } else {
+                4.5
+            };
             if worst < least {
                 faults.push(Fault::Faint(line.text.clone(), worst));
             }
         }
         faults
     }
+}
 
-    /// The contrast with the most unlucky tenth of what is behind the text.
-    fn worst(&self, picture: &egui::ColorImage, area: Rect, color: Color32) -> f32 {
-        let mut found = Vec::new();
-        for y in (area.top() * self.scale) as usize..(area.bottom() * self.scale) as usize {
-            for x in (area.left() * self.scale) as usize..(area.right() * self.scale) as usize {
-                if x < picture.size[0] && y < picture.size[1] {
-                    let behind = picture[(x, y)];
-                    found.push(super::theme::contrast(over(color, behind), behind));
-                }
+/// The contrast with the most unlucky tenth of what is behind the text.
+fn worst(picture: &egui::ColorImage, area: Rect, color: Color32) -> f32 {
+    let mut found = Vec::new();
+    for y in area.top() as usize..area.bottom().ceil() as usize {
+        for x in area.left() as usize..area.right().ceil() as usize {
+            if x < picture.size[0] && y < picture.size[1] {
+                let behind = picture[(x, y)];
+                found.push(super::theme::contrast(over(color, behind), behind));
             }
         }
-        found.sort_by(f32::total_cmp);
-        found.get(found.len() / 10).copied().unwrap_or(21.0)
     }
+    found.sort_by(f32::total_cmp);
+    found.get(found.len() / 10).copied().unwrap_or(21.0)
 }
 
 fn over(front: Color32, back: Color32) -> Color32 {
@@ -231,11 +278,13 @@ fn without_text(shape: &Shape) -> Shape {
 
 fn collect(shape: &Shape, clip: Rect, lines: &mut Vec<Line>) {
     let mut covered = |area: Rect| {
-        let area = area.intersect(clip);
-        lines.retain(|line: &Line| {
-            !area
-                .expand(0.5)
-                .contains_rect(line.ink.intersect(line.clip))
+        let area = area.intersect(clip).expand(0.5);
+        lines.retain_mut(|line: &mut Line| {
+            let seen = line.ink.intersect(line.clip);
+            if area.intersects(seen) {
+                line.covers.push(area);
+            }
+            !area.contains_rect(seen)
         });
     };
     match shape {
@@ -257,7 +306,7 @@ fn collect(shape: &Shape, clip: Rect, lines: &mut Vec<Line>) {
                     .visuals
                     .mesh_bounds
                     .translate(text.pos.to_vec2() + row.pos.to_vec2());
-                if words.trim().is_empty() || !ink.is_positive() || !clip.intersects(ink) {
+                if words.trim().is_empty() || !clip.intersect(ink).is_positive() {
                     continue;
                 }
                 let format = &text.galley.job.sections[0].format;
@@ -278,7 +327,7 @@ fn collect(shape: &Shape, clip: Rect, lines: &mut Vec<Line>) {
                     ink,
                     clip,
                     size: format.font_id.size,
-                    elided: text.galley.elided,
+                    covers: Vec::new(),
                 });
             }
         }

@@ -185,6 +185,7 @@ fn spawn(state: &mut Compositor) -> Result<()> {
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("DISPLAY")
             .stdin(std::process::Stdio::null());
+        crate::appearance::tell(&mut command);
         // SAFETY: the fork child only clears CLOEXEC on its owned private socket.
         // No other connection acquires the locker permission through this path.
         unsafe {

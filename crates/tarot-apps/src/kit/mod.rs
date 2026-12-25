@@ -14,6 +14,7 @@ pub use widgets::*;
 pub use work::Tasks;
 
 use eframe::egui;
+use tarot_core::appearance::Settings;
 
 pub struct Identity {
     /// Also the desktop entry's name, which links windows to their app.
@@ -31,11 +32,13 @@ pub trait App {
 
 struct Host {
     app: Box<dyn App>,
+    look: Look,
     icon: egui::TextureHandle,
 }
 
 impl eframe::App for Host {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.look.follow(ctx);
         self.app.update(ctx, self.icon.id());
         widgets::show_notice(ctx);
         report::write(ctx);
@@ -43,6 +46,35 @@ impl eframe::App for Host {
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         self.app.closing();
+    }
+}
+
+/// The theme and text size, as the shell's settings say now.
+#[derive(Default)]
+struct Look(std::sync::Arc<std::sync::Mutex<Option<Settings>>>);
+
+impl Look {
+    fn start(ctx: &egui::Context) -> Self {
+        let look = Self::default();
+        if let Some(watch) = tarot_ui::theme::follow::start() {
+            let (new, ctx) = (look.0.clone(), ctx.clone());
+            let watcher = std::thread::Builder::new().name("tarot-look".into());
+            // Ends with the program; it only ever waits for the kernel.
+            let _ = watcher.spawn(move || {
+                while let Some(settings) = watch.wait() {
+                    *new.lock().unwrap() = Some(settings);
+                    ctx.request_repaint();
+                }
+            });
+        }
+        look
+    }
+
+    fn follow(&self, ctx: &egui::Context) {
+        if let Some(settings) = self.0.lock().unwrap().take() {
+            tarot_ui::theme::set(settings);
+            prepare(ctx);
+        }
     }
 }
 
@@ -64,11 +96,13 @@ pub fn run(
         options,
         Box::new(move |creation| {
             let ctx = &creation.egui_ctx;
+            let look = Look::start(ctx);
             prepare(ctx);
             let icon = glyph::rasterize(identity.icon, 96);
             let icon = ctx.load_texture(identity.id, icon, egui::TextureOptions::LINEAR);
             Ok(Box::new(Host {
                 app: create(ctx),
+                look,
                 icon,
             }))
         }),

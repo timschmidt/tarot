@@ -37,10 +37,13 @@ def programs():
 class Session:
     """One nested compositor with a private control socket."""
 
-    def __init__(self, log, device, *arguments, seconds=120):
+    def __init__(self, log, device, *arguments, seconds=120, settings=None):
         self.runtime = tempfile.TemporaryDirectory(prefix='tarot-geometry-')
         directory = Path(self.runtime.name)
         self.control = directory/'control.sock'
+        if settings is not None:
+            (directory/'settings.toml').write_text(settings)
+            (directory/'settings.toml').chmod(0o600)
         env = dict(os.environ, WINIT_UNIX_BACKEND='x11', XDG_SESSION_TYPE='x11',
                    LIBGL_ALWAYS_SOFTWARE='1',
                    __EGL_VENDOR_LIBRARY_FILENAMES='/usr/share/glvnd/egl_vendor.d/50_mesa.json')

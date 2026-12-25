@@ -93,6 +93,21 @@
       "source_sha256": "de40022f0dcdbedfad066841ef375b510599059eb068328576966feb949c03b7",
       "sha256": "de40022f0dcdbedfad066841ef375b510599059eb068328576966feb949c03b7"
     },
+    "crates/tarot-ui/assets/heritage.png": {
+      "source": "docs/Tarot_Design_Packet/wallpapers/heritage.png",
+      "source_sha256": "bf09af1400cfeba24428a2861d1ec2caeae75bf561e0faf7784833a01820ac96",
+      "sha256": "bf09af1400cfeba24428a2861d1ec2caeae75bf561e0faf7784833a01820ac96"
+    },
+    "crates/tarot-ui/assets/vellum.png": {
+      "source": "docs/Tarot_Design_Packet/wallpapers/vellum.png",
+      "source_sha256": "e9f22a06335f2d01961ffe27448ef44132f1127aac089a02939e60d6170a33fa",
+      "sha256": "e9f22a06335f2d01961ffe27448ef44132f1127aac089a02939e60d6170a33fa"
+    },
+    "crates/tarot-ui/assets/gold.png": {
+      "source": "docs/tarot-fx0-gold-design-sources/wallpapers/fx0_gold.png",
+      "source_sha256": "4b66a187f047e0c64439ee49fa31b2c0d3227e86e710d7101570511c765a991b",
+      "sha256": "4b66a187f047e0c64439ee49fa31b2c0d3227e86e710d7101570511c765a991b"
+    },
     "crates/tarot-core/assets/tarot.tokens.json": {
       "source": "docs/Tarot_Design_Packet/tokens/tarot.tokens.json",
       "source_sha256": "6c692866c7b2fae0609f153cb5434568d97ddd860523ff26355056e651cc16ad",
@@ -129,11 +144,18 @@
       "sha256": "d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251"
     }
   },
-  "renderer": "CairoSVG 2.9.0",
+  "renderer": "CairoSVG 2.9.1",
   "tray": {
     "material_source": "docs/Tarot_Design_Packet/icons/phone.svg#tray",
     "source_sha256": "59f8c5fb0207e84e71e27fb917cd4eefa65078222c48caa188ae97ea729f7980",
     "svg_sha256": "c88d927b5fc844ade931f1c5f54bb43c2df774db19c71bdafd5aba0ee1ca2365",
     "png_sha256": "93553dd5de2c8bf981176bc39f64f371e01ebfee8c7b21f68ed206032c547a2a"
+  },
+  "tray-gold": {
+    "material_source": "docs/Tarot_Design_Packet/icons/phone.svg#tray",
+    "colors_source": "docs/tarot-fx0-gold-design-sources/tokens/fx0-gold.theme.json",
+    "colors_sha256": "49e84951a3800ee9c42208d0b86afac8ffc18e537d97d77b6ad32745c359ea0d",
+    "svg_sha256": "29a911f60527fc63328728447b549ca9030c2a66f1c67b32d48590546d4904d9",
+    "png_sha256": "9513bb90ba2e24bbbe9980749e46d9594d1cdbbf7b03167ad36da3c5311315d0"
   }
 }

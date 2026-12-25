@@ -257,6 +257,7 @@ fn session_command(program: &OsStr, wayland_display: &OsStr) -> Command {
         .env("XDG_SESSION_DESKTOP", "tarot")
         .env_remove("DISPLAY")
         .stdin(std::process::Stdio::null());
+    crate::appearance::tell(&mut command);
     if let Some(home) = std::env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())

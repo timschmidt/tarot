@@ -586,8 +586,6 @@ fn bubble(ui: &mut egui::Ui, message: &Message, now: &jiff::Zoned) -> bool {
             .corner_radius(10)
             .inner_margin(egui::Margin::symmetric(12, 8))
             .show(ui, |ui| {
-                ui.set_max_width(width);
-                ui.label(egui::RichText::new(&message.text).size(16.0));
                 let mut under = message
                     .at
                     .to_zoned(now.time_zone().clone())
@@ -604,7 +602,19 @@ fn bubble(ui: &mut egui::Ui, message: &Message, now: &jiff::Zoned) -> bool {
                 } else {
                     kit::roles().page_muted
                 };
-                ui.label(egui::RichText::new(under).size(12.0).color(color));
+                let measure = |text: &str, size| {
+                    let font = egui::FontId::proportional(size);
+                    let galley = ui.painter().layout(text.to_owned(), font, color, width);
+                    galley.size().ceil()
+                };
+                let (text, time) = (measure(&message.text, 16.0), measure(&under, 12.0));
+                let size = vec2(text.x.max(time.x), text.y + 2.0 + time.y);
+                ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.set_width(size.x);
+                    ui.label(egui::RichText::new(&message.text).size(16.0));
+                    ui.label(egui::RichText::new(under).size(12.0).color(color));
+                });
             });
     });
     if fate_is_lost(fate) && outgoing {

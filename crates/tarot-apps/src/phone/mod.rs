@@ -310,15 +310,14 @@ impl App for Phone {
             None => format!("{} · signal {}%", status.operator, status.signal),
         };
         egui::TopBottomPanel::bottom("status")
-            .exact_height(26.0)
+            .exact_height(tarot_ui::theme::grow(26.0))
             .frame(egui::Frame::NONE.fill(kit::roles().page))
             .show(ctx, |ui| {
                 ui.centered_and_justified(|ui| {
-                    ui.label(
-                        egui::RichText::new(line)
-                            .size(13.0)
-                            .color(kit::roles().page_muted),
-                    )
+                    let line = egui::RichText::new(line)
+                        .size(13.0)
+                        .color(kit::roles().page_muted);
+                    ui.add(egui::Label::new(line).truncate())
                 });
             });
         match self.tab {

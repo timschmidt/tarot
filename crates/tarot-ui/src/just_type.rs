@@ -207,9 +207,13 @@ pub(crate) fn show(
             if !applications.is_empty() {
                 if !compact {
                     header(ui, origin, y, "APPLICATIONS", layout.width);
-                    y += 35.0;
+                    y += theme::grow(25.0) + 10.0;
                 }
-                let height = if compact { 56.0 } else { 112.0 };
+                let height = if compact {
+                    36.0 + theme::grow(20.0)
+                } else {
+                    launcher::tile_height(false) + 8.0
+                };
                 let rows = applications.len().div_ceil(3);
                 let first = ((viewport.min.y - y).max(0.0) / height).floor() as usize;
                 let last = (((viewport.max.y - y).max(0.0) / height).ceil() as usize).min(rows);
@@ -293,9 +297,9 @@ pub(crate) fn show(
             if !settings.is_empty() {
                 if !compact || y > 0.0 {
                     header(ui, origin, y, "SETTINGS", layout.width);
-                    y += 25.0;
+                    y += theme::grow(25.0);
                 }
-                let height = if compact { 56.0 } else { 64.0 };
+                let height = theme::grow(if compact { 56.0 } else { 64.0 });
                 for setting in settings {
                     let rect = Rect::from_min_size(
                         origin + Vec2::new(0.0, y),
@@ -317,9 +321,9 @@ pub(crate) fn show(
             if !notifications.is_empty() {
                 if !compact || y > 0.0 {
                     header(ui, origin, y, "NOTIFICATIONS", layout.width);
-                    y += 25.0;
+                    y += theme::grow(25.0);
                 }
-                let height = if compact { 56.0 } else { 72.0 };
+                let height = theme::grow(if compact { 56.0 } else { 72.0 });
                 for notification in notifications {
                     let rect = Rect::from_min_size(
                         origin + Vec2::new(0.0, y),
@@ -354,9 +358,9 @@ pub(crate) fn show(
             if search::website(&model.launcher_query).is_some() {
                 if !compact || y > 0.0 {
                     header(ui, origin, y, "ACTIONS", layout.width);
-                    y += 25.0;
+                    y += theme::grow(25.0);
                 }
-                let height = if compact { 56.0 } else { 64.0 };
+                let height = theme::grow(if compact { 56.0 } else { 64.0 });
                 row(
                     ui,
                     model,
@@ -374,9 +378,9 @@ pub(crate) fn show(
             if !words.is_empty() {
                 if !compact || y > 0.0 {
                     header(ui, origin, y, "SEARCH USING", layout.width);
-                    y += 25.0;
+                    y += theme::grow(25.0);
                 }
-                let height = if compact { 56.0 } else { 64.0 };
+                let height = theme::grow(if compact { 56.0 } else { 64.0 });
                 row(
                     ui,
                     model,
@@ -406,7 +410,10 @@ fn choose(commands: &mut Vec<Command>, model: &ShellModel, target: Target) {
     );
 }
 fn header(ui: &egui::Ui, origin: Pos2, y: f32, title: &str, width: f32) {
-    let rect = Rect::from_min_size(origin + Vec2::new(0.0, y), Vec2::new(width, 25.0));
+    let rect = Rect::from_min_size(
+        origin + Vec2::new(0.0, y),
+        Vec2::new(width, theme::grow(25.0)),
+    );
     if !ui.is_rect_visible(rect) {
         return;
     }
@@ -469,27 +476,13 @@ fn row(
     let painter = ui
         .painter()
         .with_clip_rect(rect.shrink2(Vec2::new(14.0, 0.0)));
-    painter.text(
-        rect.min + Vec2::new(18.0, 18.0),
-        Align2::LEFT_CENTER,
-        title,
-        FontId::proportional(20.0),
-        theme::roles().page_text,
-    );
-    let mut job = egui::text::LayoutJob::simple(
-        detail.into(),
-        FontId::proportional(14.0),
-        theme::roles().page_muted,
-        rect.width() - 36.0,
-    );
-    job.wrap.max_rows = 1;
-    job.wrap.overflow_character = Some('…');
-    let galley = painter.layout_job(job);
-    painter.galley(
-        rect.min + Vec2::new(18.0, 34.0),
-        galley,
-        theme::roles().page_muted,
-    );
+    let write = |down: f32, text: &str, size, color| {
+        let width = rect.width() - 36.0;
+        let text = theme::line(&painter, text, FontId::proportional(size), color, width);
+        painter.galley(rect.min + Vec2::new(18.0, theme::grow(down)), text, color);
+    };
+    write(6.0, title, 20.0, theme::roles().page_text);
+    write(34.0, detail, 14.0, theme::roles().page_muted);
     if response.clicked() {
         choose(commands, model, target);
     }

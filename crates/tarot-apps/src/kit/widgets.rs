@@ -81,7 +81,7 @@ pub struct HeaderTouch {
 pub fn header(ctx: &Context, icon: TextureId, header: &Header) -> HeaderTouch {
     let mut touch = HeaderTouch::default();
     egui::TopBottomPanel::top("kit-header")
-        .exact_height(HEADER)
+        .exact_height(theme::grow(HEADER))
         .frame(egui::Frame::NONE)
         .show_separator_line(false)
         .show(ctx, |ui| {
@@ -92,7 +92,7 @@ pub fn header(ctx: &Context, icon: TextureId, header: &Header) -> HeaderTouch {
                 .hline(rect.x_range(), rect.bottom() - 0.5, edge);
             let mut left = rect.left() + 8.0;
             if header.back {
-                let area = Rect::from_min_size(rect.min, Vec2::splat(HEADER));
+                let area = Rect::from_min_size(rect.min, vec2(HEADER, rect.height()));
                 let response = ui.interact(area, ui.id().with("back"), Sense::click());
                 named(&response, "Back");
                 let color = if response.is_pointer_button_down_on() {
@@ -334,7 +334,10 @@ pub fn inset<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 }
 
 pub fn section(ui: &mut Ui, title: &str) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), theme::grow(24.0)),
+        Sense::hover(),
+    );
     ui.painter().rect_filled(rect, 0.0, roles().section);
     let font = theme::bold(ui.ctx(), 12.0);
     let text = line(
@@ -419,7 +422,7 @@ impl<'a> Row<'a> {
     }
 
     pub fn show(self, ui: &mut Ui, id: impl std::hash::Hash) -> RowTouch {
-        let height = if self.subtitle.is_some() { 56.0 } else { 46.0 };
+        let height = theme::grow(if self.subtitle.is_some() { 56.0 } else { 46.0 });
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
         let id = ui.id().with(id);
         let mut body = rect;
@@ -469,8 +472,11 @@ impl<'a> Row<'a> {
                 left += 34.0;
             }
             Some(Leading::Picture(picture, glyph)) => {
-                let side = height - 12.0;
-                let area = Rect::from_min_size(pos2(left, rect.top() + 6.0), Vec2::splat(side));
+                let side = height.min(56.0) - 12.0;
+                let area = Rect::from_center_size(
+                    pos2(left + side / 2.0, rect.center().y),
+                    Vec2::splat(side),
+                );
                 picture_or_glyph(ui.painter(), area, 6, picture, glyph);
                 left = area.right() + 10.0;
             }
@@ -487,7 +493,7 @@ impl<'a> Row<'a> {
             );
             right -= text.size().x;
             let y = if self.subtitle.is_some() {
-                rect.top() + 11.0
+                rect.top() + theme::grow(11.0)
             } else {
                 rect.center().y - text.size().y / 2.0
             };
@@ -508,7 +514,7 @@ impl<'a> Row<'a> {
         let title = line(ui, self.title, font, color, right - left);
         if let Some(subtitle) = self.subtitle {
             ui.painter()
-                .galley(pos2(left, rect.top() + 7.0), title, color);
+                .galley(pos2(left, rect.top() + theme::grow(7.0)), title, color);
             let end = body.right() - if self.command.is_some() { 4.0 } else { 12.0 };
             let text = line(
                 ui,
@@ -517,8 +523,11 @@ impl<'a> Row<'a> {
                 roles().page_muted,
                 end - left,
             );
-            ui.painter()
-                .galley(pos2(left, rect.top() + 31.0), text, roles().page_muted);
+            ui.painter().galley(
+                pos2(left, rect.top() + theme::grow(31.0)),
+                text,
+                roles().page_muted,
+            );
         } else {
             let at = pos2(left, rect.center().y - title.size().y / 2.0);
             ui.painter().galley(at, title, color);
@@ -600,29 +609,39 @@ pub fn button_sized(
 ) -> Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     named(&response, label);
+    let mut painter = ui.painter().clone();
     let (mut fill, mut text, edge) = tone.look();
-    if response.is_pointer_button_down_on() {
+    if !ui.is_enabled() {
+        // Without the colour that says what it does, and with a label that egui's
+        // fading would make unreadable.
+        let tone = if matches!(tone, Tone::Dark) {
+            Tone::Dark
+        } else {
+            Tone::Plain
+        };
+        fill = tone.look().0;
+        text = theme::faded(tone.look().1, fill);
+        painter.set_opacity(1.0);
+    } else if response.is_pointer_button_down_on() {
         fill = [fill[1], fill[1]];
     }
-    if !ui.is_enabled() {
-        text = mix(text, fill[1], 0.6);
-    }
-    shade(ui.painter(), rect, 9, fill, edge);
+    shade(&painter, rect, 9, fill, edge);
     let font = FontId::proportional(if glyph.is_some() { 13.0 } else { 17.0 });
     match glyph {
         Some(glyph) if label.is_empty() || rect.height() < 60.0 => {
-            glyph.paint(ui.painter(), rect.center(), rect.height() * 0.55, text);
+            glyph.paint(&painter, rect.center(), rect.height() * 0.55, text);
         }
         Some(glyph) => {
-            glyph.paint(ui.painter(), rect.center() - vec2(0.0, 10.0), 28.0, text);
+            glyph.paint(&painter, rect.center() - vec2(0.0, 10.0), 28.0, text);
             let label = line(ui, label, font, text, rect.width() - 8.0);
             let at = pos2(rect.center().x - label.size().x / 2.0, rect.bottom() - 25.0);
-            ui.painter().galley(at, label, text);
+            painter.galley(at, label, text);
         }
         None => {
-            let label = line(ui, label, font, text, rect.width() - 12.0);
-            ui.painter()
-                .galley(rect.center() - label.size() / 2.0, label, text);
+            let room = rect.width() - 12.0;
+            let font = theme::fitting(&painter, label, font, room);
+            let label = line(ui, label, font, text, room);
+            painter.galley(rect.center() - label.size() / 2.0, label, text);
         }
     }
     response

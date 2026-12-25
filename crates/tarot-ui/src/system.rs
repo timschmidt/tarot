@@ -134,11 +134,14 @@ pub fn show(ctx: &egui::Context, model: &ShellModel, layout: Layout, commands: &
                 SystemPage::Audio => "Sound",
                 SystemPage::Android => "Android apps",
                 SystemPage::ButtonsLights => "Buttons & lights",
+                SystemPage::Appearance => "Appearance",
                 _ => "Power & display",
             };
-            ui.add_sized(
-                [(ui.available_width() - 56.0).max(1.0), 48.0],
-                egui::Label::new(egui::RichText::new(title).size(20.0).strong()).wrap(),
+            crate::theme::centered(
+                ui,
+                Vec2::new((ui.available_width() - 56.0).max(1.0), 48.0),
+                egui::RichText::new(title).size(20.0).strong(),
+                2,
             );
             if crate::menu::glyph::button(
                 ui,
@@ -159,6 +162,7 @@ pub fn show(ctx: &egui::Context, model: &ShellModel, layout: Layout, commands: &
             SystemPage::Bluetooth => super::bluetooth::show(ui, model, commands),
             SystemPage::Android => android_controls(ui, model, commands),
             SystemPage::ButtonsLights => super::buttons_lights::show(ui, model, commands),
+            SystemPage::Appearance => super::appearance::show(ui, model, commands),
             SystemPage::Wifi => {
                 if model.network_input.is_some() {
                     egui::ScrollArea::vertical()
@@ -221,10 +225,7 @@ fn power_controls(
                 });
                 // Keep the row and following controls stationary when a
                 // background stream starts/stops or a grant arrives/fails.
-                ui.add_sized(
-                    [ui.available_width(), 48.0],
-                    egui::Label::new(status).wrap(),
-                );
+                crate::theme::centered(ui, Vec2::new(ui.available_width(), 48.0), status, 2);
             }
             if model.sensors.enabled {
                 let mut locked = model.rotation_locked;

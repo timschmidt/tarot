@@ -509,23 +509,55 @@ mod tests {
         });
     }
 
-    /// Kept to be looked at where `TAROT_SCREENS` says.
+    #[test]
+    fn text_fits_every_panel_and_can_be_read_in_every_theme() {
+        use tarot_ui::check::{PANELS, Stage, looks};
+        let mut faults = Vec::new();
+        for text in tarot_core::appearance::TextSize::ALL {
+            tarot_ui::theme::set(tarot_core::appearance::Settings {
+                text,
+                ..Default::default()
+            });
+            for (panel, [width, height], scale) in PANELS {
+                for screen in screens() {
+                    let name = screen.0;
+                    let mut stage = Stage::new(width, height, scale);
+                    draw(&mut stage, screen);
+                    for fault in stage.misplaced() {
+                        faults.push(format!("{panel} {name} {text:?}: {fault:?}"));
+                    }
+                }
+            }
+        }
+        let (_, [width, height], scale) = PANELS[1];
+        for look in looks() {
+            tarot_ui::theme::set(look);
+            for screen in screens() {
+                let name = screen.0;
+                let mut stage = Stage::new(width, height, scale);
+                draw(&mut stage, screen);
+                for fault in stage.faint() {
+                    faults.push(format!("{name} {look:?}: {fault:?}"));
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{}: {faults:#?}", faults.len());
+    }
+
+    /// Kept to be looked at where `TAROT_SCREENS` says, in the look that the settings
+    /// file at `TAROT_SETTINGS` has.
     #[test]
     fn pictures() {
         let Some(folder) = std::env::var_os("TAROT_SCREENS").map(std::path::PathBuf::from) else {
             return;
         };
-        for (device, width, height, scale) in
-            [("jelly", 480, 854, 1.5), ("pinephone", 720, 1440, 2.0)]
-        {
-            let folder = folder.join(device);
-            std::fs::create_dir_all(&folder).unwrap();
-            for screen in screens() {
-                let path = folder.join(format!("{}.png", screen.0));
-                let mut stage = tarot_ui::check::Stage::new(width, height, scale);
-                draw(&mut stage, screen);
-                stage.save(&path);
-            }
+        let _ = tarot_ui::theme::follow::start();
+        let (_, [width, height], scale) = tarot_ui::check::PANELS[1];
+        for screen in screens() {
+            let path = folder.join(format!("{}.png", screen.0));
+            let mut stage = tarot_ui::check::Stage::new(width, height, scale);
+            draw(&mut stage, screen);
+            stage.save(&path);
         }
     }
 }

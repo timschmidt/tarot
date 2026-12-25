@@ -625,6 +625,25 @@ fn main() -> Result<()> {
         .unwrap()
         .keymap(1, file.as_fd(), bytes.len() as u32);
     let mut event_loop: EventLoop<Keyboard> = EventLoop::try_new()?;
+    if let Some(watch) = tarot_ui::theme::follow::start() {
+        event_loop
+            .handle()
+            .insert_source(
+                calloop::generic::Generic::new(
+                    watch,
+                    calloop::Interest::READ,
+                    calloop::Mode::Level,
+                ),
+                |_, watch, state: &mut Keyboard| {
+                    if let Some(settings) = watch.changed() {
+                        tarot_ui::theme::set(settings);
+                        state.dirty = true;
+                    }
+                    Ok(calloop::PostAction::Continue)
+                },
+            )
+            .map_err(|error| anyhow::anyhow!(error.to_string()))?;
+    }
     if let Some(raw) = std::env::var_os("TAROT_KEYBOARD_CONTROL_FD") {
         let descriptor: i32 = raw
             .to_str()

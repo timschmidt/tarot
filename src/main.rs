@@ -1,5 +1,6 @@
 mod airplane;
 mod app_menus;
+mod appearance;
 mod apps;
 mod audio;
 mod audio_inhibit;
@@ -328,6 +329,7 @@ fn main() -> Result<()> {
                 })
         })?;
         let server = preferences::start(event_loop.handle(), config, isolated_config)?;
+        appearance::init(&server.path);
         let display = &server.initial.display;
         data.state.shell.rotation_locked = display.rotation_locked;
         if options.orientation.is_none() && display.rotation_locked {
@@ -337,6 +339,8 @@ fn main() -> Result<()> {
         data.state.shell.display.sleep = display.sleep;
         data.state.shell.android.keep_ready = server.initial.android.keep_ready;
         data.state.shell.buttons_lights.settings = server.initial.buttons_lights.clone();
+        data.state.shell.appearance = server.initial.appearance;
+        tarot_ui::theme::set(server.initial.appearance);
         data.state.shell.display.idle_configurable =
             options.idle_preferences && options.idle_lock_ms.is_none();
         if data.state.shell.display.idle_configurable {
@@ -554,7 +558,9 @@ fn main() -> Result<()> {
     }
 
     if let Some((program, arguments)) = options.client.split_first() {
-        let child = std::process::Command::new(program)
+        let mut command = std::process::Command::new(program);
+        appearance::tell(&mut command);
+        let child = command
             .args(arguments)
             .env("WAYLAND_DISPLAY", &data.state.socket_name)
             .env("GDK_BACKEND", "wayland")
