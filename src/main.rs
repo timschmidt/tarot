@@ -1,3 +1,4 @@
+mod access;
 mod airplane;
 mod app_menus;
 mod apps;
@@ -532,6 +533,7 @@ fn main() -> Result<()> {
         .as_ref()
         .map(|path| control::start(path, &event_loop.handle()))
         .transpose()?;
+    access::start(&mut data.state, &event_loop.handle())?;
     if let Some(program) = &options.input_method {
         input_method_process::start(
             &mut data.state,

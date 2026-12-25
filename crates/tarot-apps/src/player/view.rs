@@ -3,6 +3,7 @@ use super::{Player, Repeat, Snapshot};
 use crate::kit::{self, Glyph, Pictures, Tone};
 use eframe::egui::{self, FontId, Rect, Sense, Vec2, pos2, vec2};
 use std::{path::PathBuf, time::Duration};
+use tarot_ui::access;
 
 /// A cover from its file.
 pub fn cover<'a>(
@@ -32,6 +33,7 @@ pub fn bar(ctx: &egui::Context, player: &Player, now: &Snapshot, pictures: &mut 
             body.max.x -= 56.0;
             let response = ui.interact(body, ui.id().with("open"), Sense::click());
             kit::named(&response, "Now playing");
+            access::detail(&response, &format!("{}, {}", track.title, track.artist));
             opened = response.clicked();
             let picture = Rect::from_min_size(rect.min + vec2(8.0, 7.0), Vec2::splat(40.0));
             let art = cover(pictures, ctx, track.picture.as_ref());
@@ -119,9 +121,10 @@ pub fn page(
                     ui.add_space(4.0);
                 }
                 let mut say = |text: &str, size: f32, color| {
-                    let text = kit::line(ui, text, FontId::proportional(size), color, room.x);
-                    let (area, _) = ui.allocate_exact_size(text.size(), Sense::hover());
-                    ui.painter().galley(area.min, text, color);
+                    let shown = kit::line(ui, text, FontId::proportional(size), color, room.x);
+                    let (area, _) = ui.allocate_exact_size(shown.size(), Sense::hover());
+                    ui.painter().galley(area.min, shown, color);
+                    access::text(ui, text, area, text);
                 };
                 say(&track.title, 20.0, kit::roles().text);
                 let by = [track.artist.as_str(), track.album.as_str()];
@@ -170,21 +173,21 @@ fn controls(ui: &mut egui::Ui, player: &Player, now: &Snapshot, kind: Kind) {
                 Some(glyph) => {
                     let response = kit::button_sized(ui, size, Some(glyph), "", tone);
                     kit::named(&response, name);
-                    response.clicked()
+                    response
                 }
-                None => kit::button_sized(ui, size, None, name, tone).clicked(),
+                None => kit::button_sized(ui, size, None, name, tone),
             }
         };
         let (glyph, name) = toggle(now);
         match kind {
             Kind::Music => {
-                if key(Some(Glyph::Previous), "Previous", Tone::Dark) {
+                if key(Some(Glyph::Previous), "Previous", Tone::Dark).clicked() {
                     player.previous();
                 }
-                if key(Some(Glyph::Rewind), "Back 10 seconds", Tone::Dark) {
+                if key(Some(Glyph::Rewind), "Back 10 seconds", Tone::Dark).clicked() {
                     player.skip(-10.0);
                 }
-                if key(Some(glyph), name, Tone::Go) {
+                if key(Some(glyph), name, Tone::Go).clicked() {
                     player.toggle();
                 }
                 let (repeat, next) = match now.repeat {
@@ -194,29 +197,40 @@ fn controls(ui: &mut egui::Ui, player: &Player, now: &Snapshot, kind: Kind) {
                 };
                 let glyph = (now.repeat != Repeat::One).then_some(Glyph::Repeat);
                 let name = if glyph.is_some() { "Repeat" } else { "1" };
-                if key(glyph, name, repeat) {
+                let response = key(glyph, name, repeat);
+                access::name(
+                    &response,
+                    match now.repeat {
+                        Repeat::Off => "Repeat: off",
+                        Repeat::All => "Repeat: all",
+                        Repeat::One => "Repeat: this one",
+                    },
+                );
+                if response.clicked() {
                     player.set_repeat(next);
                 }
-                if key(Some(Glyph::Next), "Next", Tone::Dark) {
+                if key(Some(Glyph::Next), "Next", Tone::Dark).clicked() {
                     player.next();
                 }
             }
             Kind::Speech => {
-                if key(None, &speed, Tone::Dark) {
+                let response = key(None, &speed, Tone::Dark);
+                access::name(&response, &format!("Speed {speed}"));
+                if response.clicked() {
                     const SPEEDS: [f32; 6] = [0.8, 1.0, 1.25, 1.5, 1.75, 2.0];
                     let faster = SPEEDS.into_iter().find(|speed| *speed > now.speed + 0.01);
                     player.set_speed(faster.unwrap_or(SPEEDS[0]));
                 }
-                if key(Some(Glyph::Rewind), "Back 15 seconds", Tone::Dark) {
+                if key(Some(Glyph::Rewind), "Back 15 seconds", Tone::Dark).clicked() {
                     player.skip(-15.0);
                 }
-                if key(Some(glyph), name, Tone::Go) {
+                if key(Some(glyph), name, Tone::Go).clicked() {
                     player.toggle();
                 }
-                if key(Some(Glyph::Skip), "Forward 30 seconds", Tone::Dark) {
+                if key(Some(Glyph::Skip), "Forward 30 seconds", Tone::Dark).clicked() {
                     player.skip(30.0);
                 }
-                if key(Some(Glyph::Next), "Next", Tone::Dark) {
+                if key(Some(Glyph::Next), "Next", Tone::Dark).clicked() {
                     player.next();
                 }
             }

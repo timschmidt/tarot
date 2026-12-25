@@ -39,6 +39,9 @@ Replays that take `--xvfb` start their own X server. Run the others through
   crash, the lock and stopping when unused. See [X11 programs](X11_APPS.md).
 - `device_geometry_replay.py`: the locker in every orientation and the shell's
   views at each supported phone's panel size and scale.
+- `accessibility_replay.py`: the session used through AT-SPI alone, and what a locked
+  one keeps to itself; see [Accessibility](ACCESSIBILITY.md). It needs `at-spi2-core`,
+  its Python bindings and `gcc`.
 - `swipe_replay.py`: [gesture typing](GESTURE_TYPING.md) into a real client.
 - `drag_replay.py`: [drag and drop](DRAG_AND_DROP.md) within and between real GTK 4
   windows, by touch and mouse, and every way to end it.

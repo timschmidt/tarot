@@ -345,6 +345,7 @@ fn uncovered_scene(
                 state.protection.gate.generation,
                 std::mem::take(&mut state.protection.recovery_events),
                 capture.as_deref(),
+                state.access.as_ref(),
             )?;
             if capture_error {
                 state.protection.recovery_capture_error = Some("Recovery capture failed".into());
@@ -411,6 +412,8 @@ fn uncovered_scene(
                 physical: canvas,
                 scale: state.scale,
                 events: std::mem::take(&mut state.ui_events),
+                focused: state.shell_focused(),
+                access: state.access.as_ref(),
             },
         )?;
         commands = next_commands;

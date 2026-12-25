@@ -1,5 +1,6 @@
 //! Non-modal notification well, retained source rail and live actions.
-use egui::{Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use crate::access;
+use egui::{Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2, accesskit::Live};
 use tarot_core::{
     Command, Layout, ShellModel,
     notifications::{Notification, Surface, UiAction},
@@ -8,7 +9,12 @@ use tarot_core::{
 /// A sideways swipe, as in packet 05/06 (no dismiss buttons): returns the
 /// row's current offset, whether it was tapped, and whether a swipe past 35% of
 /// its width was released.
-fn swipe(ui: &egui::Ui, rect: Rect, id: egui::Id) -> (f32, bool, bool) {
+fn swipe(
+    ui: &egui::Ui,
+    rect: Rect,
+    id: egui::Id,
+    describe: impl Fn(&egui::Response),
+) -> (f32, bool, bool) {
     // `Context::run` may repeat a pass, and the compositor keeps only the
     // final pass's commands; input events reach the first pass alone. Decide
     // once per frame and repeat that decision in later passes.
@@ -20,22 +26,28 @@ fn swipe(ui: &egui::Ui, rect: Rect, id: egui::Id) -> (f32, bool, bool) {
             .data(|d| d.get_temp::<(u64, (f32, bool, bool))>(decided))
         && at == frame
     {
-        let _ = ui.interact(rect, id, Sense::click());
+        describe(&ui.interact(rect, id, Sense::click()));
         return decision;
     }
-    let decision = swipe_events(ui, rect, id);
+    let response = ui.interact(rect, id, Sense::click());
+    describe(&response);
+    let decision = swipe_events(ui, rect, id, &response);
     ui.ctx()
         .data_mut(|d| d.insert_temp(decided, (frame, decision)));
     decision
 }
 
-fn swipe_events(ui: &egui::Ui, rect: Rect, id: egui::Id) -> (f32, bool, bool) {
+fn swipe_events(
+    ui: &egui::Ui,
+    rect: Rect,
+    id: egui::Id,
+    response: &egui::Response,
+) -> (f32, bool, bool) {
     // Only clicks are sensed here, so a vertical drag still scrolls the
     // dashboard. The swipe is read from the frame's own press and release
     // events, which carry their positions: on the phone a whole touch swipe,
     // press included, can arrive in a single frame. A cancelled pointer is
     // released far off screen and never counts.
-    let response = ui.interact(rect, id, Sense::click());
     let (buttons, latest, down) = ui.input(|i| {
         let buttons: Vec<(bool, Pos2)> = i
             .events
@@ -203,26 +215,30 @@ fn rail(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         if overflow {
             let label = format!("+{}", groups.len() - shown);
-            if ui
+            let more = ui
                 .add_sized([48.0, 48.0], egui::Button::new(label).frame(false))
-                .on_hover_text("More notification sources")
-                .clicked()
-            {
+                .on_hover_text("More notification sources");
+            access::name(
+                &more,
+                &format!("{} more notification sources", groups.len() - shown),
+            );
+            if more.clicked() {
                 commands.push(Command::NotificationsOpen(true));
             }
         }
         for (item, count) in groups[..shown].iter().rev() {
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(48.0), Sense::hover());
             neutral_icon(ui, rect, *count);
-            if ui
-                .interact(
-                    rect,
-                    ui.id().with(("notification-source", item.source)),
-                    Sense::click(),
-                )
-                .on_hover_text(format!("{}: {} retained", item.app_name, count))
-                .clicked()
-            {
+            let source = ui.interact(
+                rect,
+                ui.id().with(("notification-source", item.source)),
+                Sense::click(),
+            );
+            let text = format!("{}: {} retained", item.app_name, count);
+            source.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, source.enabled(), &text)
+            });
+            if source.on_hover_text(text).clicked() {
                 ui.ctx().data_mut(|d| {
                     d.insert_temp(egui::Id::new("notification_rail_selection"), item.source)
                 });
@@ -307,27 +323,11 @@ fn item(
             .show(ui, |ui| {
                 let width = ui.available_width();
                 let (row, _) = ui.allocate_exact_size(Vec2::new(width, 48.0), Sense::hover());
-                let (offset, opened, dismissed) = swipe(ui, row, ui.id().with("swipe"));
-                let content = row.translate(Vec2::new(offset, 0.0));
-                let fade = 1.0 - (offset.abs() / row.width()).min(1.0);
-                let icon = Rect::from_min_size(content.min, Vec2::splat(44.0));
-                neutral_icon(ui, icon, 1);
-                let label =
-                    Rect::from_min_max(Pos2::new(icon.right() + 4.0, row.top()), content.max);
-                let mut painter = ui.painter().with_clip_rect(label.intersect(row));
-                painter.set_opacity(fade);
                 let summary = if item.summary.is_empty() {
                     "Notification"
                 } else {
                     &item.summary
                 };
-                painter.text(
-                    Pos2::new(label.left(), label.top() + 2.0),
-                    egui::Align2::LEFT_TOP,
-                    summary,
-                    crate::theme::bold(ui.ctx(), 16.0),
-                    crate::theme::roles().bright,
-                );
                 let detail = if !item.live {
                     "Earlier notification"
                 } else if item.orphaned {
@@ -337,6 +337,35 @@ fn item(
                 } else {
                     &item.body
                 };
+                let (offset, opened, dismissed) =
+                    swipe(ui, row, ui.id().with("swipe"), |response| {
+                        response.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::WidgetType::Button,
+                                response.enabled(),
+                                format!("{}: {summary}", item.app_name),
+                            )
+                        });
+                        access::describe(response, |node| {
+                            node.set_description(detail);
+                            node.set_expanded(expanded);
+                        });
+                    });
+                let content = row.translate(Vec2::new(offset, 0.0));
+                let fade = 1.0 - (offset.abs() / row.width()).min(1.0);
+                let icon = Rect::from_min_size(content.min, Vec2::splat(44.0));
+                neutral_icon(ui, icon, 1);
+                let label =
+                    Rect::from_min_max(Pos2::new(icon.right() + 4.0, row.top()), content.max);
+                let mut painter = ui.painter().with_clip_rect(label.intersect(row));
+                painter.set_opacity(fade);
+                painter.text(
+                    Pos2::new(label.left(), label.top() + 2.0),
+                    egui::Align2::LEFT_TOP,
+                    summary,
+                    crate::theme::bold(ui.ctx(), 16.0),
+                    crate::theme::roles().bright,
+                );
                 painter.text(
                     Pos2::new(label.left(), label.top() + 24.0),
                     egui::Align2::LEFT_TOP,
@@ -766,13 +795,20 @@ fn banner(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) {
                 } else {
                     &entry.summary
                 };
-                let (rect, response) =
-                    ui.allocate_exact_size(Vec2::new(width, 48.0), Sense::hover());
-                response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label)
-                });
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 48.0), Sense::hover());
                 // Swiping the banner aside hides it; it stays in the dashboard.
-                let (offset, tapped, swiped) = swipe(ui, rect, ui.id().with("banner_swipe"));
+                let (offset, tapped, swiped) =
+                    swipe(ui, rect, ui.id().with("banner_swipe"), |response| {
+                        response.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::WidgetType::Button,
+                                response.enabled(),
+                                format!("{}: {label}", entry.app_name),
+                            )
+                        });
+                        // Read aloud as it arrives, as it is shown.
+                        access::describe(response, |node| node.set_live(Live::Polite));
+                    });
                 if swiped {
                     action(commands, UiAction::HideBanner { id, revision });
                 }
