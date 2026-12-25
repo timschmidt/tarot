@@ -43,6 +43,15 @@ def beside_card(path):
         return strip.resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
 
 
+def mean(path):
+    """The mean colour of a whole picture; None while it is still being written."""
+    try:
+        with Image.open(path) as image:
+            return image.convert('RGB').resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
+    except (OSError, SyntaxError):
+        return None
+
+
 def children(pid):
     return [int(child) for child in Path(f'/proc/{pid}/task/{pid}/children').read_text().split()]
 
@@ -128,9 +137,10 @@ def main():
             status = session.until(lambda s: s['lock']['phase'] == 'Locked' and s['lock']['last_presented_surface'])
             assert status['lock']['unprotected_presentations'] == 0
             cover = await_value(lambda: next(locker.glob('*-cover.png'), None), bool)
-            time.sleep(.5)
-            colour = dict(gold=(33, 27, 18), nocturne=(20, 29, 34))[expected]
-            assert share(cover, colour) > 50, (cover, share(cover, colour))
+            red, _, blue = await_value(lambda: mean(cover), bool, seconds=15)
+            # The theme's wallpaper lies behind the lock: Gold's is warm, Nocturne's is cool.
+            warmth = red-blue if expected == 'gold' else blue-red
+            assert warmth > 12, (cover, red, blue)
     print('PASS: four themes live in shell, keyboard and app; saved; kept; unknown theme; locker')
 
 

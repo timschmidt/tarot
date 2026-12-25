@@ -74,8 +74,9 @@ def main():
         command_locker('unlock');unlocked=status('first-unlock',lambda s:s['lock']['phase']=='Unlocked');assert unlocked['view']==before['view'];read_clipboard('clipboard-restored',True)
         request(control,'capture',path=str(args.output/'unlocked-restored.png'));status('capture-restored',lambda s:not s['capture_pending'] and not s['capture_error'])
         command_locker('lock');second=protected('second-protected');assert second['lock']['generation']>generation
-        command_locker('invalid-second-unlock');protected('invalid-unlock-stays-protected','Orphaned',surface=False)
-        await_value(lambda:events(locker_report),lambda es:any(e['event']=='invalid-unlock-rejected' for e in es))
+        refused=locker_pid();command_locker('invalid-second-unlock');protected('invalid-unlock-stays-protected','Orphaned',surface=False)
+        # Tarot ends a refused locker, at times before it has written down that it was refused.
+        await_value(lambda:events(locker_report),lambda es:any(e['event']=='invalid-unlock-rejected' for e in es) or not Path(f'/proc/{refused}/exe').exists())
         recovered=recover('after-protocol-error-recovery');assert recovered['lock']['generation']>second['lock']['generation']
         pid=locker_pid();assert Path(f'/proc/{pid}/exe').resolve()==probe.resolve();os.kill(pid,signal.SIGKILL)
         protected('crash-falls-back','Orphaned',surface=False);read_clipboard('crash-still-private',False)

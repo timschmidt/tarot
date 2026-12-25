@@ -39,6 +39,9 @@ No view names a colour. It asks `theme::roles()` for a use, such as `page_text` 
 has all of them with a line on what each is for, and one table for each theme. Green and red
 buttons mean the same in all of them.
 
+The lock screen and the start-up picture lie on the theme's wallpaper. `lock_shade` and
+`brand_shade` darken it as much as that wallpaper needs for text to be read.
+
 To add a theme: a table there, a wallpaper and its line in `scripts/design-assets.py`, and a
 name in `tarot_core::appearance::Theme`. The tests below then cover it.
 
