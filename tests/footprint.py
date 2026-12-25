@@ -1,7 +1,8 @@
 """What Tarot's programs use: memory, open files, threads, CPU time. Reads /proc only.
 
-The proportional share (PSS) also moves with other programs that use the same libraries;
-for a trend, take what is private and what is shared with clients through memory."""
+The proportional share (PSS), and what counts as private, also move when other programs map
+the same files, such as a second Tarot of another test. For a trend, take what belongs to
+no file, and what is shared with clients through memory."""
 from pathlib import Path
 import os
 import time
@@ -68,8 +69,7 @@ def sample(pid):
     if not rollup:
         return None
     count = lambda folder: len(os.listdir(f'/proc/{pid}/{folder}'))
-    private = rollup['Private_Clean']+rollup['Private_Dirty']+rollup.get('SwapPss', 0)
-    return dict(pss_kib=rollup['Pss'], private_kib=private, shared_kib=rollup['Pss_Shmem'],
+    return dict(pss_kib=rollup['Pss'], own_kib=rollup['Pss_Anon']+rollup.get('SwapPss', 0), shared_kib=rollup['Pss_Shmem'],
                 files=count('fd'), threads=count('task'))
 
 

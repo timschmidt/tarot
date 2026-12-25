@@ -29,10 +29,10 @@ from phone_gesture_replay import request
 
 PAGES = ('Device', 'Power', 'Wifi', 'Audio', 'Bluetooth')
 # Growth in one round that is still taken for noise. A round opens seven apps.
-LIMITS = dict(private_kib=60, shared_kib=20, files=.05, threads=.05, textures=.05)
+LIMITS = dict(own_kib=60, shared_kib=20, files=.05, threads=.05, textures=.05)
 # The first rounds of a program fill its caches.
 WARM_UP = 5
-# Freed memory goes back to the system now and then, some of it tens of MiB at once. Of so
+# Freed memory goes back to the system now and then, some of it MiB at once. Of so
 # many rounds the lowest value counts: what never goes back is a leak.
 BLOCK = 10
 
