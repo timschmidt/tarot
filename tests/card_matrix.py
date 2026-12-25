@@ -53,7 +53,7 @@ def run(socket,state,capture,down,move,up,launch,before,out):
         for index,color in enumerate(COLORS):
             launch(index,color)
             s=state('matrix-mapped-'+str(index),lambda s:ordinary(s) and len(s['cards'])==len(base)+len(ids)+1
-                and isinstance(s['view'],dict) and s['presentation']['windows'][-1]['rect']==s['app_area'])
+                and isinstance(s['view'],dict) and s['presentation']['windows'] and s['presentation']['windows'][-1]['rect']==s['app_area'])
             identifier=next(c['id'] for c in s['cards'] if c['id'] not in base and c['id'] not in ids);ids.append(identifier)
             request(socket,'overview');s=settled('matrix-overview-'+str(index))
             if index:

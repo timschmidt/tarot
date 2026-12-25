@@ -93,7 +93,7 @@ def main():
         launch('first');capture('home-five-positions')
         click(42,650)
         app=state('native-app',lambda s:len(s['cards'])==1 and isinstance(s['view'],dict)
-                  and s['presentation']['windows'][0]['opacity']==1.0)
+                  and s['presentation']['windows'] and s['presentation']['windows'][0]['opacity']==1.0)
         assert app['cards'][0]['app_id']=='org.tarot.InputProbe'
         click(180,350)
         def input_events():
