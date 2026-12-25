@@ -73,8 +73,17 @@ class Session:
     def request(self, command, **fields):
         return request(self.control, command, **fields)
 
+    def status(self):
+        """None when the shell does not answer in two seconds, as on a very busy computer."""
+        try:
+            return self.request('status')
+        except AssertionError as error:
+            if 'timed out' not in str(error):
+                raise
+            return None
+
     def until(self, condition, seconds=15):
-        return await_value(lambda: self.request('status'), condition, seconds=seconds)
+        return await_value(self.status, lambda status: status and condition(status), seconds=seconds)
 
 
 def check_geometry(output, device):

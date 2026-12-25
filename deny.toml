@@ -14,6 +14,9 @@ ignore = [
 ]
 
 [bans]
+deny = [
+    { crate = "blocking@=1.7.0", reason = "its idle threads never end, and each wakes up twice a second for good; 1.6.2 is fine" },
+]
 # docs/DEPENDENCIES.md lists the doubles and who needs them.
 multiple-versions = "allow"
 

@@ -23,7 +23,7 @@ tarot-core = { path = "../crates/tarot-core" }
 tarot-swipe = { path = "../crates/tarot-swipe" }
 tarot-ui = { path = "../crates/tarot-ui" }
 toml = "=1.1.8"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [profile.release]
 debug = 1

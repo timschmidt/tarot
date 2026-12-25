@@ -3328,7 +3328,6 @@ dependencies = [
  "async-io",
  "async-trait",
  "bitflags 2.13.2",
- "blocking",
  "clap",
  "egui",
  "egui_glow",
