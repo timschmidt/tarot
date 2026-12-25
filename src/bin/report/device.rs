@@ -8,7 +8,7 @@ use std::{
 use tarot::device::{Device, Paths};
 
 /// Packages whose versions decide how Tarot behaves.
-const PACKAGES: [&str; 28] = [
+const PACKAGES: [&str; 30] = [
     "alsa-ucm-conf",
     "bluez",
     "callaudiod",
@@ -36,6 +36,8 @@ const PACKAGES: [&str; 28] = [
     "waydroid",
     "wireplumber",
     "wpa_supplicant",
+    "xwayland",
+    "xwayland-satellite",
     "xkeyboard-config",
 ];
 

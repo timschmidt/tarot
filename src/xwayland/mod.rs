@@ -248,6 +248,7 @@ fn connected(state: &mut Compositor, source: usize) {
         Ok(child) => child,
         Err(error) => return failed(state, format!("cannot start: {error}")),
     };
+    crate::limits::service(child.id());
     let pid = child.id() as i32;
     tracing::info!(pid, "X server started");
     server.starts += 1;

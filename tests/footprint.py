@@ -36,11 +36,15 @@ def cpu_ns(pid):
 
 
 def wakeups(pid):
-    """How often a thread went to sleep, and so how often one woke up. Without the many
+    """How often each thread went to sleep, and so how often it woke up. Without the many
     that draw in software where there is no GPU."""
-    return sum(int(line.split()[1]) for task in Path(f'/proc/{pid}/task').glob('*')
-               if not text(task/'comm').startswith('llvmpipe')
-               for line in text(task/'status').splitlines() if line.startswith('voluntary_ctxt_switches'))
+    found = {}
+    for task in Path(f'/proc/{pid}/task').glob('*'):
+        name = text(task/'comm').strip()
+        for line in text(task/'status').splitlines():
+            if line.startswith('voluntary_ctxt_switches') and not name.startswith('llvmpipe'):
+                found[f'{name}:{task.name}'] = int(line.split()[1])
+    return found
 
 
 def processes(root, extra=()):
@@ -70,9 +74,14 @@ def sample(pid):
 
 
 def activity(pids, seconds):
-    """CPU share in percent of one core, and wake-ups a second, over a time."""
+    """CPU share in percent of one core, and wake-ups a second, over a time; also of the
+    threads that wake up at all often, since one thread's loop hides in a sum."""
     before, started = {pid: (cpu_ns(pid), wakeups(pid)) for pid in pids}, time.monotonic()
     time.sleep(seconds)
-    passed = time.monotonic()-started
-    return {name: dict(cpu_percent=round((cpu_ns(pid)-before[pid][0])/passed/1e7, 3),
-                       wakeups_per_second=round((wakeups(pid)-before[pid][1])/passed, 2)) for pid, name in pids.items()}
+    passed, found = time.monotonic()-started, {}
+    for pid, name in pids.items():
+        woken = {thread: (count-before[pid][1].get(thread, 0))/passed for thread, count in wakeups(pid).items()}
+        found[name] = dict(cpu_percent=round((cpu_ns(pid)-before[pid][0])/passed/1e7, 3),
+                           wakeups_per_second=round(sum(woken.values()), 2),
+                           threads={thread: round(rate, 2) for thread, rate in woken.items() if rate >= .1})
+    return found

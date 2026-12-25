@@ -59,6 +59,7 @@ others stay. Tests kill the writers at random moments.
 | Lock screen | The screen stays covered. It starts again after 0.25, 0.5, 1, 2 and 4 s; then a button offers another try |
 | Keyboard | The same delays; then when someone asks for the keyboard |
 | Phone service, chat helper, other programs started at login | The same delays; then every ten minutes. A program that ends without an error, or is not installed, is left alone |
+| X server for X11 programs | It waits for the next program that needs it: 0.25 s at first, then ever longer, up to a minute |
 | PipeWire and its two helpers | The same delays, all three together, as none works without the others |
 
 `tests/session_crash_container.py` crashes the shell under the packaged `tarot-session`;
