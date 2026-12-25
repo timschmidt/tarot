@@ -690,6 +690,7 @@ impl Compositor {
         }
         if self.shell.launch_feedback.is_some()
             && self.shell.view != View::Launcher
+            && self.shell.launch_card().is_none()
             && self
                 .layout
                 .launch_feedback()

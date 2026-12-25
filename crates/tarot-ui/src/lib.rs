@@ -9,9 +9,11 @@ pub mod credentials;
 mod favorite_drag;
 mod just_type;
 pub mod keyboard;
+mod launch_card;
 mod launcher;
 mod launcher_paging;
 pub mod lock_recovery;
+pub mod material;
 mod menu;
 mod native_icons;
 pub mod native_text;
@@ -294,6 +296,12 @@ pub fn show_with_native_fullscreen(
                     if !modal {
                         just_type::affordance(ui, layout, &mut commands);
                     }
+                    ui.scope(|ui| {
+                        if modal {
+                            ui.disable();
+                        }
+                        launch_card::show(ui, model, layout, &mut commands);
+                    });
                 }
                 View::Launcher => {
                     search_focused = ui
@@ -465,7 +473,7 @@ pub fn show_with_native_fullscreen(
     }
     system::show(ctx, model, layout, &mut commands);
     credentials::keyboard(ctx, model, layout, &mut commands);
-    if model.view != View::Launcher {
+    if model.view != View::Launcher && model.launch_card().is_none() {
         quick_launch::launch_feedback(ctx, model, layout, &mut commands);
     }
     if let Some(wave) = presentation.quick_launch
@@ -1945,7 +1953,10 @@ mod tests {
         let effects: Vec<_> = commands.into_iter().flat_map(|c| model.apply(c)).collect();
         assert_eq!(
             effects,
-            vec![tarot_core::Effect::Launch("calc.desktop".into())]
+            vec![
+                tarot_core::Effect::Focus(None),
+                tarot_core::Effect::Launch("calc.desktop".into())
+            ]
         );
     }
 

@@ -16,7 +16,10 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command},
 };
-use tarot_core::Application;
+use tarot_core::{
+    Application,
+    launch::{PATIENCE, is_app},
+};
 
 #[derive(Clone, Copy)]
 pub enum ChildTag {
@@ -116,17 +119,17 @@ pub fn init(
         match event {
             AppEvent::OpenUri { generation, search_revision, uri } => {
                 if data.state.protected() {
-                    launch_failed(&mut data.state, generation, "Browser request canceled while the session was protected.".into());
+                    launch_failed(&mut data.state, generation, false, "Browser request canceled while the session was protected.".into());
                     return;
                 }
                 if uri_requests.try_send(uri::Request { generation, search_revision, uri, display: data.state.socket_name.clone() }).is_err() {
-                    launch_failed(&mut data.state, generation, "Another browser request is in progress. Try again.".into());
+                    launch_failed(&mut data.state, generation, false, "Another browser request is in progress. Try again.".into());
                 }
             }
             AppEvent::UriFinished { generation, search_revision, handler, success } => {
                 let current = data.state.shell.launch_feedback.as_ref().is_some_and(|f| f.generation == generation && f.pending);
                 if !current { return; }
-                launch_failed(&mut data.state, generation, if success { "Request handed to the default browser." } else { "Unable to open the default browser. Check its installation and default-app setting, then try again." }.into());
+                launch_failed(&mut data.state, generation, false, if success { "Request handed to the default browser." } else { "Unable to open the default browser. Check its installation and default-app setting, then try again." }.into());
                 if success && !data.state.protected() && data.state.shell.just_type_active() && data.state.shell.search.revision == search_revision
                     && !data.state.shell.system_menu_open && !data.state.shell.notifications_open
                     && let Some(handler) = handler {
@@ -140,11 +143,25 @@ pub fn init(
             AppEvent::Launch { id, arguments, generation } => {
                 let launched = registry.borrow().launch(&id, &arguments, &data.state.socket_name);
                 match launched {
-                    Ok(child) => monitor_child(loop_handle.clone(), child, ChildTag::Application(generation), sender.clone()),
-                    Err(error) => launch_failed(&mut data.state, generation, format!("{error:#}")),
+                    Ok(child) => {
+                        if let Some(feedback) = &mut data.state.shell.launch_feedback { feedback.running = true; }
+                        monitor_child(loop_handle.clone(), child, ChildTag::Application(generation), sender.clone());
+                    }
+                    Err(error) => {
+                        launch_failed(&mut data.state, generation, false, format!("{error:#}."));
+                        return;
+                    }
                 }
-                if let Err(error) = loop_handle.insert_source(Timer::from_duration(std::time::Duration::from_secs(20)), move |_, _, data| {
-                    launch_failed(&mut data.state, generation, "The application has not opened a window. It may still be starting.".into());
+                if let Err(error) = loop_handle.insert_source(Timer::from_duration(PATIENCE), move |_, _, data| {
+                    // Still pending, so nothing was heard from it.
+                    if data.state.shell.launch_feedback.as_ref().is_some_and(|f| f.generation == generation && f.pending) {
+                        let running = data.state.shell.launch_feedback.as_ref().is_some_and(|f| f.running);
+                        launch_failed(&mut data.state, generation, running, if running {
+                            "It may still be starting."
+                        } else {
+                            "It ended without opening a window."
+                        }.into());
+                    }
                     TimeoutAction::Drop
                 }) { tracing::warn!(%error, "could not schedule application startup check"); }
             }
@@ -188,9 +205,10 @@ pub fn init(
             }
             AppEvent::Exited { tag: ChildTag::Application(generation), result } => {
                 match result {
-                    Ok(status) if status.success() => {},
-                    Ok(status) => launch_failed(&mut data.state, generation, format!("The application exited: {status}")),
-                    Err(error) => launch_failed(&mut data.state, generation, error),
+                    // It may have handed over to a copy that runs already, or to a service.
+                    Ok(status) if status.success() => handed_over(&mut data.state, generation),
+                    Ok(status) => launch_failed(&mut data.state, generation, false, ended(status)),
+                    Err(error) => launch_failed(&mut data.state, generation, false, error),
                 }
             }
         }
@@ -268,13 +286,54 @@ fn session_command(program: &OsStr, wayland_display: &OsStr) -> Command {
     command
 }
 
-fn launch_failed(state: &mut crate::Compositor, generation: u64, message: String) {
-    if let Some(feedback) = &mut state.shell.launch_feedback
-        && feedback.generation == generation
-        && feedback.pending
-    {
-        feedback.pending = false;
-        feedback.message = message;
+fn launch_failed(state: &mut crate::Compositor, generation: u64, running: bool, message: String) {
+    if state.shell.launch_failed(generation, message, running) {
+        state.ui_dirty = true;
+        state.redraw = true;
+    }
+}
+
+/// How a program ended, for a person.
+fn ended(status: std::process::ExitStatus) -> String {
+    use std::os::unix::process::ExitStatusExt;
+    match (status.code(), status.signal()) {
+        (Some(127), _) => "A program that it needs is missing.".into(),
+        (Some(code), _) => format!("It stopped with error {code}."),
+        (_, Some(signal)) => format!("It crashed (signal {signal})."),
+        _ => "It stopped.".into(),
+    }
+}
+
+/// The program ended well without a window. If the application has a card already, that is
+/// what it handed over to; otherwise its window may still come from elsewhere.
+fn handed_over(state: &mut crate::Compositor, generation: u64) {
+    let Some(feedback) = &mut state.shell.launch_feedback else {
+        return;
+    };
+    if feedback.generation != generation {
+        return;
+    }
+    feedback.running = false;
+    if !feedback.pending {
+        feedback.message = "It ended without opening a window.".into();
+        state.ui_dirty = true;
+        state.redraw = true;
+        return;
+    }
+    let id = feedback.application_id.clone();
+    let left = feedback.left;
+    let card = state
+        .shell
+        .cards
+        .iter()
+        .rev()
+        .find(|card| !card.closing && is_app(&card.app_id, &id))
+        .map(|card| card.id);
+    if let Some(card) = card {
+        state.shell.launch_feedback = None;
+        if !left && !state.protected() {
+            state.apply_command(tarot_core::Command::Activate(card));
+        }
         state.ui_dirty = true;
         state.redraw = true;
     }
@@ -475,7 +534,7 @@ fn walk(root: &Path, depth: u8, files: &mut Vec<PathBuf>) {
 
 fn launch_spec(entry: &desktop::DesktopEntry, name: &str, paths: &[PathBuf]) -> Result<LaunchSpec> {
     if let Some(program) = entry.try_exec() {
-        resolve_executable(program, paths).context("TryExec program is unavailable")?;
+        resolve_executable(program, paths).context("A program that it needs is missing")?;
     }
     let mut argv = exec::parse(
         entry
@@ -521,7 +580,7 @@ fn resolve_executable(program: &str, paths: &[PathBuf]) -> Result<PathBuf> {
     {
         return Ok(path);
     }
-    Err(anyhow!("Executable is unavailable: {program}"))
+    Err(anyhow!("Its program is missing: {program}"))
 }
 
 #[cfg(test)]

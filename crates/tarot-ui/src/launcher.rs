@@ -354,7 +354,7 @@ pub(crate) fn show(
             commands,
         );
     }
-    if let Some(feedback) = &model.launch_feedback {
+    if let Some(line) = model.launch_line() {
         let bottom = if model.shell_text_focus {
             layout.keyboard().y - 12.0
         } else {
@@ -367,7 +367,7 @@ pub(crate) fn show(
         painter.rect_filled(r, 8.0, Color32::from_black_alpha(180));
         ui.put(
             Rect::from_min_max(r.min + Vec2::splat(8.0), r.max - Vec2::new(44.0, 4.0)),
-            egui::Label::new(&feedback.message).wrap(),
+            egui::Label::new(line).wrap(),
         );
         if ui
             .put(

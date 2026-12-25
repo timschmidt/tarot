@@ -262,11 +262,13 @@ impl crate::Compositor {
                 });
             }
         }
+        let mut behind = false;
         for id in &roots {
             if let Some(window) = self.native_window(*id)
                 && let Some(top) = window.toplevel()
             {
                 let (title, app_id) = crate::handlers::xdg_shell::metadata(top);
+                behind |= new_mapping == Some(*id) && self.shell.launched_behind(&app_id);
                 if !self.shell.cards.iter().any(|c| c.id == *id) {
                     self.shell.add_window_in_background(*id, title, app_id);
                 }
@@ -304,6 +306,7 @@ impl crate::Compositor {
         }
         if let Some(id) = new_mapping
             && self.families.owner(id) == Some(id)
+            && !behind
             && !self.protected()
             && !self.shell.system_menu_open
             && !self.shell.notifications_open

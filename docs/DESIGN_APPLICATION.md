@@ -52,8 +52,8 @@ The update also fixes diagnostic preference isolation: native DRM diagnostic ses
 | 20 Boot | Secure existing session startup | Original identity mark/wordmark and bounded truthful startup/readiness feedback |
 | 21 Calendar | Native app compatibility; illustrative supplied icon | Live local icon date verified on the phone; cooperative Rust calendar and data integration remain |
 | 22 Notification rail | Reserved source rail, bounded overflow and notification button/count; revision-44 native notification component passes | Broader compatibility, verified artwork, text enlargement and physical/reference calibration |
-| 23 Launch pending | Pending identity/feedback and duplicate launch suppression | Packet pending card, real timeout/reconciliation and focus semantics |
-| 24 Launch failed | Recoverable message preserves original app/input | Packet failure composition and retry; truthful application-specific explanation |
+| 23 Launch pending | The packet's card on Home, see [starting an application](#starting-an-application) | Motion from the icon to the card and to the window |
+| 24 Launch failed | The packet's card with the reason and Try again; an app in use stays, with a message | |
 | 25 Locked incoming call | Not implemented | Urgent trusted call surface without exposing app data or bypassing lock; suspend/wake/carrier tests |
 
 Revision 32 established the last accepted complete scoped native checkpoint, including saved restart and favorite/card/stack/editor checks. Later revision-34 return-key and revision-36 fullscreen input failures leave current browser reliability open. Revision-35 follow-ups also expose and correct large QA checkpoints prolonging held card-edge gestures, with an unchanged-runtime 13-component pass afterward. Keep this runtime evidence separate from design conformance. [Current status and limits](IMPLEMENTATION_STATUS.md) · [Input ordering diagnosis](recordings/r36/README.md).
@@ -121,3 +121,18 @@ Verification outcomes and exact package identity belong in [implementation statu
 Revision 41 corrects the retained menu-entry held-key failure on the host and phone. Both native runs stop at a separate rotated Just Type scrolling failure after seven passing components; paced QA input does not resolve it. Exact restoration/normal/Panfrost audits pass. Search drag ownership and wheel polarity remain open alongside visual/timing calibration. [Evidence and identities](recordings/r41/README.md).
 
 Revision 42 corrects repeated touch scrolling, dense result drag ownership and wheel direction while preserving completed favorite/page actions and cancellation. The signed first candidate is withheld after stronger touch-release tests find dropped intents. The corrected build passes all fourteen scoped native shell components, full Launcher pages and restart, independent restoration/Panfrost audits and the owner’s landscape scrolling/selection check. Visual/timing/accessibility calibration and unfinished milestones remain open. [Evidence and identities](recordings/r42/README.md).
+
+## Starting an application
+
+`crates/tarot-core/src/launch.rs` holds the state, `crates/tarot-ui/src/launch_card.rs` draws it.
+
+- From the launcher, Just Type, card view or the tray, the shell goes to Home and shows a card with the application's icon and name. Three dots move until its window is there; with reduced motion they stand still. The window then takes the card's place.
+- From an application (the quick launch wave) that application stays in front, with a line of text, until the new window is there.
+- Going elsewhere while the card waits is allowed. The window then waits among the cards and does not take over.
+- After 20 seconds without a window the card says "has not opened yet" if the program still runs, and "did not open" if it ended. A program that fails later still changes the card.
+- A failure gives its reason: the program is missing, the error number or signal it ended with. "Try again" starts the same thing with the same arguments. The cross, or leaving Home, removes the card.
+- A program that ends well without a window may have handed over to a copy that runs already. If the application has a card, that card is shown.
+
+A window is matched to the application by its app ID. An application whose windows use another ID than its desktop entry still clears the card, but takes over even if the person went elsewhere.
+
+`tests/launch_card_replay.py` plays all of this with real programs.

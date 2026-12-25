@@ -19,6 +19,7 @@ pub mod gesture;
 pub mod hardware;
 pub mod icons;
 pub mod idle;
+pub mod launch;
 pub mod launcher;
 pub mod media;
 pub mod menu;
@@ -69,14 +70,6 @@ pub struct Application {
     pub icon: Option<String>,
     pub keywords: Vec<String>,
     pub unavailable: Option<String>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct LaunchFeedback {
-    pub generation: u64,
-    pub application_id: String,
-    pub message: String,
-    pub pending: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -133,6 +126,7 @@ pub enum Command {
     Favorite(quick_launch::Edit),
     EditFavorites(bool),
     DismissLaunchFeedback,
+    RetryLaunch,
     Activate(WindowId),
     BrowseCards(i32),
     Close(WindowId),
@@ -274,7 +268,7 @@ pub struct ShellModel {
     pub system_page: SystemPage,
     pub network_input: Option<network::Input>,
     retired_secret_request: u64,
-    pub launch_feedback: Option<LaunchFeedback>,
+    pub launch_feedback: Option<launch::LaunchFeedback>,
     launch_generation: u64,
     next_stack: u64,
 }
@@ -512,11 +506,14 @@ impl ShellModel {
                         };
                         self.notifications_open = false;
                         self.launch_generation += 1;
-                        self.launch_feedback = Some(LaunchFeedback {
+                        self.launch_feedback = Some(launch::LaunchFeedback {
                             generation: self.launch_generation,
                             application_id: "@just-type-web".into(),
                             message: "Opening the default browser…".into(),
                             pending: true,
+                            running: false,
+                            left: false,
+                            arguments: Vec::new(),
                         });
                         vec![Effect::OpenUri {
                             generation: self.launch_generation,
@@ -525,36 +522,6 @@ impl ShellModel {
                     }
                 }
             }
-        }
-    }
-
-    /// Start an application, with what it should open.
-    fn launch(&mut self, id: String, arguments: Vec<String>) -> Vec<Effect> {
-        if self
-            .launch_feedback
-            .as_ref()
-            .is_some_and(|feedback| feedback.pending && feedback.application_id == id)
-        {
-            return Vec::new();
-        }
-        let Some(application) = self.applications.iter().find(|app| app.id == id) else {
-            return Vec::new();
-        };
-        self.notifications_open = false;
-        self.launch_generation += 1;
-        self.launch_feedback = Some(LaunchFeedback {
-            generation: self.launch_generation,
-            application_id: id.clone(),
-            message: application
-                .unavailable
-                .clone()
-                .unwrap_or_else(|| format!("Opening {}…", application.name)),
-            pending: application.unavailable.is_none(),
-        });
-        match (application.unavailable.is_none(), arguments.is_empty()) {
-            (false, _) => Vec::new(),
-            (true, true) => vec![Effect::Launch(id)],
-            (true, false) => vec![Effect::LaunchWith { id, arguments }],
         }
     }
 
@@ -639,7 +606,11 @@ impl ShellModel {
             }
             return Vec::new();
         }
+        let behind = self.launched_behind(&app_id);
         self.add_window_in_background(id, title, app_id);
+        if behind {
+            return Vec::new();
+        }
         if self.system_menu_open || self.notifications_open {
             return Vec::new();
         }
@@ -806,6 +777,15 @@ impl ShellModel {
     }
 
     pub fn apply(&mut self, command: Command) -> Vec<Effect> {
+        let home = self.view == View::Home;
+        let effects = self.apply_command(command);
+        if home && self.view != View::Home {
+            self.left_home();
+        }
+        effects
+    }
+
+    fn apply_command(&mut self, command: Command) -> Vec<Effect> {
         if matches!(
             command,
             Command::Home
@@ -1377,6 +1357,7 @@ impl ShellModel {
                 return Vec::new();
             }
             Command::Launch(id) => return self.launch(id, Vec::new()),
+            Command::RetryLaunch => return self.retry_launch(),
             Command::Activate(id) => {
                 let Some(card) = self.cards.iter_mut().find(|card| card.id == id) else {
                     return Vec::new();

@@ -157,11 +157,15 @@ mod tests {
         }
     }
 
+    /// What is started; the search closes first.
     fn choose(model: &mut ShellModel, target: Target) -> Vec<Effect> {
-        model.apply(Command::JustType(Action::Choose {
+        let mut effects = model.apply(Command::JustType(Action::Choose {
             revision: model.search.revision,
             target,
-        }))
+        }));
+        assert_eq!(effects.remove(0), Effect::Focus(None));
+        assert!(!model.just_type_active());
+        effects
     }
 
     #[test]
@@ -182,7 +186,8 @@ mod tests {
                 arguments: vec!["tel:+15550109999".into()]
             }]
         );
-        model.launch_feedback = None;
+        let mut model = super::tests::model("mara");
+        model.search_found(mara());
         let thread = mara().conversations[0].thread.clone();
         assert_eq!(
             choose(&mut model, Target::Conversation(thread)),

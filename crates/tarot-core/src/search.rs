@@ -352,7 +352,10 @@ mod tests {
         assert!(targets(&m).contains(&Target::Application("org.example.Calc.desktop".into())));
         assert_eq!(
             m.apply(Command::JustType(Action::Submit)),
-            vec![Effect::Launch("org.example.Calc.desktop".into())]
+            vec![
+                Effect::Focus(None),
+                Effect::Launch("org.example.Calc.desktop".into())
+            ]
         );
         open(&mut m, "no-local-match & λ=one");
         assert_eq!(targets(&m), [Target::DuckDuckGo]);
