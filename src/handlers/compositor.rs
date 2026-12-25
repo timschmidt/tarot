@@ -37,6 +37,7 @@ impl CompositorHandler for Compositor {
         self.redraw = true;
         on_commit_buffer_handler::<Self>(surface);
         self.commit_keyboard(surface);
+        self.commit_drag_icon(surface);
         let mut unmapped_toplevel = false;
         if !is_sync_subsurface(surface) {
             let mut root = surface.clone();

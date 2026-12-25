@@ -71,6 +71,8 @@ pub struct Compositor {
     pub protection: crate::lock::Protection,
     pub sleep: crate::sleep::State,
     pub idle: crate::idle::State,
+    pub idle_notify: crate::idle_notify::State,
+    pub protocols: crate::protocols::State,
     pub session_idle: crate::session_idle_host::State,
     pub session_idle_worker: Option<tarot::session_idle::Worker>,
     pub boot_settings: Option<crate::boot_settings::Server>,
@@ -81,6 +83,7 @@ pub struct Compositor {
     pub pointer_buttons: HashSet<u32>,
     pub suppressed_pointer_buttons: HashSet<u32>,
     pub data_device_state: DataDeviceState,
+    pub drag: crate::drag::State,
     pub text_input_manager_state: TextInputManagerState,
     pub input_method_manager_state: InputMethodManagerState,
     pub layer_shell_state: WlrLayerShellState,
@@ -241,6 +244,8 @@ impl Compositor {
         let mut shell = ShellModel::default();
         shell.advance_menus(std::time::Duration::ZERO);
         let app_menus = crate::app_menus::State::new(&dh, event_loop.handle());
+        let idle_notify = crate::idle_notify::State::new(&dh);
+        let protocols = crate::protocols::State::new(&dh);
         Self {
             app_menus,
             start_time,
@@ -264,10 +269,13 @@ impl Compositor {
             output_manager_state,
             seat_state,
             data_device_state,
+            drag: Default::default(),
             session_lock_state,
             protection: Default::default(),
             sleep: Default::default(),
             idle: Default::default(),
+            idle_notify,
+            protocols,
             session_idle: Default::default(),
             session_idle_worker: None,
             boot_settings: None,
@@ -471,7 +479,8 @@ impl Compositor {
             return None;
         }
         if let Some(focus) = self.keyboard_surface_under(pos) {
-            return Some(focus);
+            // The keyboard takes no dragged items, and hides the app there.
+            return (!self.drag.active()).then_some(focus);
         }
         if !matches!(self.shell.view, View::App(_))
             || !self
@@ -926,8 +935,11 @@ impl Compositor {
                     }
                 }
                 Effect::Notification(action) => {
+                    let invoked =
+                        matches!(action, tarot_core::notifications::UiAction::Invoke { .. });
+                    let activation = invoked.then(|| self.grant_activation()).flatten();
                     if let Some(server) = &self.notifications
-                        && let Err(error) = server.action(action)
+                        && let Err(error) = server.action(action, activation)
                     {
                         self.shell.notifications.error = Some(error.to_string());
                     }

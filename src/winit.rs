@@ -8,8 +8,10 @@ use smithay::{
             ImportDma,
             damage::OutputDamageTracker,
             element::{
-                AsRenderElements, surface::WaylandSurfaceRenderElement,
-                texture::TextureRenderElement, utils::CropRenderElement,
+                AsRenderElements,
+                surface::WaylandSurfaceRenderElement,
+                texture::TextureRenderElement,
+                utils::{CropRenderElement, RescaleRenderElement},
             },
             gles::{GlesTexture, element::PixelShaderElement},
             glow::GlowRenderer,
@@ -46,6 +48,7 @@ smithay::backend::renderer::element::render_elements! {
     Chrome=PixelElement<TextureRenderElement<GlesTexture>>,
     Keyboard=CropRenderElement<WaylandSurfaceRenderElement<GlowRenderer>>,
     Lock=WaylandSurfaceRenderElement<GlowRenderer>,
+    Dragged=RescaleRenderElement<WaylandSurfaceRenderElement<GlowRenderer>>,
     Recovery=RecoveryElement,
     Cover=smithay::backend::renderer::element::solid::SolidColorRenderElement,
 }
@@ -416,6 +419,9 @@ fn uncovered_scene(
         }
     }
     let mut scene: Vec<SceneElement> = Vec::new();
+    // The dragged item lies above everything else.
+    let dragged = state.drag_icon_elements(renderer);
+    scene.extend(dragged.into_iter().map(SceneElement::Dragged));
     state.presented_windows.clear();
     state.presented_surfaces.clear();
     // A strip-owned wave overlays the native keyboard without changing its
@@ -594,7 +600,7 @@ fn uncovered_scene(
                 scene.push(SceneElement::Shadow(shadow));
             }
             if id == owner
-                && fullscreen
+                && (fullscreen || crate::window_state::keeps_its_own_size(window))
                 && let Some(fill) = shell
                     .cards
                     .fill(renderer, visual, card_target, size, scale)?
@@ -697,6 +703,7 @@ pub fn complete_frame(state: &mut Compositor, output: &Output, commands: Vec<tar
                 }
             }
         }
+        state.send_drag_icon_frame(output);
         if state.native_keyboard_visible() {
             state.keyboard.as_ref().unwrap().layer.send_frame(
                 output,

@@ -40,6 +40,16 @@ Replays that take `--xvfb` start their own X server. Run the others through
 - `device_geometry_replay.py`: the locker in every orientation and the shell's
   views at each supported phone's panel size and scale.
 - `swipe_replay.py`: [gesture typing](GESTURE_TYPING.md) into a real client.
+- `drag_replay.py`: [drag and drop](DRAG_AND_DROP.md) within and between real GTK 4
+  windows, by touch and mouse, and every way to end it.
+- `idle_notify_replay.py`: [idle notification](APPLICATION_COMPATIBILITY.md#idle-notification),
+  under the lock too, and that it wakes nobody.
+- `minimum_size_replay.py`: [windows that cannot be as small as a
+  card](APPLICATION_COMPATIBILITY.md#windows-that-cannot-be-as-small-as-a-card), with their menus.
+- `protocols_replay.py`: who may come forward, dialogs of another app, primary selection
+  and Qt's title bars. It needs GTK 4 and Qt 6 for Python.
+- `firefox_keys_replay.py`: Firefox gets [every key](KEYBOARD_CONTEXT.md#enabled-again-under-a-held-key)
+  that is pressed while it enables its field again. It uses a new profile and no network.
 - `client_churn_replay.py`: the compositor's memory and descriptors stay level
   while 160 windows, each with a keyboard, come and go.
 
@@ -47,7 +57,10 @@ Replays that take `--xvfb` start their own X server. Run the others through
   screen at an ear during a call, and all radios off, against stand-in services on a
   private bus.
 
-The first three can check another build. For a live session under AddressSanitizer:
+The control socket takes `touch` with `phase`, `slot`, `x` and `y`, because a private X
+display has no touchscreen. It is refused while the session is locked.
+
+Each of these can check another build. For a live session under AddressSanitizer:
 
 ```sh
 CARGO_TARGET_DIR=target/asan RUSTFLAGS=-Zsanitizer=address \

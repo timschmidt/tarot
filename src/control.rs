@@ -108,6 +108,15 @@ enum Request {
     Capture {
         path: PathBuf,
     },
+    Touch {
+        phase: crate::control_touch::Phase,
+        #[serde(default)]
+        slot: u32,
+        #[serde(default)]
+        x: f64,
+        #[serde(default)]
+        y: f64,
+    },
     Exit,
 }
 
@@ -211,6 +220,12 @@ pub fn start(path: &Path, handle: &LoopHandle<'_, CalloopData>) -> Result<Contro
                     state.snapshot_after = Duration::ZERO;
                     state.redraw = true;
                 }
+                Request::Touch { phase, slot, x, y } => {
+                    // Only this: a status for every step would slow a moving finger.
+                    state.control_touch(phase, slot, x, y);
+                    let _ = message.response.send(json!({"ok": true}));
+                    return;
+                }
                 Request::Exit => state.loop_signal.stop(),
             }
             let credential_input=state.shell.network_input.as_ref().map(|i|json!({
@@ -305,6 +320,7 @@ pub fn start(path: &Path, handle: &LoopHandle<'_, CalloopData>) -> Result<Contro
             response["airplane"] = json!(state.shell.airplane);
             response["xwayland"] = state.xwayland.status();
             response["ear"] = json!(state.ear);
+            response["drag"] = state.drag.status();
             response["flashlight"] = json!(state.shell.buttons_lights.flashlight_on);
             response["native_geometry"] = json!(state.space.elements().filter_map(|window| {
                 let id = window.user_data().get::<tarot_core::WindowId>()?;
