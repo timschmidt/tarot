@@ -4,6 +4,40 @@ Revision-32 checkpoint, October 28, 2026. Repeated activation of the same keyboa
 
 October 29 follow-up: revision 36 reproduces cancellation of a held fullscreen browser key. Server traces show two enable requests in one committed activation batch arriving about 7 ms after keyboard down; the helper resets the same surface context with the contact held and emits no text action at release. Later fresh keys work. This narrows the observed ordering without establishing the originating toolkit callback or a production fix. The revision-34 return-key failure also remains open. [Recorded failure and limits](recordings/r36/README.md).
 
+**December 2026: the lost key in Firefox is found and corrected.** See
+[Enabled again under a held key](#enabled-again-under-a-held-key). The notes below that call
+it open are older.
+
+## Enabled again under a held key
+
+Firefox, through GTK 3, answers a touch in a field that already has the focus by enabling
+text input again, twice in one batch. It does so when it gets to the touch, some milliseconds
+later, and by then the next key may be held down. Tarot's keyboard took every activation for
+a new field and dropped the held key: lifting it typed nothing. The compositor passed on
+what it got, and Firefox does nothing wrong, since the protocol lets an app enable again.
+
+This was reproduced on a computer with Firefox 161 and a new profile. A key pressed 0 to
+10 ms after a touch in the field was lost in 9 of 160 tries. After the correction 80 of 80 arrived,
+and in 7 of them the activation did come while the key was held.
+
+The keyboard now asks whether the field is the same one. It is, if the app did not disable
+text input in between, kind of field and hints are the same, and the text that the app
+reports is the text the keyboard knows of, with what was typed since. Then nothing is reset
+and the key types when it is lifted. In every other case the held key is dropped as before:
+
+- another text, or none reported: it may be another field;
+- another kind of field, which also changes the layout;
+- a disable in between, which removes the keyboard.
+
+Two empty fields of the same kind cannot be told apart if an app moves between them without
+a disable. The key then types in the field that has the focus when it is lifted, as on
+a real keyboard. A password field counts as the same if it is a password field again, so a
+held key never leaves one.
+
+`tests/firefox_keys_replay.py` repeats the experiment and
+`tests/terminal_keyboard_replay.py --context-reset` checks both decisions with a small
+client. The phone's Firefox has not been tried with it yet.
+
 ## Failure and correction
 
 Revision-50 follow-up: consecutive enables before one commit exposed a separate

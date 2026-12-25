@@ -143,6 +143,14 @@ def main():
             press()
             tarot.until(settled(False))
             assert radios.on() == (True, False, True) and radios.wwan and not record.exists()
+            # A modem that was off stays off, and mobile data stays allowed.
+            radios.modem = False
+            press()
+            tarot.until(settled(True))
+            press()
+            tarot.until(settled(False))
+            assert radios.on() == (True, False, False) and radios.wwan
+            radios.modem = True
             radios.stubborn = True
             press()
             tarot.until(settled(True, 'Mobile network still on'), seconds=20)

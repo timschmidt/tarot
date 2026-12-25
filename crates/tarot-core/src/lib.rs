@@ -13,6 +13,7 @@ pub mod buttons_lights;
 pub mod deck;
 pub mod design;
 pub mod display;
+pub mod drag;
 pub mod favorite_drag;
 pub mod feedback;
 pub mod frame;

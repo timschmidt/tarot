@@ -98,6 +98,7 @@ impl XdgShellHandler for Compositor {
             self.space.unmap_elem(&window);
             self.reconcile_families(previous, None);
         }
+        crate::xwayland::stop_when_unused(self);
         self.ui_dirty = true;
         self.redraw = true;
     }
@@ -361,7 +362,7 @@ impl Compositor {
             .find(|window| window.toplevel() == Some(surface))
             .and_then(|window| window.user_data().get::<tarot_core::WindowId>().copied());
         if let Some(id) = id {
-            let (title, app_id) = metadata(surface);
+            let (title, app_id) = self.window_metadata(surface);
             self.shell.update_window(id, title, app_id);
             self.ui_dirty = true;
             self.redraw = true;
@@ -419,8 +420,14 @@ impl Compositor {
         target.loc -= window.geometry().loc;
         target.loc -= get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone()));
 
+        let x11 = self.is_x11(&root);
         popup.with_pending_state(|state| {
-            state.geometry = state.positioner.get_unconstrained_geometry(target);
+            let mut positioner = state.positioner;
+            if x11 {
+                positioner.rect_size =
+                    crate::xwayland::popup_size(positioner.rect_size, self.scale.factor());
+            }
+            state.geometry = positioner.get_unconstrained_geometry(target);
         });
     }
 }

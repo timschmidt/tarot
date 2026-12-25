@@ -49,6 +49,7 @@ pub struct Compositor {
     pub start_time: std::time::Instant,
     pub socket_name: OsString,
     pub display_handle: DisplayHandle,
+    pub xwayland: crate::xwayland::State,
 
     pub space: Space<Window>,
     pub families: crate::families::Families,
@@ -70,6 +71,8 @@ pub struct Compositor {
     pub protection: crate::lock::Protection,
     pub sleep: crate::sleep::State,
     pub idle: crate::idle::State,
+    pub idle_notify: crate::idle_notify::State,
+    pub protocols: crate::protocols::State,
     pub session_idle: crate::session_idle_host::State,
     pub session_idle_worker: Option<tarot::session_idle::Worker>,
     pub boot_settings: Option<crate::boot_settings::Server>,
@@ -80,6 +83,7 @@ pub struct Compositor {
     pub pointer_buttons: HashSet<u32>,
     pub suppressed_pointer_buttons: HashSet<u32>,
     pub data_device_state: DataDeviceState,
+    pub drag: crate::drag::State,
     pub text_input_manager_state: TextInputManagerState,
     pub input_method_manager_state: InputMethodManagerState,
     pub layer_shell_state: WlrLayerShellState,
@@ -239,10 +243,13 @@ impl Compositor {
         let mut shell = ShellModel::default();
         shell.advance_menus(std::time::Duration::ZERO);
         let app_menus = crate::app_menus::State::new(&dh, event_loop.handle());
+        let idle_notify = crate::idle_notify::State::new(&dh);
+        let protocols = crate::protocols::State::new(&dh);
         Self {
             app_menus,
             start_time,
             display_handle: dh,
+            xwayland: Default::default(),
 
             space,
             families: Default::default(),
@@ -261,10 +268,13 @@ impl Compositor {
             output_manager_state,
             seat_state,
             data_device_state,
+            drag: Default::default(),
             session_lock_state,
             protection: Default::default(),
             sleep: Default::default(),
             idle: Default::default(),
+            idle_notify,
+            protocols,
             session_idle: Default::default(),
             session_idle_worker: None,
             boot_settings: None,
@@ -369,11 +379,13 @@ impl Compositor {
                         None
                     }
                 };
+                let x11 = state.state.xwayland.is_satellite(&client_stream);
                 if let Err(error) = state.display_handle.insert_client(
                     client_stream,
                     Arc::new(ClientState {
                         peer_process,
                         export_authority: Some(Default::default()),
+                        x11,
                         ..Default::default()
                     }),
                 ) {
@@ -466,7 +478,8 @@ impl Compositor {
             return None;
         }
         if let Some(focus) = self.keyboard_surface_under(pos) {
-            return Some(focus);
+            // The keyboard takes no dragged items, and hides the app there.
+            return (!self.drag.active()).then_some(focus);
         }
         if !matches!(self.shell.view, View::App(_))
             || !self
@@ -922,8 +935,11 @@ impl Compositor {
                     }
                 }
                 Effect::Notification(action) => {
+                    let invoked =
+                        matches!(action, tarot_core::notifications::UiAction::Invoke { .. });
+                    let activation = invoked.then(|| self.grant_activation()).flatten();
                     if let Some(server) = &self.notifications
-                        && let Err(error) = server.action(action)
+                        && let Err(error) = server.action(action, activation)
                     {
                         self.shell.notifications.error = Some(error.to_string());
                     }
@@ -1090,6 +1106,8 @@ pub struct ClientState {
     pub peer_process: Option<Arc<tarot::process_identity::Process>>,
     pub export_authority: Option<tarot::native_menu::transport::Authority>,
     pub trusted_input_method: bool,
+    /// The satellite that shows X11 windows; its surfaces are X11 programs'.
+    pub x11: bool,
     pub locker: Option<Arc<crate::lock::Permission>>,
 }
 

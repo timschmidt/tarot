@@ -1,7 +1,7 @@
 # Local source-snapshot recipe. Keep Phosh installed as a recovery session.
 pkgname=tarot
 pkgver=0.1.0
-pkgrel=106
+pkgrel=107
 pkgdesc="Rust phone shell and Wayland compositor (development preview)"
 url="https://github.com/timschmidt/tarot"
 arch="aarch64"
@@ -10,7 +10,7 @@ depends="dbus tarot-session-bus elogind linux-pam polkit-elogind pulseaudio blue
 	wayland-libs-client wayland-libs-egl xkeyboard-config glib xdg-utils"
 makedepends="cargo clang lld pkgconf libinput-dev libseat-dev mesa-dev
 	wayland-dev libxkbcommon-dev eudev-dev pulseaudio-dev"
-subpackages="$pkgname-automatic-sleep:_automatic_sleep:noarch $pkgname-android $pkgname-apps:_apps"
+subpackages="$pkgname-automatic-sleep:_automatic_sleep:noarch $pkgname-android $pkgname-apps:_apps $pkgname-x11:_x11:noarch"
 source="tarot-$pkgver.tar.gz"
 builddir="$srcdir/tarot-$pkgver"
 _rust_target=${TAROT_RUST_TARGET:-aarch64-alpine-linux-musl}
@@ -79,6 +79,13 @@ package() {
 	install -Dm644 crates/tarot-ui/assets/fonts/InstrumentSerif-OFL.txt "$pkgdir/usr/share/licenses/tarot/InstrumentSerif-OFL.txt"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/tarot/README.md"
 	install -Dm644 third-party/README.md "$pkgdir/usr/share/doc/tarot/THIRD-PARTY.md"
+}
+
+_x11() {
+	pkgdesc="Lets Tarot run programs that know only X11"
+	# Tarot finds the two programs by itself; without them it has no X11 display.
+	depends="$pkgname=$pkgver-r$pkgrel xwayland xwayland-satellite"
+	mkdir -p "$subpkgdir"
 }
 
 _automatic_sleep() {

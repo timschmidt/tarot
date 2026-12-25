@@ -45,6 +45,11 @@ window closes in between, it stays in the conversation as one that may not have 
 sent. **Send again** is under every message that did not go. The writing bar says how
 many texts a long one becomes.
 
+During a call through the earpiece the screen goes black and takes no touches while the
+proximity sensor says that something is close. That is Tarot itself, not the app, so it
+holds over the lock screen and every card. A ringing phone and the speaker leave the
+screen on. The sensor runs only during such a call.
+
 The lock screen answers, declines and ends calls itself, without an unlock, through
 the same modem client (the `tarot-tel` crate). Nothing else of the phone becomes
 reachable from it.

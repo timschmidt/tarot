@@ -2,6 +2,7 @@
 use tarot_wayland_egui as graphics;
 #[cfg(test)]
 mod context_tests;
+mod field;
 mod metadata;
 mod terminal;
 mod ui;
@@ -99,6 +100,8 @@ struct Keyboard {
     /// Shown by the Keyboard button for a client without text-input support
     /// (such as Waydroid): taps become plain key events, never committed text.
     key_mode: bool,
+    /// Key-event mode for an X11 program: all keys of a desktop keyboard.
+    x11: bool,
     hidden: bool,
     serial: u32,
     pending_active: Option<bool>,
@@ -107,6 +110,7 @@ struct Keyboard {
     pending_type: Option<(u32, u32)>,
     surrounding: Option<Surrounding>,
     pending_surrounding: Option<Surrounding>,
+    field: field::Field,
     position: egui::Pos2,
     contacts: Contacts,
     events: Vec<egui::Event>,
@@ -146,6 +150,7 @@ impl Keyboard {
             configured: false,
             active: false,
             key_mode: false,
+            x11: false,
             hidden: false,
             serial: 0,
             pending_active: None,
@@ -154,6 +159,7 @@ impl Keyboard {
             pending_type: None,
             surrounding: None,
             pending_surrounding: None,
+            field: field::Field::default(),
             position: egui::Pos2::ZERO,
             contacts: Contacts::default(),
             events: Vec::new(),
@@ -183,8 +189,12 @@ impl Keyboard {
             .emit(stage, self.start.elapsed(), frame_events, actions);
         }
     }
+    /// With the row of control keys.
     fn terminal_mode(&self) -> bool {
-        self.purpose == 13 && !self.secure()
+        self.x11_mode() || self.purpose == 13 && !self.secure()
+    }
+    fn x11_mode(&self) -> bool {
+        self.key_mode && self.x11
     }
     fn secure(&self) -> bool {
         matches!(self.purpose, 8 | 9) || self.hint & 0xc0 != 0
@@ -224,7 +234,7 @@ impl Keyboard {
             &self.qh,
             (),
         );
-        let height = if self.terminal_mode() { 288 } else { 240 };
+        let height = self.wanted_height();
         layer.set_size(0, height);
         layer.set_anchor(
             zwlr_layer_surface_v1::Anchor::Bottom
@@ -240,6 +250,30 @@ impl Keyboard {
         self.layer = Some(layer);
         self.generation = self.generation.wrapping_add(1);
         self.metadata(Stage::SurfaceCreate, 0, 0);
+    }
+    fn wanted_height(&self) -> u32 {
+        if self.terminal_mode() { 288 } else { 240 }
+    }
+    /// The Keyboard button, for a program without text-input support.
+    fn show_keys(&mut self, x11: bool) {
+        self.key_mode = !self.active;
+        self.x11 = x11;
+        self.hidden = false;
+        self.terminal_controls.set_desktop(self.x11_mode());
+        if self.x11_mode() {
+            // No sentence starts or prose spacing: the field may be anything.
+            self.ui.set_text(Text::Command);
+        }
+        if let (Some(surface), Some(layer)) = (&self.surface, &self.layer) {
+            // Left open on another card, perhaps with the other height.
+            let height = self.wanted_height();
+            layer.set_size(0, height);
+            layer.set_exclusive_zone(height as i32);
+            surface.commit();
+            self.ui.reset();
+        }
+        self.show_surface();
+        self.dirty = true;
     }
     fn hide_surface(&mut self) {
         self.metadata(Stage::SurfaceHide, 0, 0);
@@ -293,11 +327,20 @@ impl Keyboard {
         keyboard.modifiers(0, 0, 0, 0);
     }
     fn terminal_key(&mut self, key: TerminalKey) {
-        if !self.active || !self.terminal_mode() {
+        if !self.terminal_mode() || !(self.active || self.x11_mode()) {
             return;
         }
         let modifiers = self.terminal_controls.take_modifiers();
         match key {
+            // Shift+Insert pastes in X11 terminals and toolkits alike.
+            TerminalKey::Paste if self.x11_mode() => self.virtual_chord(
+                110,
+                Modifiers {
+                    control: false,
+                    alt: false,
+                },
+                true,
+            ),
             TerminalKey::Paste => self.virtual_chord(
                 47,
                 Modifiers {
@@ -326,20 +369,24 @@ impl Keyboard {
     }
     /// Key-event mode: the client receives key presses through the virtual
     /// keyboard, as from a physical one. Characters without a key on the US
-    /// layout are dropped.
+    /// layout reach only X11 programs, which use the keymap; Android does not.
     fn key_action(&mut self, action: ui::Action) {
-        let none = Modifiers {
-            control: false,
-            alt: false,
+        let (modifiers, stroke): (_, fn(char) -> _) = if self.x11_mode() {
+            (
+                self.terminal_controls.take_modifiers(),
+                terminal::any_stroke,
+            )
+        } else {
+            (Modifiers::default(), terminal::stroke)
         };
         match action {
             ui::Action::Text(text) => {
-                for stroke in text.chars().filter_map(terminal::stroke) {
-                    self.virtual_chord(stroke.code, none, stroke.shift);
+                for stroke in text.chars().filter_map(stroke) {
+                    self.virtual_chord(stroke.code, modifiers, stroke.shift);
                 }
             }
-            ui::Action::Backspace => self.virtual_key(14),
-            ui::Action::Enter => self.virtual_key(28),
+            ui::Action::Backspace => self.virtual_chord(14, modifiers, false),
+            ui::Action::Enter => self.virtual_chord(28, modifiers, false),
             ui::Action::Hide => {
                 self.key_mode = false;
                 self.hidden = true;
@@ -364,6 +411,8 @@ impl Keyboard {
         }
         actions.drain(..count);
         let method = self.method.as_ref().unwrap();
+        self.field
+            .erased(self.surrounding.as_ref().unwrap(), count, 0);
         method.delete_surrounding_text(count as u32, 0);
         // A replacement word follows in the same edit.
         if !matches!(actions.first(), Some(ui::Action::Text(_))) {
@@ -415,12 +464,17 @@ impl Keyboard {
         let method = self.method.as_ref().unwrap();
         match action {
             ui::Action::Text(text) => {
+                if let Some(surrounding) = &self.surrounding {
+                    self.field.typed(surrounding, &text);
+                }
                 method.commit_string(text);
                 method.commit(self.serial);
             }
             ui::Action::Backspace => {
                 let lengths = self.surrounding.as_ref().and_then(Surrounding::deletion);
                 if let Some((before, after)) = lengths {
+                    self.field
+                        .erased(self.surrounding.as_ref().unwrap(), before, after);
                     method.delete_surrounding_text(before as u32, after as u32);
                     method.commit(self.serial);
                 } else {
@@ -519,14 +573,43 @@ impl Keyboard {
         }
         Ok(())
     }
+    /// Whether the app only enables the field that already has the keyboard. Moving to
+    /// another field looks the same unless the app disables the first one in between, so the
+    /// text has to agree. A password stays among password fields in any case, and its text is
+    /// not kept to compare.
+    fn enabled_again(&self) -> bool {
+        self.pending_active == Some(true)
+            && self.active
+            && !self.hidden
+            && self.pending_type.unwrap_or_default() == (self.hint, self.purpose)
+            && (self.secure()
+                || self
+                    .pending_surrounding
+                    .as_ref()
+                    .is_some_and(|surrounding| self.field.holds(&surrounding.text)))
+    }
     fn done(&mut self) {
+        self.apply_context();
+        self.show_surface();
+        self.dirty = true;
+        self.metadata(Stage::ContextDone, 0, 0);
+    }
+    fn apply_context(&mut self) {
         self.metadata(Stage::ContextApply, 0, 0);
         let previous_layout = self.layout_kind();
         self.serial = self.serial.wrapping_add(1);
+        if self.enabled_again() {
+            // Toolkits do this after a touch in the field, a little late: a key may already
+            // be held. It is meant for this field, and types there when it is lifted.
+            self.pending_active = None;
+            self.pending_type = None;
+        }
         if let Some(active) = self.pending_active.take() {
+            self.field = field::Field::default();
             if active {
                 // A real text field takes over from key-event mode.
                 self.key_mode = false;
+                self.terminal_controls.set_desktop(false);
                 self.reset_context_input();
             } else if !self.key_mode {
                 // Key-event mode was opened by hand for a client without
@@ -555,14 +638,13 @@ impl Keyboard {
         });
         if let Some(surrounding) = self.pending_surrounding.take() {
             self.ui.text_before(surrounding.before());
+            self.field.reported(&surrounding.text);
             self.surrounding = Some(surrounding);
         }
         if !self.active || self.secure() {
             self.surrounding = None;
+            self.field = field::Field::default();
         }
-        self.show_surface();
-        self.dirty = true;
-        self.metadata(Stage::ContextDone, 0, 0);
     }
 }
 
@@ -602,16 +684,7 @@ fn main() -> Result<()> {
         "no trusted layer-shell interface"
     );
     let context = xkbcommon::xkb::Context::new(xkbcommon::xkb::CONTEXT_NO_FLAGS);
-    let keymap = xkbcommon::xkb::Keymap::new_from_names(
-        &context,
-        "",
-        "",
-        "us",
-        "",
-        None,
-        xkbcommon::xkb::KEYMAP_COMPILE_NO_FLAGS,
-    )
-    .context("cannot create virtual keymap")?;
+    let keymap = terminal::keymap(&context)?;
     state.terminal_masks = terminal::Masks::from_keymap(&keymap)?;
     let mut bytes = keymap
         .get_as_string(xkbcommon::xkb::KEYMAP_FORMAT_TEXT_V1)
@@ -670,12 +743,8 @@ fn main() -> Result<()> {
                         Ok(count) => {
                             for command in &bytes[..count] {
                                 match command {
-                                    b'S' => {
-                                        state.key_mode = !state.active;
-                                        state.hidden = false;
-                                        state.show_surface();
-                                        state.dirty = true;
-                                    }
+                                    b'S' => state.show_keys(false),
+                                    b'X' => state.show_keys(true),
                                     b'H' => {
                                         state.key_mode = false;
                                         state.hidden = true;

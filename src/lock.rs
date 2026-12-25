@@ -609,7 +609,8 @@ impl Compositor {
         if self.protected() {
             [0.0, 0.0, 0.0, 1.0]
         } else {
-            [0.10, 0.14, 0.16, 1.0]
+            // Seen where a window does not fill its place.
+            tarot_ui::theme::roles().wallpaper[0].to_normalized_gamma_f32()
         }
     }
     pub fn lock_frame_presented(&mut self, generation: u64, surface: bool, recovery: bool) {
