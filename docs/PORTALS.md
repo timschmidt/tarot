@@ -9,7 +9,7 @@ sandbox may use the same portals.
 
 | Portal | Answered by | Notes |
 | --- | --- | --- |
-| Settings | Tarot | Dark colour scheme, normal contrast, Tarot's accent. The GTK backend adds fonts and themes if it is installed. |
+| Settings | Tarot | Dark colour scheme, normal contrast, the accent of the chosen theme and the text size. Apps hear of a change at once. The GTK backend adds fonts and themes if it is installed. |
 | File chooser | Tarot | `tarot-apps choose-file`: open one or several, a folder, save, save several. |
 | Screenshot | Tarot | Always asks, every time. The colour picker is left out. |
 | Access (camera, location and others) | Tarot | A question in the shell. The frontend remembers the answer, not Tarot. |

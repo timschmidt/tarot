@@ -27,7 +27,7 @@ use std::{
 };
 use tarot_core::{
     View,
-    portal::{Answer, IDLE_APPS, PACKET, Question, SOCKET, ToPortal, ToShell, Wish},
+    portal::{Answer, IDLE_APPS, Look, PACKET, Question, SOCKET, ToPortal, ToShell, Wish},
 };
 
 /// Questions that wait for their turn.
@@ -50,6 +50,7 @@ pub struct Portal {
     error: Option<String>,
     /// What the program was last told.
     locked: Option<bool>,
+    look: Option<Look>,
     waiting: VecDeque<Question>,
     /// On the screen, or allowed and being taken.
     asked: Option<Question>,
@@ -85,6 +86,7 @@ pub fn start(
         restart_pending: false,
         error: None,
         locked: None,
+        look: None,
         waiting: VecDeque::new(),
         asked: None,
         refused: None,
@@ -207,6 +209,7 @@ fn failed(state: &mut Compositor, error: String, alive_for: Duration) {
     portal.pid = None;
     portal.pidfd = None;
     portal.locked = None;
+    portal.look = None;
     portal.waiting.clear();
     portal.idle_apps.clear();
     portal.error = Some(error.clone());
@@ -333,12 +336,21 @@ impl Compositor {
             || self.picture_wanted()
             || self.private_on_screen() && self.shell_asks()
             || self.shell.system_menu_open && self.shell.menu_visual().closing;
+        let accent = tarot_ui::theme::roles().accent;
+        let look = Look {
+            accent: [accent.r(), accent.g(), accent.b()],
+            text_percent: (self.shell.appearance.text.factor() * 100.0).round() as u16,
+        };
         let Some(portal) = &mut self.portal else {
             return;
         };
         if portal.socket.is_some() && portal.locked != Some(locked) {
             portal.locked = Some(locked);
             portal.send(&ToPortal::Locked(locked));
+        }
+        if portal.socket.is_some() && portal.look != Some(look) {
+            portal.look = Some(look);
+            portal.send(&ToPortal::Look(look));
         }
         if busy || portal.asked.is_some() {
             return;
