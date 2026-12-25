@@ -38,6 +38,7 @@ struct Shared {
     ping: Ping,
     wake: mpsc::SyncSender<()>,
     wanted: AtomicBool,
+    proximity: AtomicBool,
     stop: AtomicBool,
     lost: AtomicBool,
     active_epoch: AtomicU64,
@@ -65,8 +66,11 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn watch(&self, wanted: bool) {
-        if self.shared.wanted.swap(wanted, Ordering::AcqRel) != wanted {
+    pub fn watch(&self, rotation: bool, proximity: bool) {
+        let rotation_changed = self.shared.wanted.swap(rotation, Ordering::AcqRel) != rotation;
+        let proximity_changed =
+            self.shared.proximity.swap(proximity, Ordering::AcqRel) != proximity;
+        if rotation_changed || proximity_changed {
             self.shared.wake();
         }
     }
@@ -107,6 +111,7 @@ pub fn start(
         ping,
         wake,
         wanted: AtomicBool::new(state.sensor_rotation_wanted()),
+        proximity: AtomicBool::new(false),
         stop: AtomicBool::new(false),
         lost: AtomicBool::new(false),
         active_epoch: AtomicU64::new(0),
@@ -127,6 +132,8 @@ pub fn start(
             {
                 data.state.request_orientation(orientation);
             }
+            // A sensor that is gone holds nothing covered.
+            data.state.call_covered(snapshot.near == Some(true));
             data.state.shell.sensors = snapshot;
             data.state.ui_dirty = true;
             data.state.redraw = true;
@@ -197,7 +204,9 @@ fn run(
     )?;
     // A real system service can be D-Bus activated. Private QA must explicitly
     // start its fixture; never ask its bus to activate a host service.
-    if address.is_none() && shared.wanted.load(Ordering::Acquire) {
+    let any_wanted =
+        shared.wanted.load(Ordering::Acquire) || shared.proximity.load(Ordering::Acquire);
+    if address.is_none() && any_wanted {
         let _: Result<u32, _> = bus.call("StartServiceByName", &(NAME, 0u32));
     }
     let owner: String = bus.call("GetNameOwner", &(NAME,))?;
@@ -230,6 +239,7 @@ fn run(
             .cache_properties(zbus::proxy::CacheProperties::No)
             .build()?;
         let mut claimed = false;
+        let mut proximity_claimed = false;
         shared.active_epoch.store(epoch, Ordering::Release);
         loop {
             if shared.stop.load(Ordering::Acquire) {
@@ -254,6 +264,21 @@ fn run(
             } else {
                 None
             };
+            // Services of phones without this sensor may lack the property too.
+            let has_proximity: bool = proxy.get_property("HasProximity").unwrap_or(false);
+            let near_wanted = shared.proximity.load(Ordering::Acquire) && has_proximity;
+            if near_wanted != proximity_claimed {
+                let method = if near_wanted {
+                    "ClaimProximity"
+                } else {
+                    "ReleaseProximity"
+                };
+                proxy.call::<_, _, ()>(method, &())?;
+                proximity_claimed = near_wanted;
+            }
+            let near = proximity_claimed
+                .then(|| proxy.get_property("ProximityNear"))
+                .transpose()?;
             ensure!(
                 !shared.lost.load(Ordering::Acquire),
                 "Sensor service changed during readback"
@@ -264,6 +289,8 @@ fn run(
                 has_accelerometer: available,
                 claimed,
                 orientation,
+                has_proximity,
+                near,
                 epoch,
                 error: None,
             });
@@ -273,6 +300,9 @@ fn run(
         }
         if claimed {
             let _ = proxy.call::<_, _, ()>("ReleaseAccelerometer", &());
+        }
+        if proximity_claimed {
+            let _ = proxy.call::<_, _, ()>("ReleaseProximity", &());
         }
         Ok(())
     })();

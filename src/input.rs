@@ -55,7 +55,7 @@ impl Compositor {
         if self.hardware_input(&event) {
             return;
         }
-        if self.idle_input(&event) {
+        if self.covered_input(&event) || self.idle_input(&event) {
             return;
         }
         if self.recovery_visible() && self.process_recovery_pointer_touch(&event) {

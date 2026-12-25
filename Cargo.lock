@@ -3358,6 +3358,7 @@ dependencies = [
  "serde_json",
  "smithay",
  "tarot-core",
+ "tarot-tel",
  "tarot-ui",
  "tarot-wayland-egui",
  "tempfile",

@@ -46,6 +46,7 @@ tempfile = "3"
 toml = "=1.1.8"
 smithay = { version = "=0.7.0", default-features = false, features = ["backend_winit", "wayland_frontend", "desktop", "renderer_glow"] }
 tarot-core = { path = "crates/tarot-core" }
+tarot-tel = { path = "crates/tarot-tel" }
 tarot-ui = { path = "crates/tarot-ui" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

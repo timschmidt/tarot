@@ -27,6 +27,7 @@ struct Options {
 struct Data {
     available: bool,
     orientation: String,
+    near: bool,
     deny: bool,
     delay: u64,
     claims: u64,
@@ -53,6 +54,20 @@ impl Sensor {
     #[zbus(property)]
     fn accelerometer_orientation(&self) -> String {
         self.0.data.lock().unwrap().orientation.clone()
+    }
+    #[zbus(property)]
+    fn has_proximity(&self) -> bool {
+        true
+    }
+    #[zbus(property)]
+    fn proximity_near(&self) -> bool {
+        self.0.data.lock().unwrap().near
+    }
+    fn claim_proximity(&self) {
+        self.0.record(json!({"event":"proximity-claimed"}));
+    }
+    fn release_proximity(&self) {
+        self.0.record(json!({"event":"proximity-released"}));
     }
     fn claim_accelerometer(&self) -> fdo::Result<()> {
         let (deny, delay) = {
@@ -82,6 +97,7 @@ fn main() -> Result<()> {
         data: Mutex::new(Data {
             available: true,
             orientation: "normal".into(),
+            near: false,
             deny: false,
             delay: 0,
             claims: 0,
@@ -126,6 +142,9 @@ fn main() -> Result<()> {
                 if let Some(v) = value["orientation"].as_str() {
                     data.orientation = v.into();
                 }
+                if let Some(v) = value["near"].as_bool() {
+                    data.near = v;
+                }
                 if let Some(v) = value["deny"].as_bool() {
                     data.deny = v;
                 }
@@ -141,7 +160,11 @@ fn main() -> Result<()> {
                     &(
                         NAME,
                         HashMap::<String, OwnedValue>::new(),
-                        vec!["HasAccelerometer", "AccelerometerOrientation"],
+                        vec![
+                            "HasAccelerometer",
+                            "AccelerometerOrientation",
+                            "ProximityNear",
+                        ],
                     ),
                 )?;
             }

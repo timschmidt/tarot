@@ -11,6 +11,7 @@ mod clock;
 mod control;
 #[cfg(feature = "drm")]
 mod drm;
+mod ear;
 mod families;
 mod feedback;
 mod focus;
@@ -390,6 +391,10 @@ fn main() -> Result<()> {
             &mut data.state,
             options.platform_bus.clone(),
         )?);
+        // A diagnostic platform bus must never lead to the host's own modem.
+        if options.platform_bus.is_none() || std::env::var_os("TAROT_MODEM_BUS").is_some() {
+            ear::start(event_loop.handle())?;
+        }
         // A diagnostic platform bus must never implicitly control host audio.
         let audio_server = options.audio_server.clone().or_else(|| {
             options
@@ -577,7 +582,10 @@ fn main() -> Result<()> {
             data.state.loop_signal.stop();
         }
         if let Some(sensors) = &data.state.sensors {
-            sensors.watch(data.state.sensor_rotation_wanted());
+            sensors.watch(
+                data.state.sensor_rotation_wanted(),
+                data.state.proximity_wanted(),
+            );
         }
         if data.state.redraw {
             data.state.redraw = false;

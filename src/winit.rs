@@ -47,6 +47,7 @@ smithay::backend::renderer::element::render_elements! {
     Keyboard=CropRenderElement<WaylandSurfaceRenderElement<GlowRenderer>>,
     Lock=WaylandSurfaceRenderElement<GlowRenderer>,
     Recovery=RecoveryElement,
+    Cover=smithay::backend::renderer::element::solid::SolidColorRenderElement,
 }
 
 pub struct NestedSession {
@@ -288,7 +289,29 @@ fn draw(
     Ok(())
 }
 
+/// The scene, or a black one over it while the phone is at an ear.
 pub fn build_scene(
+    renderer: &mut GlowRenderer,
+    state: &mut Compositor,
+    shell: &mut ShellRenderer,
+    size: smithay::utils::Size<i32, Physical>,
+) -> Result<(Vec<SceneElement>, Vec<tarot_core::Command>)> {
+    use smithay::backend::renderer::element::{Id, Kind, solid::SolidColorRenderElement};
+    let (mut scene, commands) = uncovered_scene(renderer, state, shell, size)?;
+    if state.ear.covered {
+        let black = SolidColorRenderElement::new(
+            Id::new(),
+            Rectangle::from_size(size),
+            smithay::backend::renderer::utils::CommitCounter::default(),
+            [0.0, 0.0, 0.0, 1.0],
+            Kind::Unspecified,
+        );
+        scene.insert(0, SceneElement::Cover(black));
+    }
+    Ok((scene, commands))
+}
+
+fn uncovered_scene(
     renderer: &mut GlowRenderer,
     state: &mut Compositor,
     shell: &mut ShellRenderer,

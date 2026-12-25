@@ -19,6 +19,9 @@ pub struct SensorSnapshot {
     pub has_accelerometer: bool,
     pub claimed: bool,
     pub orientation: Option<Orientation>,
+    pub has_proximity: bool,
+    /// Whether something is close to the front, while that is asked for.
+    pub near: Option<bool>,
     pub epoch: u64,
     pub error: Option<String>,
 }
