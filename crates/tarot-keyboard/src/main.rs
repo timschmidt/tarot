@@ -99,6 +99,8 @@ struct Keyboard {
     /// Shown by the Keyboard button for a client without text-input support
     /// (such as Waydroid): taps become plain key events, never committed text.
     key_mode: bool,
+    /// Key-event mode for an X11 program: all keys of a desktop keyboard.
+    x11: bool,
     hidden: bool,
     serial: u32,
     pending_active: Option<bool>,
@@ -146,6 +148,7 @@ impl Keyboard {
             configured: false,
             active: false,
             key_mode: false,
+            x11: false,
             hidden: false,
             serial: 0,
             pending_active: None,
@@ -183,8 +186,12 @@ impl Keyboard {
             .emit(stage, self.start.elapsed(), frame_events, actions);
         }
     }
+    /// With the row of control keys.
     fn terminal_mode(&self) -> bool {
-        self.purpose == 13 && !self.secure()
+        self.x11_mode() || self.purpose == 13 && !self.secure()
+    }
+    fn x11_mode(&self) -> bool {
+        self.key_mode && self.x11
     }
     fn secure(&self) -> bool {
         matches!(self.purpose, 8 | 9) || self.hint & 0xc0 != 0
@@ -224,7 +231,7 @@ impl Keyboard {
             &self.qh,
             (),
         );
-        let height = if self.terminal_mode() { 288 } else { 240 };
+        let height = self.wanted_height();
         layer.set_size(0, height);
         layer.set_anchor(
             zwlr_layer_surface_v1::Anchor::Bottom
@@ -240,6 +247,30 @@ impl Keyboard {
         self.layer = Some(layer);
         self.generation = self.generation.wrapping_add(1);
         self.metadata(Stage::SurfaceCreate, 0, 0);
+    }
+    fn wanted_height(&self) -> u32 {
+        if self.terminal_mode() { 288 } else { 240 }
+    }
+    /// The Keyboard button, for a program without text-input support.
+    fn show_keys(&mut self, x11: bool) {
+        self.key_mode = !self.active;
+        self.x11 = x11;
+        self.hidden = false;
+        self.terminal_controls.set_desktop(self.x11_mode());
+        if self.x11_mode() {
+            // No sentence starts or prose spacing: the field may be anything.
+            self.ui.set_text(Text::Command);
+        }
+        if let (Some(surface), Some(layer)) = (&self.surface, &self.layer) {
+            // Left open on another card, perhaps with the other height.
+            let height = self.wanted_height();
+            layer.set_size(0, height);
+            layer.set_exclusive_zone(height as i32);
+            surface.commit();
+            self.ui.reset();
+        }
+        self.show_surface();
+        self.dirty = true;
     }
     fn hide_surface(&mut self) {
         self.metadata(Stage::SurfaceHide, 0, 0);
@@ -293,11 +324,20 @@ impl Keyboard {
         keyboard.modifiers(0, 0, 0, 0);
     }
     fn terminal_key(&mut self, key: TerminalKey) {
-        if !self.active || !self.terminal_mode() {
+        if !self.terminal_mode() || !(self.active || self.x11_mode()) {
             return;
         }
         let modifiers = self.terminal_controls.take_modifiers();
         match key {
+            // Shift+Insert pastes in X11 terminals and toolkits alike.
+            TerminalKey::Paste if self.x11_mode() => self.virtual_chord(
+                110,
+                Modifiers {
+                    control: false,
+                    alt: false,
+                },
+                true,
+            ),
             TerminalKey::Paste => self.virtual_chord(
                 47,
                 Modifiers {
@@ -326,20 +366,24 @@ impl Keyboard {
     }
     /// Key-event mode: the client receives key presses through the virtual
     /// keyboard, as from a physical one. Characters without a key on the US
-    /// layout are dropped.
+    /// layout reach only X11 programs, which use the keymap; Android does not.
     fn key_action(&mut self, action: ui::Action) {
-        let none = Modifiers {
-            control: false,
-            alt: false,
+        let (modifiers, stroke): (_, fn(char) -> _) = if self.x11_mode() {
+            (
+                self.terminal_controls.take_modifiers(),
+                terminal::any_stroke,
+            )
+        } else {
+            (Modifiers::default(), terminal::stroke)
         };
         match action {
             ui::Action::Text(text) => {
-                for stroke in text.chars().filter_map(terminal::stroke) {
-                    self.virtual_chord(stroke.code, none, stroke.shift);
+                for stroke in text.chars().filter_map(stroke) {
+                    self.virtual_chord(stroke.code, modifiers, stroke.shift);
                 }
             }
-            ui::Action::Backspace => self.virtual_key(14),
-            ui::Action::Enter => self.virtual_key(28),
+            ui::Action::Backspace => self.virtual_chord(14, modifiers, false),
+            ui::Action::Enter => self.virtual_chord(28, modifiers, false),
             ui::Action::Hide => {
                 self.key_mode = false;
                 self.hidden = true;
@@ -527,6 +571,7 @@ impl Keyboard {
             if active {
                 // A real text field takes over from key-event mode.
                 self.key_mode = false;
+                self.terminal_controls.set_desktop(false);
                 self.reset_context_input();
             } else if !self.key_mode {
                 // Key-event mode was opened by hand for a client without
@@ -602,16 +647,7 @@ fn main() -> Result<()> {
         "no trusted layer-shell interface"
     );
     let context = xkbcommon::xkb::Context::new(xkbcommon::xkb::CONTEXT_NO_FLAGS);
-    let keymap = xkbcommon::xkb::Keymap::new_from_names(
-        &context,
-        "",
-        "",
-        "us",
-        "",
-        None,
-        xkbcommon::xkb::KEYMAP_COMPILE_NO_FLAGS,
-    )
-    .context("cannot create virtual keymap")?;
+    let keymap = terminal::keymap(&context)?;
     state.terminal_masks = terminal::Masks::from_keymap(&keymap)?;
     let mut bytes = keymap
         .get_as_string(xkbcommon::xkb::KEYMAP_FORMAT_TEXT_V1)
@@ -651,12 +687,8 @@ fn main() -> Result<()> {
                         Ok(count) => {
                             for command in &bytes[..count] {
                                 match command {
-                                    b'S' => {
-                                        state.key_mode = !state.active;
-                                        state.hidden = false;
-                                        state.show_surface();
-                                        state.dirty = true;
-                                    }
+                                    b'S' => state.show_keys(false),
+                                    b'X' => state.show_keys(true),
                                     b'H' => {
                                         state.key_mode = false;
                                         state.hidden = true;
