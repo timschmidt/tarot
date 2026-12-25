@@ -1,11 +1,11 @@
 """System sleep policy by finger: Power page -> pkexec -> Tarot's Polkit agent.
 
-Starts with the policy off. Turns it on with the actual administrator password
-(the drop-in appears and the page asks for a restart, while elogind keeps
-IdleAction=ignore), refuses a canceled request without changing anything, then
-turns it off again: the drop-in is removed and elogind's reload restores
-IdleAction=ignore at once. No reboot happens here; the restart path has its
-own check. Taps use OCR of the rendered page.
+Starts with the policy and the user's setting off. One switch turns on both. A
+canceled request leaves the policy off, and the switch shows off again. With the
+actual administrator password the drop-in appears and the page asks for a restart,
+while elogind keeps IdleAction=ignore. Turning the switch off asks for nothing and
+keeps the policy; the helper then removes it, as root. No reboot happens here; the
+restart path has its own check. Taps use OCR of the rendered page.
 """
 import subprocess
 import time
@@ -71,40 +71,40 @@ def replay(socket, screen, tap, state, capture, before, directory, password):
         assert q['echo'] is False and s['keyboard_visible'] and policy(s)['pending'] is not None
         return q
 
-    assert policy(page('initial'))['enabled'] is False
-    word('enable', 'Let')
+    def automatic(s):
+        return s['display_settings']['sleep']['automatic']
+
+    s = page('initial')
+    assert policy(s)['enabled'] is False and not automatic(s)
+    word('enable-cancel', 'turns')
+    question('cancel')
+    word('cancel', 'Cancel', scroll=False)
+    s = state('sleep-policy-cancel-reported', lambda s: policy(s)['pending'] is None and policy(s)['error'] is not None,
+              seconds=60)
+    assert policy(s)['enabled'] is False and 'Not changed' in policy(s)['error'] and not MANAGED.exists()
+    r['cancel_left_policy_off'] = True
+
+    page('enable')
+    word('enable', 'turns')
     question('enable')
     Keyboard(tap).type_ascii(password)
     word('enable-submit', 'Authenticate', scroll=False)
     s = state('sleep-policy-enabled', lambda s: s['lock']['phase'] == 'Unlocked' and policy(s)['enabled'] is True
               and policy(s)['pending'] is None, seconds=60)
-    assert policy(s)['error'] is None and policy(s)['restart_required'] and not policy(s)['package']
+    assert automatic(s) and policy(s)['error'] is None and policy(s)['restart_required'] and not policy(s)['package']
     assert MANAGED.is_file() and 'IdleAction=suspend' in MANAGED.read_text()
     r['idle_action_after_enable'] = idle_action()
     capture('sleep-policy-restart-note')
     r['enabled_by_finger'] = True
-    enabled_text = MANAGED.read_text()
-
-    page('cancel')
-    word('disable-cancel', 'Let')
-    question('cancel')
-    word('cancel', 'Cancel', scroll=False)
-    s = state('sleep-policy-cancel-reported', lambda s: policy(s)['pending'] is None and policy(s)['error'] is not None,
-              seconds=60)
-    assert policy(s)['enabled'] is True and 'Not changed' in policy(s)['error']
-    assert MANAGED.read_text() == enabled_text
-    r['cancel_left_file_unchanged'] = True
 
     page('disable')
-    word('disable', 'Let')
-    question('disable')
-    Keyboard(tap).type_ascii(password)
-    word('disable-submit', 'Authenticate', scroll=False)
-    s = state('sleep-policy-disabled', lambda s: policy(s)['enabled'] is False and policy(s)['pending'] is None, seconds=60)
-    assert not MANAGED.exists() and not policy(s)['restart_required']
-    r['idle_action_after_disable'] = idle_action()
-    assert r['idle_action_after_disable'] == 'ignore'
+    word('disable', 'turns')
+    s = state('sleep-policy-setting-off', lambda s: not automatic(s), seconds=20)
+    assert s['authorization']['request'] is None and policy(s)['enabled'] is True and MANAGED.is_file()
     r['disabled_by_finger'] = True
+    subprocess.run(['/usr/libexec/tarot-sleep-policy', 'set', 'off'], check=True, timeout=20)
+    r['idle_action_after_disable'] = idle_action()
+    assert not MANAGED.exists() and r['idle_action_after_disable'] == 'ignore'
     request(socket, 'system_menu', open=False)
     state('sleep-policy-closed', lambda s: not s['system_menu_open'] and s['cards'] == before['cards'])
     r['passed'] = True

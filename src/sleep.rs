@@ -1,5 +1,6 @@
 //! login1 sleep-delay ownership. Bus I/O stays off the compositor thread; the
 //! owned inhibitor is closed only by a matching protected presentation callback.
+use crate::wake_key::WakeKey;
 use crate::{CalloopData, Compositor};
 use anyhow::{Context, Result, bail};
 use smithay::reexports::calloop::{
@@ -37,6 +38,9 @@ pub struct State {
     pub panel_off: bool,
     #[serde(skip)]
     inhibitor: Option<OwnedFd>,
+    /// Open from before a sleep with a dark panel until the shell has input again.
+    #[serde(skip)]
+    wake_key: Option<WakeKey>,
 }
 impl State {
     pub fn blocks_unlock(&self) -> bool {
@@ -390,6 +394,10 @@ impl Compositor {
                 // a phone they come every few minutes. Unlock stays blocked
                 // until a fresh protected frame is shown on the next wake.
                 if self.panel_dark_over_lock() {
+                    if start {
+                        // Before the inhibitor goes: after that the phone may sleep.
+                        self.sleep.wake_key = Some(WakeKey::watch());
+                    }
                     if start
                         && let Some(barrier) = self.sleep.gate.barrier
                         && self.sleep.gate.presented(barrier) == Some(Purpose::Prepare)
@@ -405,6 +413,7 @@ impl Compositor {
                 self.clear_protected_focus();
                 self.refresh_lock_focus();
                 self.redraw = true;
+                self.wake_by_key();
             }
             Update::Lost(epoch) if epoch >= self.sleep.gate.epoch => {
                 self.sleep.inhibitor = None;
@@ -416,6 +425,17 @@ impl Compositor {
                 let _ = self.request_lock();
             }
             _ => {}
+        }
+    }
+    /// After a sleep, once the seat's input is back too: the press that ended it did not
+    /// come as an event. Someone who pressed it wants to see the screen.
+    pub(crate) fn wake_by_key(&mut self) {
+        if self.sleep.gate.preparing || self.idle.seat_inactive {
+            return;
+        }
+        if self.sleep.wake_key.take().is_some_and(WakeKey::pressed) {
+            tracing::info!("The power key ended the system's sleep");
+            self.idle_system_wake();
         }
     }
     /// The panel is off, the idle policy keeps it off, and the frame shown

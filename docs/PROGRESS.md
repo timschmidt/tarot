@@ -7,6 +7,11 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**The power key wakes the screen after sleep** (revision 116). The press that ended the phone's
+sleep never reached Tarot, because the seat takes the input devices away around it, and since
+revision 104 a panel that was dark stays dark. A second press was needed. Tarot now looks at the
+power key itself between going to sleep and waking up. Other wake-ups still leave the screen dark.
+
 **One switch for automatic sleep** (revision 115). The Power page had two, and the first did nothing
 without the second. The owner turned on only the first and the phone stayed awake for 36 minutes.
 **Sleep after the screen turns off** now turns on the system's policy too, with one password, and

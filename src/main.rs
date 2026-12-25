@@ -55,6 +55,7 @@ mod sleep;
 mod sleep_policy_settings;
 mod state;
 mod text;
+mod wake_key;
 mod window_state;
 mod winit;
 mod xwayland;

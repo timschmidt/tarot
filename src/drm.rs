@@ -424,6 +424,7 @@ pub fn init(
                     data.state.ui_dirty = true;
                     data.state.redraw = true;
                     tracing::info!("DRM session resumed");
+                    data.state.wake_by_key();
                 }
             }
         })

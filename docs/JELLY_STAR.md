@@ -30,6 +30,7 @@ the refreshes, 60 sound clips played without a fault, and the Android test passe
 | Typing | Pass with simulated touches that drift by a millimetre and overlap, and with swiped words, in Just type and the terminal (Tarot r98, [result](recordings/jellystar/result-finger-typing.json)) |
 | Power key | Panel off and locked, then on; unlock works again |
 | Sleep on battery | Lock, panel off, 24.7 seconds in hardware suspend, woken by the clock, still locked, unlock works |
+| Two hours on battery | December 25, by itself with the screen off: 99.3% of the time in suspend, the last stretch of 1 h 58 min in one piece, three suspends, none failed; the battery still read 99% |
 | Rotation sensor | Reports through iio-sensor-proxy. Device package r81 corrects its axes, which turned the screen upside down; not yet seen with the phone in hand |
 | Sound output | Headphones while plugged in; pulled out, the phone moves to its speaker profile by itself and plays there |
 | Wi-Fi, Bluetooth | Wi-Fi joins a WPA2 network and reaches the internet (-32 dBm, 65 Mbit/s); Bluetooth pairs and bonds with a computer |
@@ -112,7 +113,8 @@ speed, the phone restarted; its log was lost. The reason it names, `kernel_panic
 stays the same after an ordinary restart. The same test
 then ran for ten minutes, and in further rounds, without a fault.
 
-The kernel refuses suspend while USB is attached. The port's
+The kernel used to refuse suspend while USB is attached; on December 25 it accepted forced ones,
+which ended within seconds. The port's
 `diagnostics/suspend-stages.sh` runs every phase except the hardware's own sleep
 with the cable in.
 
@@ -147,7 +149,8 @@ password. To change an installed system instead:
    `polkit-elogind`, `greetd-phrog`, `networkmanager-wifi`, `upower`,
    `pipewire-pulse` and Tarot's packages, with `tarot-android` and
    `tarot-android-image` for Android apps.
-3. Give the account a password, set `cfgfile="/etc/phrog/greetd-config.toml"` in
+3. Give the account a password, make it a member of `wheel` (only its members may approve
+   protected settings, such as automatic sleep), set `cfgfile="/etc/phrog/greetd-config.toml"` in
    `/etc/conf.d/greetd`, and enable `elogind`, `networkmanager` and `greetd`.
    Disable `seatd`.
 4. Choose Tarot at startup in **Power & display**, or run
