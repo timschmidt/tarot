@@ -68,6 +68,18 @@ class AppSession:
         for character in text:
             self.mouse.key(character)
             time.sleep(.06)
+        self.settle()
+
+    def settle(self):
+        """Until the controls stay where they are: on a busy computer the keyboard may
+        still be opening, and a touch would miss what moves up for it."""
+        before = self.controls()
+        for _ in range(10):
+            time.sleep(.4)
+            now = self.controls()
+            if now == before:
+                return
+            before = now
 
     def capture(self, name):
         time.sleep(.5)
