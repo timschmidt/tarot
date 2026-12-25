@@ -13,6 +13,7 @@ the Launcher and its controls; a card; a row of the device menu; a notification'
 setting; the keyboard in an app; that a locked session shows and does nothing, not even through
 objects kept from before; that all is taken away again; and that the loss of either bus is quiet.
 """
+import contextlib
 import argparse
 import json
 import os
@@ -111,6 +112,14 @@ class Desk:
         address = self.call('org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Bus', 'GetAddress')[0]
         self.started.append(subprocess.Popen([program('at-spi2-registryd')],
                                              env=dict(os.environ, AT_SPI_BUS_ADDRESS=address)))
+        # This bus cannot start it by itself, and a program that asks too early gives up.
+        bus = self.Gio.DBusConnection.new_for_address_sync(
+            address, self.Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+            | self.Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+        name = self.GLib.Variant('(s)', ('org.a11y.atspi.Registry',))
+        await_value(lambda: bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                                          'NameHasOwner', name, None, 0, 5000, None).unpack()[0], bool, seconds=30)
+        bus.close_sync(None)
 
     def switch(self, on):
         """What Orca does as it starts and ends."""
@@ -233,7 +242,12 @@ class Reader:
 
 
 def threads(pid):
-    return {task.name: (task/'comm').read_text().strip() for task in Path(f'/proc/{pid}/task').iterdir()}
+    found = {}
+    for task in Path(f'/proc/{pid}/task').iterdir():
+        # An idle worker may end between the list and the look.
+        with contextlib.suppress(FileNotFoundError, ProcessLookupError):
+            found[task.name] = (task/'comm').read_text().strip()
+    return found
 
 
 def stirred(pid, seconds=4):
@@ -242,8 +256,9 @@ def stirred(pid, seconds=4):
     def counts():
         found = {}
         for task in Path(f'/proc/{pid}/task').iterdir():
-            switches = (task/'status').read_text().split('voluntary_ctxt_switches:')[1].split()[0]
-            found[task.name] = ((task/'comm').read_text().strip(), int(switches))
+            with contextlib.suppress(FileNotFoundError, ProcessLookupError):
+                switches = (task/'status').read_text().split('voluntary_ctxt_switches:')[1].split()[0]
+                found[task.name] = ((task/'comm').read_text().strip(), int(switches))
         return found
     before = counts()
     time.sleep(seconds)

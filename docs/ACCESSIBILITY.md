@@ -30,6 +30,8 @@ Each of Tarot's programs has one thread that sleeps on the session bus until an 
 
 When an assistive program sets `org.a11y.Status.IsEnabled`, `accesskit_unix` starts with two threads of its own and egui describes each frame that is drawn. No frames are drawn for this alone. When the program ends, the description stops. The two threads stay, asleep, until the program they belong to ends.
 
+If the accessibility registry cannot be started at the moment a reader starts, as with a broken `at-spi2-core`, `accesskit_unix` gives up: that program stays silent until it is started again, and works as usual otherwise.
+
 If the accessibility bus dies, the screens stay as they are, and are described again on the next one.
 
 ## Using it
