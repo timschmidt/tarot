@@ -147,7 +147,7 @@ impl Default for Settings {
     }
 }
 
-/// What this phone has, from its device profile.
+/// What this phone has, of what its device profile names.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Capabilities {
     pub programmable_key: bool,
@@ -155,6 +155,8 @@ pub struct Capabilities {
     pub notification_light: bool,
     /// Other lights: the name and how it is shown.
     pub lamps: Vec<(String, String)>,
+    /// Named by the profile and not found on the phone, as they are shown.
+    pub missing: Vec<String>,
 }
 
 impl Capabilities {
@@ -163,6 +165,7 @@ impl Capabilities {
             || self.flashlight
             || self.notification_light
             || !self.lamps.is_empty()
+            || !self.missing.is_empty()
     }
 }
 

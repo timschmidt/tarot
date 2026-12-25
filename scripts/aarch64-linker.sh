@@ -14,5 +14,5 @@ if [ -n "${TAROT_GCC_RUNTIME:-}" ]; then
     }
     set -- -B"$TAROT_GCC_RUNTIME" -L"$TAROT_GCC_RUNTIME" "$@"
 fi
-exec clang --target=aarch64-unknown-linux-musl --sysroot="$tarot_sysroot" \
+exec clang --target="${TAROT_CLANG_TARGET:-aarch64-unknown-linux-musl}" --sysroot="$tarot_sysroot" \
     -B"$tarot_rust_libdir/self-contained" -fuse-ld=lld "$@"

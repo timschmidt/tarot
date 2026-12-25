@@ -1,6 +1,6 @@
 //! Tarot's mark and name, shown while the lock screen starts (packet screen 20). The
 //! compositor draws it itself. It gets no shell model and nothing of a client.
-use crate::theme::{alpha, roles};
+use crate::theme::{self, roles};
 use egui::{Align2, Color32, Painter, Pos2, Shape, Stroke, Vec2, epaint::QuadraticBezierShape};
 
 /// The wallpaper, darkened by the given amount as the packet does for each screen.
@@ -58,7 +58,7 @@ pub fn mark(painter: &Painter, origin: Pos2, scale: f32) {
 pub fn show(ctx: &egui::Context, size: Vec2, message: Option<&str>) {
     crate::theme::install(ctx);
     let painter = ctx.layer_painter(egui::LayerId::background());
-    let shade = alpha(roles().brand_shade, 128);
+    let shade = roles().brand_shade;
     backdrop(ctx, &painter, size, shade);
     let middle = Pos2::new(size.x * 0.5, size.y * 0.45);
     mark(&painter, middle + Vec2::new(-36.0, -94.0), 1.125);
@@ -67,7 +67,7 @@ pub fn show(ctx: &egui::Context, size: Vec2, message: Option<&str>) {
         "TAROT",
         0.0,
         egui::TextFormat {
-            font_id: egui::FontId::new(43.0, egui::FontFamily::Name("tarot-brand".into())),
+            font_id: theme::brand(ctx, 43.0),
             color: roles().brand_name,
             extra_letter_spacing: 6.0,
             ..Default::default()
@@ -81,8 +81,13 @@ pub fn show(ctx: &egui::Context, size: Vec2, message: Option<&str>) {
             middle + Vec2::new(0.0, 118.0),
             Align2::CENTER_CENTER,
             message,
-            egui::FontId::proportional(16.0),
-            roles().secondary,
+            theme::fitting(
+                &painter,
+                message,
+                egui::FontId::proportional(16.0),
+                size.x - 24.0,
+            ),
+            roles().text,
         );
     }
 }

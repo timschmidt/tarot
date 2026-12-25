@@ -1,5 +1,6 @@
 //! The shared egui shell view; all platform effects are returned as commands.
 pub mod access;
+pub mod appearance;
 pub mod audio;
 pub mod authorization;
 pub mod bluetooth;
@@ -217,12 +218,14 @@ pub fn show_with_native_fullscreen(
                     _ => "Tarot",
                 };
                 let title_limit = (layout.width / 2.0 - 36.0).max(24.0);
-                let measured = painter.layout_no_wrap(
-                    title.to_owned(),
+                let line = theme::line(
+                    &painter,
+                    title,
                     theme::bold(ctx, 15.0),
                     theme::roles().bright,
+                    title_limit - 28.0,
                 );
-                let arrow_x = (measured.size().x + 20.0).min(title_limit - 8.0).max(24.0);
+                let arrow_x = line.size().x + 20.0;
                 let activity_button =
                     Rect::from_min_size(Pos2::ZERO, Vec2::new(title_limit, Layout::STATUS));
                 if model.system_menu_open && model.menus.entry == tarot_core::SystemPage::Activity {
@@ -232,18 +235,11 @@ pub fn show_with_native_fullscreen(
                         theme::roles().status_open,
                     );
                 }
-                painter
-                    .with_clip_rect(Rect::from_min_max(
-                        Pos2::ZERO,
-                        Pos2::new(arrow_x - 8.0, Layout::STATUS),
-                    ))
-                    .text(
-                        Pos2::new(10.0, Layout::STATUS / 2.0),
-                        Align2::LEFT_CENTER,
-                        title,
-                        theme::bold(ctx, 15.0),
-                        theme::roles().bright,
-                    );
+                painter.galley(
+                    Pos2::new(10.0, (Layout::STATUS - line.size().y) / 2.0),
+                    line,
+                    theme::roles().bright,
+                );
                 painter.text(
                     Pos2::new(layout.width / 2.0, Layout::STATUS / 2.0),
                     Align2::CENTER_CENTER,
@@ -380,8 +376,10 @@ pub fn show_with_native_fullscreen(
                 theme::roles().gesture_mark,
             );
             let overview = if matches!(model.view, View::App(_)) {
-                let toggle =
-                    Rect::from_min_max(Pos2::new(strip.right() - 96.0, strip.top()), strip.max);
+                let toggle = Rect::from_min_max(
+                    Pos2::new(strip.right() - theme::grow(96.0), strip.top()),
+                    strip.max,
+                );
                 if ui
                     .put(toggle, egui::Button::new("Keyboard").frame(false))
                     .on_hover_text(if model.keyboard_available {
@@ -646,18 +644,15 @@ fn show_cards(
                 label = format!("{label}  {} / {}", index + 1, members.len());
             }
             if representative == Some(card.id) && presentation.arrange.is_none() {
-                painter
-                    .with_clip_rect(Rect::from_min_size(
-                        Pos2::new(hit_rect.left(), hit_rect.bottom() + 4.0),
-                        Vec2::new(hit_rect.width(), 32.0),
-                    ))
-                    .text(
-                        Pos2::new(hit_rect.center().x, hit_rect.bottom() + 20.0),
-                        Align2::CENTER_CENTER,
-                        label,
-                        FontId::proportional(14.0),
-                        theme::roles().bright,
-                    );
+                let color = theme::roles().bright;
+                let font = FontId::proportional(14.0);
+                let label = theme::line(&painter, label, font, color, hit_rect.width());
+                let place = Rect::from_center_size(
+                    Pos2::new(hit_rect.center().x, hit_rect.bottom() + 20.0),
+                    label.size(),
+                );
+                theme::shade(&painter, place.expand2(Vec2::new(8.0, 3.0)), 8.0);
+                painter.galley(place.min, label, color);
             }
         });
     }
@@ -682,12 +677,12 @@ fn show_cards(
         };
         ui.put(
             Rect::from_min_size(Pos2::new(12.0, 34.0), Vec2::new(layout.width - 24.0, 48.0)),
-            egui::Label::new(
-                egui::RichText::new(caption)
+            |ui: &mut egui::Ui| {
+                let text = egui::RichText::new(caption)
                     .color(theme::roles().bright)
-                    .size(14.0),
-            )
-            .wrap(),
+                    .size(14.0);
+                theme::centered(ui, ui.available_size(), text, 2)
+            },
         );
         let rail = Rect::from_min_size(
             Pos2::new(8.0, layout.height - Layout::GESTURE - Layout::DOCK - 48.0),

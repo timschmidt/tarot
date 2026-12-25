@@ -3,6 +3,7 @@ use super::{choose, header, row};
 use crate::{
     access,
     menu::glyph::{Glyph, GlyphButton},
+    theme,
 };
 use egui::{Pos2, Rect, Vec2};
 use tarot_core::{
@@ -22,12 +23,12 @@ impl Column {
     fn header(&mut self, ui: &egui::Ui, title: &str) {
         if !self.compact || self.y > 0.0 {
             header(ui, self.origin, self.y, title, self.layout.width);
-            self.y += 25.0;
+            self.y += theme::grow(25.0);
         }
     }
 
     fn row(&mut self) -> Rect {
-        let height = if self.compact { 56.0 } else { 64.0 };
+        let height = theme::grow(if self.compact { 56.0 } else { 64.0 });
         let at = self.origin + Vec2::new(0.0, self.y);
         self.y += height;
         Rect::from_min_size(at, Vec2::new(self.layout.width, height))
@@ -68,15 +69,17 @@ pub(super) fn found(
             let mut body = rect;
             body.max.x -= 8.0 + 48.0 * buttons.len() as f32;
             let first = if phone { call } else { text };
-            row(
-                ui,
-                model,
-                first,
-                body,
-                &person.name,
-                &person.detail,
-                commands,
-            );
+            // The number tells two rows of one person apart, so its kind gives way first.
+            let font = egui::FontId::proportional(14.0);
+            let color = theme::roles().page_muted;
+            let whole = ui
+                .painter()
+                .layout_no_wrap(person.detail.clone(), font, color);
+            let detail = match person.detail.split_once(" · ") {
+                Some((_, number)) if whole.size().x > body.width() - 36.0 => number,
+                _ => &person.detail,
+            };
+            row(ui, model, first, body, &person.name, detail, commands);
             let mut x = body.right();
             for (target, glyph, label) in buttons {
                 let place =
@@ -88,7 +91,7 @@ pub(super) fn found(
                 // The row shows it when calling is chosen with the arrow keys.
                 if glyph == Glyph::Message && model.search.selected.as_ref() == Some(&target) {
                     ui.painter()
-                        .rect_filled(place.shrink(2.0), 4.0, crate::theme::roles().divider);
+                        .rect_filled(place.shrink(2.0), 4.0, theme::roles().divider);
                 }
                 let salt = (model.search.revision, format!("{target:?}"));
                 let button = ui.push_id(salt, |ui| {
@@ -96,7 +99,7 @@ pub(super) fn found(
                         place,
                         GlyphButton::new(glyph, &label)
                             .frame(false)
-                            .color(crate::theme::roles().page_muted),
+                            .color(theme::roles().page_muted),
                     )
                 });
                 if button.inner.clicked() {

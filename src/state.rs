@@ -842,6 +842,7 @@ impl Compositor {
                     }
                 }
                 Effect::Flashlight(on) => self.switch_flashlight(on),
+                Effect::Appearance(settings) => self.set_appearance(settings),
                 Effect::AndroidSettings(settings) => {
                     if let Some(server) = &self.preferences {
                         server.handle.android(settings);

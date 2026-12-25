@@ -79,6 +79,20 @@ struct Chooser {
     now: jiff::Zoned,
 }
 
+#[cfg(test)]
+pub fn sample(ctx: &Context, purpose: Purpose) -> Box<dyn kit::App> {
+    let home = std::env::var_os("HOME").unwrap();
+    let request = FileRequest {
+        purpose,
+        app: "Notes".into(),
+        folder: Some(home.as_bytes().to_vec()),
+        name: "Letter.txt".into(),
+        multiple: true,
+        ..Default::default()
+    };
+    Box::new(Chooser::new(ctx, request, Answer::default()))
+}
+
 impl Chooser {
     fn new(ctx: &Context, mut request: FileRequest, answer: Answer) -> Self {
         let home = std::env::var_os("HOME").map_or_else(|| "/".into(), PathBuf::from);
@@ -398,11 +412,12 @@ impl Chooser {
         let area = egui::ScrollArea::vertical()
             .id_salt(&self.path)
             .auto_shrink(false);
+        let height = tarot_ui::theme::grow(ROW);
         // An assistive program must know of the files further down as well.
         let described = access::on(ui.ctx());
         let mut contents = |ui: &mut Ui, rows: std::ops::Range<usize>| {
             for index in rows {
-                let seen_now = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(1.0, ROW));
+                let seen_now = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(1.0, height));
                 let in_sight = ui.is_rect_visible(seen_now);
                 let entry = &self.shown[index];
                 let path = self.path.join(&entry.name);
@@ -440,7 +455,7 @@ impl Chooser {
         if described {
             area.show(ui, |ui| contents(ui, 0..count));
         } else {
-            area.show_rows(ui, ROW, count, contents);
+            area.show_rows(ui, height, count, contents);
         }
         touched
     }

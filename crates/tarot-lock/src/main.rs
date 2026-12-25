@@ -467,6 +467,25 @@ fn main() -> Result<()> {
     state.surface = Some(surface);
     state.lock = Some(lock);
     let mut event_loop: EventLoop<Locker> = EventLoop::try_new()?;
+    if let Some(watch) = tarot_ui::theme::follow::start() {
+        event_loop
+            .handle()
+            .insert_source(
+                calloop::generic::Generic::new(
+                    watch,
+                    calloop::Interest::READ,
+                    calloop::Mode::Level,
+                ),
+                |_, watch, state: &mut Locker| {
+                    if let Some(settings) = watch.changed() {
+                        tarot_ui::theme::set(settings);
+                        state.dirty = true;
+                    }
+                    Ok(calloop::PostAction::Continue)
+                },
+            )
+            .map_err(|error| anyhow::anyhow!(error.to_string()))?;
+    }
     WaylandSource::new(connection, queue)
         .insert(event_loop.handle())
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;

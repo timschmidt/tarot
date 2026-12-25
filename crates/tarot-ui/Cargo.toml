@@ -8,5 +8,7 @@ license.workspace = true
 [dependencies]
 egui.workspace = true
 png = "0.18"
+rustix = { version = "1", features = ["event", "fs"] }
 tarot-core = { path = "../tarot-core" }
 tarot-swipe = { path = "../tarot-swipe" }
+toml = "=1.1.8"

@@ -2,12 +2,51 @@
 use egui::{Color32, FontData, FontDefinitions, FontFamily, FontId, TextureHandle, Vec2};
 use std::{collections::BTreeMap, io::Cursor};
 
+#[cfg(test)]
+mod contrast_tests;
+pub mod follow;
 mod roles;
+use std::cell::Cell;
+use tarot_core::appearance::{Settings, Theme};
+
 pub use roles::{Roles, Shade};
+
+thread_local! {
+    /// Each program draws on one thread; a test that sets a theme disturbs no other.
+    static CURRENT: Cell<Settings> = const {
+        Cell::new(Settings {
+            theme: Theme::Nocturne,
+            text: tarot_core::appearance::TextSize::Normal,
+        })
+    };
+}
+
+/// Use this theme and text size from the next frame on.
+pub fn set(settings: Settings) {
+    CURRENT.set(settings);
+}
+
+pub fn current() -> Settings {
+    CURRENT.get()
+}
+
+/// A height or width that holds text, at the chosen text size.
+pub fn grow(length: f32) -> f32 {
+    length * current().text.factor()
+}
 
 /// The colours to draw with. Look them up each time: the theme can change.
 pub fn roles() -> &'static Roles {
-    &roles::NOCTURNE
+    of(current().theme)
+}
+
+pub fn of(theme: Theme) -> &'static Roles {
+    match theme {
+        Theme::Nocturne => &roles::NOCTURNE,
+        Theme::Gold => &roles::GOLD,
+        Theme::Heritage => &roles::HERITAGE,
+        Theme::Vellum => &roles::VELLUM,
+    }
 }
 
 /// A role's colour as a translucent layer.
@@ -16,7 +55,16 @@ pub fn alpha(color: Color32, alpha: u8) -> Color32 {
 }
 
 pub fn bold(ctx: &egui::Context, size: f32) -> FontId {
-    let family = FontFamily::Name("tarot-bold".into());
+    named(ctx, "tarot-bold", size)
+}
+
+/// For Tarot's own name.
+pub fn brand(ctx: &egui::Context, size: f32) -> FontId {
+    named(ctx, "tarot-brand", size)
+}
+
+fn named(ctx: &egui::Context, name: &str, size: f32) -> FontId {
+    let family = FontFamily::Name(name.into());
     // set_fonts is consumed at the next frame boundary. Direct users of the
     // shared view can still draw their first frame before that boundary.
     if ctx.fonts(|f| f.families().contains(&family)) {
@@ -26,10 +74,70 @@ pub fn bold(ctx: &egui::Context, size: f32) -> FontId {
     }
 }
 
-pub fn install(ctx: &egui::Context) {
-    let id = egui::Id::new("tarot_nocturne_fonts");
-    if ctx.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false) {
-        return;
+/// One line of text. What does not fit in `width` ends in "…".
+pub fn line(
+    painter: &egui::Painter,
+    text: impl Into<String>,
+    font: FontId,
+    color: Color32,
+    width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.into(), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(1.0));
+    painter.layout_job(job)
+}
+
+/// The font for a short label, a little smaller where the label would not fit.
+pub fn fitting(painter: &egui::Painter, label: &str, mut font: FontId, width: f32) -> FontId {
+    let color = Color32::WHITE;
+    let own = painter.layout_no_wrap(label.to_owned(), font.clone(), color);
+    // Under three quarters it would no longer look like the labels beside it.
+    font.size *= ((width - 0.5) / own.size().x.max(1.0)).clamp(0.75, 1.0);
+    font
+}
+
+/// Text in the middle of `size`. egui's own `add_sized` spreads the words of a label
+/// over its whole width.
+pub fn centered(
+    ui: &mut egui::Ui,
+    size: Vec2,
+    text: egui::RichText,
+    rows: usize,
+) -> egui::Response {
+    let text = egui::WidgetText::from(text);
+    let mut job = std::sync::Arc::unwrap_or_clone(text.into_layout_job(
+        ui.style(),
+        egui::TextStyle::Body.into(),
+        egui::Align::Center,
+    ));
+    job.halign = egui::Align::Center;
+    job.wrap.max_width = size.x;
+    job.wrap.max_rows = rows;
+    job.wrap.overflow_character = Some('…');
+    let words = job.text.clone();
+    let galley = ui.painter().layout_job(job);
+    let size = size.max(egui::vec2(0.0, galley.size().y));
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Label, ui.is_enabled(), &words)
+    });
+    let at = egui::pos2(rect.center().x, rect.center().y - galley.size().y / 2.0);
+    ui.painter().galley(at, galley, ui.visuals().text_color());
+    response
+}
+
+/// Darken the wallpaper behind text, in the themes whose wallpaper needs it.
+pub fn shade(painter: &egui::Painter, rect: egui::Rect, corner: f32) {
+    painter.rect_filled(rect, corner, roles().launcher_scrim.gamma_multiply(0.5));
+}
+
+/// Fonts and egui's own colours, for the theme and text size now chosen. Cheap when
+/// nothing changed; true when it did.
+pub fn install(ctx: &egui::Context) -> bool {
+    let id = egui::Id::new("tarot_appearance");
+    let now = current();
+    if ctx.data_mut(|d| d.get_temp::<Settings>(id)) == Some(now) {
+        return false;
     }
     let mut fonts = FontDefinitions::default();
     for (name, data) in [
@@ -64,6 +172,9 @@ pub fn install(ctx: &egui::Context) {
         .get_mut(&FontFamily::Proportional)
         .unwrap()
         .insert(0, "tarot-lato".into());
+    for data in fonts.font_data.values_mut() {
+        std::sync::Arc::make_mut(data).tweak.scale *= now.text.factor();
+    }
     ctx.set_fonts(fonts);
     let roles = roles();
     ctx.style_mut(|s| {
@@ -97,6 +208,8 @@ pub fn install(ctx: &egui::Context) {
         // a light edge keeps keyboard focus visible on the dark material.
         widgets.active.bg_stroke = egui::Stroke::new(1.5_f32, roles.text);
         widgets.noninteractive.bg_stroke.color = roles.control_edge;
+        // egui's own half would leave labels under 3:1.
+        s.visuals.disabled_alpha = 0.65;
         s.visuals.error_fg_color = roles.error;
         s.visuals.weak_text_color = Some(roles.secondary);
         s.visuals.window_fill = roles.popup;
@@ -106,13 +219,21 @@ pub fn install(ctx: &egui::Context) {
     });
     // egui's own 6 units are less than a fingertip rolls on a dense panel.
     ctx.options_mut(|o| o.input_options.max_click_dist = tarot_core::design::TAP_SLOP);
-    ctx.data_mut(|d| d.insert_temp(id, true));
+    ctx.data_mut(|d| d.insert_temp(id, now));
+    true
 }
 
 #[derive(Clone)]
 struct Art {
-    tray: TextureHandle,
     icons: BTreeMap<&'static str, TextureHandle>,
+}
+
+/// What the theme brings of its own.
+#[derive(Clone)]
+struct Scene {
+    theme: Theme,
+    wallpaper: TextureHandle,
+    tray: TextureHandle,
 }
 
 fn decode(bytes: &[u8]) -> egui::ColorImage {
@@ -135,17 +256,12 @@ fn decode(bytes: &[u8]) -> egui::ColorImage {
 }
 
 pub fn prepare_art(ctx: &egui::Context) {
+    // The compositor draws the wallpaper after it took this frame's textures.
+    scene(ctx);
     let key = egui::Id::new("tarot_original_nocturne_art");
     if ctx.data_mut(|d| d.get_temp::<Art>(key)).is_some() {
         return;
     }
-    // The compositor draws the wallpaper after it took this frame's textures.
-    nocturne(ctx);
-    let tray = ctx.load_texture(
-        "Nocturne Quick Launch tray",
-        decode(include_bytes!("../assets/tray.png")),
-        egui::TextureOptions::LINEAR,
-    );
     let mut icons = BTreeMap::new();
     macro_rules! icon {
         ($name:literal) => {
@@ -178,42 +294,58 @@ pub fn prepare_art(ctx: &egui::Context) {
     icon!("settings");
     icon!("files");
     icon!("terminal");
-    ctx.data_mut(|d| d.insert_temp(key, Art { tray, icons }));
+    ctx.data_mut(|d| d.insert_temp(key, Art { icons }));
+}
+
+/// The theme's pictures. Those of a theme that was left are dropped.
+fn scene(ctx: &egui::Context) -> Scene {
+    let key = egui::Id::new("tarot_scene");
+    let theme = current().theme;
+    if let Some(scene) = ctx.data_mut(|d| d.get_temp::<Scene>(key))
+        && scene.theme == theme
+    {
+        return scene;
+    }
+    let wallpaper = match theme {
+        Theme::Nocturne => include_bytes!("../assets/nocturne.png").as_slice(),
+        Theme::Gold => include_bytes!("../assets/gold.png"),
+        Theme::Heritage => include_bytes!("../assets/heritage.png"),
+        Theme::Vellum => include_bytes!("../assets/vellum.png"),
+    };
+    let tray = match theme {
+        Theme::Gold => include_bytes!("../assets/tray-gold.png").as_slice(),
+        _ => include_bytes!("../assets/tray.png"),
+    };
+    let load = |name, bytes| ctx.load_texture(name, decode(bytes), egui::TextureOptions::LINEAR);
+    let scene = Scene {
+        theme,
+        wallpaper: load("wallpaper", wallpaper),
+        tray: load("Quick Launch tray", tray),
+    };
+    ctx.data_mut(|d| d.insert_temp(key, scene.clone()));
+    scene
 }
 
 pub fn wallpaper(ctx: &egui::Context, layout: tarot_core::Layout) -> egui::Shape {
-    prepare_art(ctx);
     backdrop(ctx, Vec2::new(layout.width, layout.height))
-}
-
-fn nocturne(ctx: &egui::Context) -> egui::TextureId {
-    let key = egui::Id::new("tarot_original_nocturne_wallpaper");
-    let texture = ctx.data_mut(|d| d.get_temp::<TextureHandle>(key));
-    let texture = texture.unwrap_or_else(|| {
-        let texture = ctx.load_texture(
-            "Nocturne",
-            decode(include_bytes!("../assets/nocturne.png")),
-            egui::TextureOptions::LINEAR,
-        );
-        ctx.data_mut(|d| d.insert_temp(key, texture.clone()));
-        texture
-    });
-    texture.id()
 }
 
 /// The wallpaper alone, for screens that need none of the other artwork.
 pub fn backdrop(ctx: &egui::Context, size: Vec2) -> egui::Shape {
-    let mut mesh = egui::Mesh::with_texture(nocturne(ctx));
+    let picture = scene(ctx).wallpaper;
+    let id = picture.id();
+    let mut mesh = egui::Mesh::with_texture(id);
     // Cover without distorting the original portrait artwork in landscape.
     let aspect = size.x / size.y.max(1.0);
-    let uv = if aspect > 0.5 {
-        let height = 0.5 / aspect;
+    let own = picture.aspect_ratio();
+    let uv = if aspect > own {
+        let height = own / aspect;
         egui::Rect::from_min_max(
             egui::pos2(0.0, (1.0 - height) / 2.0),
             egui::pos2(1.0, (1.0 + height) / 2.0),
         )
     } else {
-        let width = aspect / 0.5;
+        let width = aspect / own;
         egui::Rect::from_min_max(
             egui::pos2((1.0 - width) / 2.0, 0.0),
             egui::pos2((1.0 + width) / 2.0, 1.0),
@@ -272,11 +404,7 @@ fn icon(ctx: &egui::Context, id: &str, launcher: bool) -> Option<egui::TextureId
 
 /// Original translucent material; the wave deforms its mesh with the targets.
 pub fn tray(ctx: &egui::Context) -> egui::TextureId {
-    prepare_art(ctx);
-    ctx.data_mut(|d| d.get_temp::<Art>(egui::Id::new("tarot_original_nocturne_art")))
-        .unwrap()
-        .tray
-        .id()
+    scene(ctx).tray.id()
 }
 
 /// Draw original role artwork, with a live Calendar day in the packet's pose.
@@ -305,7 +433,11 @@ pub fn paint_icon(
     if calendar && let Some(day) = day.filter(|d| (1..=31).contains(d)) {
         let scale = rect.width() / 64.0;
         let color = Color32::from_rgb(32, 40, 43).gamma_multiply(f32::from(tint.r()) / 255.0);
-        let text = painter.layout_no_wrap(day.to_string(), bold(ctx, 30.0 * scale), color);
+        let text = painter.layout_no_wrap(
+            day.to_string(),
+            bold(ctx, 30.0 * scale / current().text.factor()),
+            color,
+        );
         let center = rect.center() + egui::vec2(0.0, 7.0 * scale);
         painter.add(
             egui::epaint::TextShape::new(center - text.size() * 0.5, text, color)
@@ -313,6 +445,18 @@ pub fn paint_icon(
         );
     }
     true
+}
+
+/// A label's colour on a command that does not work now. It steps back towards the
+/// command's own colour, but only as far as it can still be read.
+pub fn faded(text: Color32, fill: Shade) -> Color32 {
+    let behind = |at| fill[0].lerp_to_gamma(fill[1], at);
+    let (upper, lower) = (behind(0.25), behind(0.75));
+    (0..=12)
+        .rev()
+        .map(|step| text.lerp_to_gamma(behind(0.5), step as f32 / 20.0))
+        .find(|color| contrast(*color, upper).min(contrast(*color, lower)) >= 4.6)
+        .unwrap_or(text)
 }
 
 /// WCAG's contrast ratio of two opaque colours, from 1 to 21.

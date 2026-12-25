@@ -35,7 +35,7 @@ pub(crate) fn grid_bounds(model: &ShellModel, layout: Layout, drag: bool) -> Rec
         bottom = bottom.min(tarot_core::quick_launch::slot(layout, 0, None).y - 8.0)
     }
     if model.launch_feedback.is_some() {
-        bottom -= 60.0
+        bottom -= 68.0
     }
     Rect::from_min_max(
         Pos2::new(if search { 16.0 } else { 0.0 }, top),
@@ -82,13 +82,27 @@ pub(crate) fn show(
     paging: &launcher_paging::Frame,
     commands: &mut Vec<Command>,
 ) -> bool {
+    let content = layout.content();
+    theme::shade(
+        painter,
+        Rect::from_min_size(
+            Pos2::new(content.x, content.y),
+            Vec2::new(content.width, content.height),
+        ),
+        0.0,
+    );
     if model.editing_favorites {
-        painter.text(
-            Pos2::new(20.0, 67.0),
-            Align2::LEFT_CENTER,
+        let title = theme::line(
+            painter,
             "Quick Launch",
             FontId::proportional(22.0),
-            crate::theme::roles().bright,
+            theme::roles().bright,
+            layout.width - 134.0,
+        );
+        painter.galley(
+            Pos2::new(20.0, 67.0 - title.size().y / 2.0),
+            title,
+            theme::roles().bright,
         );
         access::text(
             ui,
@@ -98,10 +112,7 @@ pub(crate) fn show(
         );
         if ui
             .put(
-                Rect::from_min_size(
-                    Pos2::new(layout.width - 124.0, 43.0),
-                    Vec2::new(108.0, 48.0),
-                ),
+                Rect::from_min_size(Pos2::new(layout.width - 108.0, 43.0), Vec2::new(92.0, 48.0)),
                 egui::Button::new("Done"),
             )
             .clicked()
@@ -474,7 +485,7 @@ fn grid(
             .settings
             .applications(page, &model.applications)
     };
-    let row_height = if compact { 72.0 } else { 104.0 };
+    let row_height = tile_height(compact);
     let all_rows = apps.len().div_ceil(3).max(1);
     // An assistive program must know of the applications further down as well.
     let described = access::on(ui.ctx());
@@ -541,6 +552,15 @@ pub(crate) struct AppStyle {
     pub dragged: bool,
     pub label: Color32,
 }
+/// An application's icon with the lines of its name that fit under it.
+pub(crate) fn tile_height(compact: bool) -> f32 {
+    if compact {
+        36.0 + theme::grow(36.0)
+    } else {
+        72.0 + theme::grow(32.0)
+    }
+}
+
 pub(crate) fn paint_application(
     ui: &egui::Ui,
     app: &Application,

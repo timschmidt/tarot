@@ -67,13 +67,17 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &mu
             5,
         )
     });
-    // On a wide and low screen the icon gives way to the words.
-    let icon = if rect.height() < 250.0 { 0.0 } else { 64.0 };
     let below = match &reason {
         Some(reason) => 10.0 + reason.size().y + 20.0 + 48.0,
         None => 24.0,
     };
-    let gap = if icon > 0.0 { 16.0 } else { 0.0 };
+    // On a low screen, or with large text, the icon gives way to the words.
+    let room = rect.height() - name_row.size().y - below - 24.0;
+    let (icon, gap) = if room < 80.0 {
+        (0.0, 0.0)
+    } else {
+        (64.0, 16.0)
+    };
     let mut y = rect.center().y - (icon + gap + name_row.size().y + below) / 2.0;
     let middle = rect.center().x;
     if icon > 0.0 {

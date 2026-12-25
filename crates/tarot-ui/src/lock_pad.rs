@@ -2,7 +2,7 @@
 //! known, so there is one dot for each digit typed, no empty ones, and a button to finish.
 use crate::{
     access, material,
-    theme::{alpha, roles},
+    theme::{alpha, fitting, grow, roles},
 };
 use egui::{Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use tarot_core::KeyboardAction as Action;
@@ -75,7 +75,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, pad: &Pad<'_>, actions: &mut Vec<Acti
     let line = |y: f32, height: f32| {
         Rect::from_center_size(Pos2::new(places.middle, y), Vec2::new(200.0, height))
     };
-    let title = line(places.title - 11.0, 28.0);
+    let title = line(places.title - 11.0, grow(28.0));
     access::text(ui, "title", title, "Enter PIN");
     let typed = ui.interact(
         line(places.title + 34.0, 12.0),
@@ -83,7 +83,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, pad: &Pad<'_>, actions: &mut Vec<Acti
         Sense::hover(),
     );
     access::secret(&typed, "PIN", pad.count);
-    let message = line(places.title + 60.0, 18.0);
+    let message = line(places.title + 60.0, grow(18.0));
     access::news(ui, "message", message, pad.spoken);
     let dots = pad.count.min(12);
     for dot in 0..dots {
@@ -95,7 +95,12 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, pad: &Pad<'_>, actions: &mut Vec<Acti
         Pos2::new(places.middle, places.title + 60.0),
         Align2::CENTER_CENTER,
         pad.message,
-        FontId::proportional(15.0),
+        fitting(
+            &painter,
+            pad.message,
+            FontId::proportional(15.0),
+            rect.width() - 24.0,
+        ),
         light,
     );
     let keys = [

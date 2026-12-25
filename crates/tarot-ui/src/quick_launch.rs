@@ -343,13 +343,17 @@ pub fn launch_feedback(
                 crate::theme::alpha(crate::theme::roles().message, 240),
             );
             ui.put(
-                Rect::from_min_max(rect.min + Vec2::splat(8.0), rect.max - Vec2::new(56.0, 8.0)),
-                egui::Label::new(egui::RichText::new(line).color(crate::theme::roles().bright))
-                    .wrap(),
+                Rect::from_min_max(rect.min + Vec2::splat(6.0), rect.max - Vec2::new(58.0, 6.0)),
+                |ui: &mut egui::Ui| {
+                    let text = egui::RichText::new(line)
+                        .size(17.0)
+                        .color(crate::theme::roles().bright);
+                    crate::theme::centered(ui, ui.available_size(), text, 2)
+                },
             );
             let close = ui.put(
                 Rect::from_min_size(
-                    Pos2::new(rect.right() - 52.0, rect.top() + 8.0),
+                    Pos2::new(rect.right() - 54.0, rect.center().y - 24.0),
                     Vec2::splat(48.0),
                 ),
                 crate::menu::glyph::GlyphButton::new(
@@ -394,9 +398,11 @@ pub fn editor(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &
                             .iter()
                             .find(|a| a.id == *id)
                             .map_or(id.as_str(), |a| a.name.as_str());
-                        ui.add_sized(
+                        crate::theme::centered(
+                            ui,
                             Vec2::new((bounds.width() - 168.0).max(24.0), 48.0),
-                            egui::Label::new(format!("{}. {name}", index + 1)).truncate(),
+                            format!("{}. {name}", index + 1).into(),
+                            1,
                         );
                         let left = ui
                             .add_enabled(
@@ -448,9 +454,11 @@ pub fn editor(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &
                         .find(|a| a.id == *id)
                         .map_or(id.as_str(), |a| a.name.as_str())
                 });
-                ui.add_sized(
+                crate::theme::centered(
+                    ui,
                     Vec2::new((bounds.width() - 64.0).max(24.0), 48.0),
-                    egui::Label::new(format!("5. {}", fifth.unwrap_or("Apps"))).truncate(),
+                    format!("5. {}", fifth.unwrap_or("Apps")).into(),
+                    1,
                 );
                 if ui
                     .add_enabled(

@@ -4,7 +4,7 @@ use tarot_ui::{
     access, identity,
     keyboard::{Action, KeyboardUi},
     lock_cover, lock_pad,
-    theme::{alpha, roles},
+    theme::roles,
 };
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -165,7 +165,7 @@ impl View {
             .show(ctx, |ui| {
                 let rect = ui.max_rect();
                 let painter = ui.painter().clone();
-                let shade = alpha(roles().lock_shade, 46);
+                let shade = roles().lock_shade;
                 identity::backdrop(ctx, &painter, ctx.content_rect().size(), shade);
                 let center = rect.center().x;
                 let compact = self.editing && rect.height() < 430.0;
@@ -689,40 +689,59 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_cut_off_faint_or_over_other_text() {
-        for (width, height, scale) in [(320, 570, 1.0), (360, 720, 1.0), (720, 360, 1.0)] {
-            for screen in screens() {
-                let name = screen.0;
-                let waiting = screen.2 == Status::Checking || screen.3 > 0;
-                let mut stage = tarot_ui::check::Stage::new(width, height, scale);
-                draw(&mut stage, screen);
-                let mut faults = stage.faults(4.0);
-                if waiting {
-                    // The keys are switched off, and look like it.
-                    faults.retain(|fault| !matches!(fault, tarot_ui::check::Fault::Faint(..)));
+    fn text_fits_every_panel_and_can_be_read_in_every_theme() {
+        use tarot_ui::check::{PANELS, Stage, looks};
+        let mut faults = Vec::new();
+        for text in tarot_core::appearance::TextSize::ALL {
+            tarot_ui::theme::set(tarot_core::appearance::Settings {
+                text,
+                ..Default::default()
+            });
+            // The lock turns with the phone.
+            let turned =
+                PANELS.map(|(panel, [width, height], scale)| (panel, [height, width], scale));
+            for (panel, [width, height], scale) in PANELS.into_iter().chain(turned) {
+                for screen in screens() {
+                    let name = screen.0;
+                    let mut stage = Stage::new(width, height, scale);
+                    draw(&mut stage, screen);
+                    for fault in stage.misplaced() {
+                        faults.push(format!(
+                            "{panel} {width}x{height} {name} {text:?}: {fault:?}"
+                        ));
+                    }
                 }
-                assert_eq!(faults, [], "{name} at {width}x{height}");
             }
         }
+        let (_, [width, height], scale) = PANELS[1];
+        for look in looks() {
+            tarot_ui::theme::set(look);
+            for screen in screens() {
+                let name = screen.0;
+                let mut stage = Stage::new(width, height, scale);
+                draw(&mut stage, screen);
+                for fault in stage.faint() {
+                    faults.push(format!("{name} {look:?}: {fault:?}"));
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{}: {faults:#?}", faults.len());
     }
 
-    /// Kept to be looked at where `TAROT_SCREENS` says.
+    /// Kept to be looked at where `TAROT_SCREENS` says, in the look that the settings
+    /// file at `TAROT_SETTINGS` has.
     #[test]
     fn pictures() {
         let Some(folder) = std::env::var_os("TAROT_SCREENS").map(std::path::PathBuf::from) else {
             return;
         };
-        for (device, width, height, scale) in
-            [("jelly", 480, 854, 1.5), ("pinephone", 720, 1440, 2.0)]
-        {
-            let folder = folder.join(device);
-            std::fs::create_dir_all(&folder).unwrap();
-            for screen in screens() {
-                let path = folder.join(format!("{}.png", screen.0));
-                let mut stage = tarot_ui::check::Stage::new(width, height, scale);
-                draw(&mut stage, screen);
-                stage.save(&path);
-            }
+        let _ = tarot_ui::theme::follow::start();
+        let (_, [width, height], scale) = tarot_ui::check::PANELS[1];
+        for screen in screens() {
+            let path = folder.join(format!("{}.png", screen.0));
+            let mut stage = tarot_ui::check::Stage::new(width, height, scale);
+            draw(&mut stage, screen);
+            stage.save(&path);
         }
     }
 }

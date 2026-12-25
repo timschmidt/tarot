@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tarot_core::scale::Scale;
 
+pub mod hardware;
+
 const MAX_FILE: u64 = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -23,12 +25,24 @@ pub enum AudioService {
 #[serde(default, deny_unknown_fields)]
 pub struct Profile {
     pub name: String,
+    /// What somebody has seen working on this model; see docs/DEVICES.md. The rest of
+    /// the profile tells Tarot how to use the phone, and proves nothing.
+    pub verified: std::collections::BTreeSet<hardware::Part>,
+    pub build: Build,
     pub display: Display,
     pub audio: Audio,
     pub power: Power,
     pub buttons: Buttons,
     pub flashlight: Flashlight,
     pub lights: Lights,
+}
+
+/// For the scripts that build Tarot for this phone; nothing here is used on it.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Build {
+    /// As Alpine names it.
+    pub architecture: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -75,6 +89,8 @@ pub fn plain_led_name(name: &str) -> bool {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Display {
+    /// The panel's pixels, for tests. The running phone's own panel is always asked.
+    pub panel: Option<(u32, u32)>,
     /// Replaces the scale derived from the panel's width.
     pub scale: Option<Scale>,
 }
