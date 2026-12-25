@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import select
 import signal
 import subprocess
 import tempfile
@@ -18,6 +17,7 @@ from capture_motion import Motion
 from dialog_button import locate
 from notification_replay import await_value
 from phone_gesture_replay import request
+from with_xvfb import read_display_number
 
 
 def main():
@@ -54,7 +54,7 @@ def main():
         try:
             server=subprocess.Popen([args.xvfb,'-displayfd',str(write),'-nolisten','tcp','-noreset','-ac','-screen','0','1000x1600x24'],pass_fds=(write,),stdout=log('xvfb.log'),stderr=subprocess.STDOUT)
             children.append(server);os.close(write);write=None
-            assert select.select([read],[],[],8)[0];number=os.read(read,32).decode().strip();assert number.isdigit()
+            number=read_display_number(read)
         finally:
             os.close(read)
             if write is not None:os.close(write)
