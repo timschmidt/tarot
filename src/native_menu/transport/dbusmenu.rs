@@ -243,9 +243,9 @@ mod tests {
     use super::*;
 
     fn item(properties: &[(&str, Value<'_>)]) -> OwnedValue {
-        let properties: HashMap<&str, &Value<'_>> = properties
+        let properties: HashMap<&str, Value<'_>> = properties
             .iter()
-            .map(|(key, value)| (*key, value))
+            .map(|(key, value)| (*key, value.try_clone().unwrap()))
             .collect();
         let children: Vec<Value<'_>> = vec![];
         Value::from((7i32, properties, children))
