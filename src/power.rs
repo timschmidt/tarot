@@ -29,6 +29,7 @@ use zbus::{
 
 const UP: &str = "org.freedesktop.UPower";
 const DEVICE: &str = "org.freedesktop.UPower.Device";
+const DEVICE_PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const LOGIN: &str = "org.freedesktop.login1";
 const SESSION: &str = "org.freedesktop.login1.Session";
 
@@ -217,18 +218,58 @@ fn supervise(
     }
 }
 
+/// Whether a signal can change what the shell shows. UPower also tells every small change of
+/// the voltage, every few seconds while the phone charges.
+fn matters(message: &zbus::Message) -> bool {
+    let header = message.header();
+    if header
+        .interface()
+        .is_none_or(|name| name != DEVICE_PROPERTIES)
+        || !header
+            .path()
+            .is_some_and(|path| path.starts_with("/org/freedesktop/UPower"))
+    {
+        return true;
+    }
+    let body = message.body();
+    let Ok((_, changed, gone)) = body.deserialize::<(
+        String,
+        HashMap<String, zbus::zvariant::Value<'_>>,
+        Vec<String>,
+    )>() else {
+        return true;
+    };
+    changed.keys().chain(&gone).any(|name| {
+        matches!(
+            name.as_str(),
+            "IsPresent" | "State" | "Percentage" | "BatteryLevel" | "OnBattery"
+        )
+    })
+}
+
 /// Wake when the battery, the brightness or their services change. The bus sorts out the
 /// rest: a phone's modem and Wi-Fi tell their signal strength every few seconds.
 fn watch(shared: Arc<Shared>, connection: &Connection) -> Result<JoinHandle<()>> {
     let messages = MessageIterator::from(connection);
     let mut rules = vec![];
-    for (service, path) in [
-        (UP, "/org/freedesktop/UPower"),
-        (LOGIN, "/org/freedesktop/login1/session"),
+    for (service, paths) in [
+        (
+            UP,
+            &[
+                "path='/org/freedesktop/UPower'",
+                "path='/org/freedesktop/UPower/devices/DisplayDevice'",
+            ][..],
+        ),
+        (
+            LOGIN,
+            &["path_namespace='/org/freedesktop/login1/session'"][..],
+        ),
     ] {
-        rules.push(format!(
-            "type='signal',sender='{service}',interface='org.freedesktop.DBus.Properties',path_namespace='{path}'"
-        ));
+        for path in paths {
+            rules.push(format!(
+                "type='signal',sender='{service}',interface='{DEVICE_PROPERTIES}',{path}"
+            ));
+        }
         rules.push(format!(
             "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{service}'"
         ));
@@ -255,6 +296,7 @@ fn watch(shared: Arc<Shared>, connection: &Connection) -> Result<JoinHandle<()>>
                     && header
                         .member()
                         .is_some_and(|member| member != "NameAcquired")
+                    && matters(&message)
                 {
                     shared.wake();
                 }
@@ -498,4 +540,32 @@ fn set_brightness(
         "Backlight did not confirm the requested level"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_changes_of_the_voltage_do_not_wake_the_shell() {
+        let signal = |path: &str, names: &[&str]| {
+            let changed: HashMap<&str, zbus::zvariant::Value<'_>> =
+                names.iter().map(|name| (*name, 1.0f64.into())).collect();
+            zbus::Message::signal(path, DEVICE_PROPERTIES, "PropertiesChanged")
+                .unwrap()
+                .build(&(DEVICE, changed, Vec::<&str>::new()))
+                .unwrap()
+        };
+        let display = "/org/freedesktop/UPower/devices/DisplayDevice";
+        assert!(!matters(&signal(
+            display,
+            &["Voltage", "EnergyRate", "UpdateTime"]
+        )));
+        assert!(matters(&signal(display, &["Voltage", "Percentage"])));
+        assert!(matters(&signal("/org/freedesktop/UPower", &["OnBattery"])));
+        assert!(matters(&signal(
+            "/org/freedesktop/login1/session/c1",
+            &["Active"]
+        )));
+    }
 }
