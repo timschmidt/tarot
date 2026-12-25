@@ -369,7 +369,11 @@ impl App for Radio {
         };
         let playing = self.playing();
         egui::TopBottomPanel::top("dial")
-            .frame(egui::Frame::NONE.fill(kit::DARK_PAGE).inner_margin(14))
+            .frame(
+                egui::Frame::NONE
+                    .fill(kit::roles().dark_page)
+                    .inner_margin(14),
+            )
             .show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
                     // Bands to choose from, when the tuner has more than one.
@@ -394,7 +398,11 @@ impl App for Radio {
                         });
                     }
                     let dial = self.current().shown(self.khz);
-                    let shown = ui.label(egui::RichText::new(&dial).size(40.0).color(kit::ON_DARK));
+                    let shown = ui.label(
+                        egui::RichText::new(&dial)
+                            .size(40.0)
+                            .color(kit::roles().text),
+                    );
                     kit::readout(&shown, "Frequency", true);
                     let fm = self.current().name == "FM";
                     let under = match (&error, playing, sounding) {
@@ -410,13 +418,13 @@ impl App for Radio {
                     ui.label(
                         egui::RichText::new(under)
                             .size(17.0)
-                            .color(tarot_ui::theme::SECONDARY),
+                            .color(kit::roles().secondary),
                     );
                     if playing && !text.is_empty() {
                         ui.label(
                             egui::RichText::new(&text)
                                 .size(14.0)
-                                .color(tarot_ui::theme::SECONDARY),
+                                .color(kit::roles().secondary),
                         );
                     }
                     if let Some(signal) = signal.filter(|_| playing) {
@@ -425,7 +433,7 @@ impl App for Radio {
                         ui.label(
                             egui::RichText::new(format!("Signal {:.0}%", strength * 100.0))
                                 .size(13.0)
-                                .color(tarot_ui::theme::SECONDARY),
+                                .color(kit::roles().secondary),
                         );
                     }
                     ui.add_space(8.0);
@@ -479,7 +487,7 @@ impl App for Radio {
                 kit::inset(ui, |ui| {
                     ui.label(
                         egui::RichText::new("Keep a station with the heart below.")
-                            .color(kit::MUTED),
+                            .color(kit::roles().page_muted),
                     )
                 });
             }

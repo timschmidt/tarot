@@ -7,41 +7,10 @@ use eframe::egui::{
     pos2, vec2,
 };
 use std::{sync::Arc, time::Duration};
-use tarot_ui::{access, theme};
-
-pub const PAGE: Color32 = theme::APP_SURFACE;
-pub const TEXT: Color32 = theme::APP_TEXT;
-pub const MUTED: Color32 = theme::MUTED_TEXT;
-pub const DIVIDER: Color32 = theme::DIVIDER;
-pub const LINK: Color32 = Color32::from_rgb(78, 121, 140);
-/// The call screens' dark page.
-pub const DARK_PAGE: Color32 = Color32::from_rgb(24, 45, 40);
-pub const ON_DARK: Color32 = theme::TEXT;
-const CHROME: [Color32; 2] = [
-    Color32::from_rgb(240, 240, 235),
-    Color32::from_rgb(183, 188, 181),
-];
-const ROW: [Color32; 2] = [
-    Color32::from_rgb(250, 250, 245),
-    Color32::from_rgb(229, 231, 222),
-];
-const ROW_PRESSED: Color32 = Color32::from_rgb(205, 216, 203);
-const SECTION: Color32 = Color32::from_rgb(187, 197, 182);
-const PILL: Color32 = Color32::from_rgb(40, 46, 48);
-const PILL_PRESSED: Color32 = Color32::from_rgb(64, 88, 84);
-const GREEN: [Color32; 2] = [
-    Color32::from_rgb(150, 190, 86),
-    Color32::from_rgb(52, 115, 61),
-];
-const RED: [Color32; 2] = [
-    Color32::from_rgb(222, 112, 93),
-    Color32::from_rgb(155, 48, 44),
-];
-const PLAIN: [Color32; 2] = [
-    Color32::from_rgb(250, 251, 248),
-    Color32::from_rgb(198, 204, 194),
-];
-const DARK: [Color32; 2] = [Color32::from_rgb(72, 77, 76), Color32::from_rgb(36, 43, 44)];
+use tarot_ui::{
+    access,
+    theme::{self, roles},
+};
 
 const HEADER: f32 = 48.0;
 const FOOTER: f32 = 56.0;
@@ -49,12 +18,12 @@ const FOOTER: f32 = 56.0;
 pub const TOUCH: f32 = 44.0;
 
 pub(super) fn light_surface(style: &mut egui::Style) {
-    style.visuals.override_text_color = Some(TEXT);
-    style.visuals.panel_fill = PAGE;
-    style.visuals.window_fill = PAGE;
-    style.visuals.extreme_bg_color = Color32::from_rgb(214, 220, 209);
-    style.visuals.text_cursor.stroke = Stroke::new(2.0_f32, LINK);
-    style.visuals.weak_text_color = Some(MUTED);
+    style.visuals.override_text_color = Some(roles().page_text);
+    style.visuals.panel_fill = roles().page;
+    style.visuals.window_fill = roles().page;
+    style.visuals.extreme_bg_color = roles().field_well;
+    style.visuals.text_cursor.stroke = Stroke::new(2.0_f32, roles().link);
+    style.visuals.weak_text_color = Some(roles().page_muted);
     style.spacing.item_spacing = vec2(8.0, 6.0);
     style.spacing.scroll = egui::style::ScrollStyle::floating();
     style.interaction.selectable_labels = false;
@@ -122,8 +91,8 @@ pub fn header(ctx: &Context, icon: TextureId, header: &Header) -> HeaderTouch {
         .show_separator_line(false)
         .show(ctx, |ui| {
             let rect = ui.max_rect();
-            shade(ui.painter(), rect, 0, CHROME, Color32::TRANSPARENT);
-            let edge = Stroke::new(1.0_f32, Color32::from_rgb(150, 157, 148));
+            shade(ui.painter(), rect, 0, roles().header, Color32::TRANSPARENT);
+            let edge = Stroke::new(1.0_f32, roles().header_edge);
             ui.painter()
                 .hline(rect.x_range(), rect.bottom() - 0.5, edge);
             let mut left = rect.left() + 8.0;
@@ -132,9 +101,9 @@ pub fn header(ctx: &Context, icon: TextureId, header: &Header) -> HeaderTouch {
                 let response = ui.interact(area, ui.id().with("back"), Sense::click());
                 named(&response, "Back");
                 let color = if response.is_pointer_button_down_on() {
-                    LINK
+                    roles().link
                 } else {
-                    TEXT
+                    roles().page_text
                 };
                 Glyph::Back.paint(ui.painter(), area.center(), 26.0, color);
                 touch.back = response.clicked();
@@ -148,7 +117,13 @@ pub fn header(ctx: &Context, icon: TextureId, header: &Header) -> HeaderTouch {
             }
             let mut right = rect.right() - 12.0;
             if let Some(action) = header.action {
-                let text = line(ui, action, theme::bold(ctx, 15.0), LINK, rect.width() * 0.4);
+                let text = line(
+                    ui,
+                    action,
+                    theme::bold(ctx, 15.0),
+                    roles().link,
+                    rect.width() * 0.4,
+                );
                 let area = Rect::from_min_max(
                     pos2(right - text.size().x - 12.0, rect.top()),
                     rect.right_bottom(),
@@ -157,10 +132,10 @@ pub fn header(ctx: &Context, icon: TextureId, header: &Header) -> HeaderTouch {
                 named(&response, action);
                 if response.is_pointer_button_down_on() {
                     ui.painter()
-                        .rect_filled(area.shrink2(vec2(2.0, 6.0)), 8.0, SECTION);
+                        .rect_filled(area.shrink2(vec2(2.0, 6.0)), 8.0, roles().section);
                 }
                 let at = pos2(right - text.size().x, rect.center().y - text.size().y / 2.0);
-                ui.painter().galley(at, text, LINK);
+                ui.painter().galley(at, text, roles().link);
                 touch.action = response.clicked();
                 right = area.left();
             }
@@ -168,12 +143,12 @@ pub fn header(ctx: &Context, icon: TextureId, header: &Header) -> HeaderTouch {
                 ui,
                 header.title,
                 FontId::proportional(22.0),
-                TEXT,
+                roles().page_text,
                 right - left,
             );
             let at = pos2(left, rect.center().y - title.size().y / 2.0);
             let area = Rect::from_min_size(at, title.size());
-            ui.painter().galley(at, title, TEXT);
+            ui.painter().galley(at, title, roles().page_text);
             access::text(ui, "title", area, header.title);
         });
     touch
@@ -242,8 +217,8 @@ pub fn footer(ctx: &Context, commands: &[Command]) -> Option<usize> {
         .show_separator_line(false)
         .show(ctx, |ui| {
             let rect = ui.max_rect();
-            shade(ui.painter(), rect, 0, CHROME, Color32::TRANSPARENT);
-            let edge = Stroke::new(1.0_f32, Color32::from_rgb(150, 157, 148));
+            shade(ui.painter(), rect, 0, roles().header, Color32::TRANSPARENT);
+            let edge = Stroke::new(1.0_f32, roles().header_edge);
             ui.painter().hline(rect.x_range(), rect.top() + 0.5, edge);
             touched = pill(ui, rect.center(), rect.width() - 16.0, commands);
         });
@@ -254,14 +229,8 @@ fn pill(ui: &mut Ui, center: Pos2, room: f32, commands: &[Command]) -> Option<us
     let count = commands.len() as f32;
     let width = (room / count).min(64.0);
     let rect = Rect::from_center_size(center, vec2(width * count, 40.0));
-    let edge = Color32::from_rgb(20, 24, 25);
-    shade(
-        ui.painter(),
-        rect,
-        18,
-        [Color32::from_rgb(62, 68, 69), PILL],
-        edge,
-    );
+    let edge = roles().pill_edge;
+    shade(ui.painter(), rect, 18, roles().pill, edge);
     let mut touched = None;
     for (index, command) in commands.iter().enumerate() {
         let cell = Rect::from_min_size(
@@ -282,18 +251,18 @@ fn pill(ui: &mut Ui, center: Pos2, room: f32, commands: &[Command]) -> Option<us
         }
         if response.is_pointer_button_down_on() {
             ui.painter()
-                .rect_filled(cell.shrink(2.0), 16.0, PILL_PRESSED);
+                .rect_filled(cell.shrink(2.0), 16.0, roles().pill_pressed);
         }
         let color = match (command.enabled, command.lit) {
-            (false, _) => Color32::from_rgb(104, 112, 108),
-            (_, true) => Color32::from_rgb(170, 206, 104),
-            _ => ON_DARK,
+            (false, _) => roles().pill_disabled,
+            (_, true) => roles().pill_lit,
+            _ => roles().pill_text,
         };
         command
             .glyph
             .paint(ui.painter(), cell.center(), 24.0, color);
         if index > 0 {
-            let line = Stroke::new(1.0_f32, Color32::from_rgb(24, 28, 29));
+            let line = Stroke::new(1.0_f32, roles().pill_line);
             ui.painter()
                 .vline(cell.left(), cell.y_range().shrink(6.0), line);
         }
@@ -317,7 +286,7 @@ pub fn tabs<T: Copy + PartialEq>(ctx: &Context, choices: &[(T, &str)], chosen: &
 pub fn tabs_inline<T: Copy + PartialEq>(ui: &mut Ui, choices: &[(T, &str)], chosen: &mut T) {
     let ctx = ui.ctx().clone();
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), TOUCH), Sense::hover());
-    ui.painter().rect_filled(rect, 0.0, SECTION);
+    ui.painter().rect_filled(rect, 0.0, roles().section);
     let width = rect.width() / choices.len() as f32;
     for (index, (value, label)) in choices.iter().enumerate() {
         let cell = Rect::from_min_size(
@@ -332,16 +301,20 @@ pub fn tabs_inline<T: Copy + PartialEq>(ui: &mut Ui, choices: &[(T, &str)], chos
             node.set_selected(selected);
         });
         if selected {
-            ui.painter().rect_filled(cell, 0.0, PAGE);
+            ui.painter().rect_filled(cell, 0.0, roles().page);
         } else if response.is_pointer_button_down_on() {
-            ui.painter().rect_filled(cell, 0.0, ROW_PRESSED);
+            ui.painter().rect_filled(cell, 0.0, roles().row_pressed);
         }
         let font = if selected {
             theme::bold(&ctx, 14.0)
         } else {
             FontId::proportional(14.0)
         };
-        let color = if selected { TEXT } else { MUTED };
+        let color = if selected {
+            roles().page_text
+        } else {
+            roles().page_muted
+        };
         ui.painter()
             .text(cell.center(), Align2::CENTER_CENTER, label, font, color);
         if response.clicked() {
@@ -353,7 +326,7 @@ pub fn tabs_inline<T: Copy + PartialEq>(ui: &mut Ui, choices: &[(T, &str)], chos
 /// The part of the window between the header and the footer.
 pub fn page<R>(ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::CentralPanel::default()
-        .frame(egui::Frame::NONE.fill(PAGE))
+        .frame(egui::Frame::NONE.fill(roles().page))
         .show(ctx, add)
         .inner
 }
@@ -385,12 +358,18 @@ pub fn inset<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 
 pub fn section(ui: &mut Ui, title: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
-    ui.painter().rect_filled(rect, 0.0, SECTION);
+    ui.painter().rect_filled(rect, 0.0, roles().section);
     access::text(ui, title, rect, title);
     let font = theme::bold(ui.ctx(), 12.0);
-    let text = line(ui, &title.to_uppercase(), font, MUTED, rect.width() - 24.0);
+    let text = line(
+        ui,
+        &title.to_uppercase(),
+        font,
+        roles().page_muted,
+        rect.width() - 24.0,
+    );
     let at = pos2(rect.left() + 12.0, rect.center().y - text.size().y / 2.0);
-    ui.painter().galley(at, text, MUTED);
+    ui.painter().galley(at, text, roles().page_muted);
 }
 
 pub enum Leading<'a> {
@@ -492,27 +471,27 @@ impl<'a> Row<'a> {
             return touch;
         }
         let ctx = ui.ctx().clone();
-        shade(ui.painter(), rect, 0, ROW, Color32::TRANSPARENT);
+        shade(ui.painter(), rect, 0, roles().row, Color32::TRANSPARENT);
         if touch.response.is_pointer_button_down_on() {
-            ui.painter().rect_filled(body, 0.0, ROW_PRESSED);
+            ui.painter().rect_filled(body, 0.0, roles().row_pressed);
         }
         ui.painter().hline(
             rect.x_range(),
             rect.bottom() - 0.5,
-            Stroke::new(1.0_f32, DIVIDER),
+            Stroke::new(1.0_f32, roles().divider),
         );
         let mut left = rect.left() + 12.0;
         if self.marked {
             ui.painter()
-                .circle_filled(pos2(left - 4.0, rect.center().y), 3.0, LINK);
+                .circle_filled(pos2(left - 4.0, rect.center().y), 3.0, roles().link);
             left += 4.0;
         }
         match self.leading {
             Some(Leading::Glyph(glyph)) => {
                 let color = if self.warning {
-                    theme::DESTRUCTIVE
+                    roles().destructive
                 } else {
-                    MUTED
+                    roles().page_muted
                 };
                 glyph.paint(
                     ui.painter(),
@@ -536,7 +515,7 @@ impl<'a> Row<'a> {
                 ui,
                 detail,
                 FontId::proportional(13.0),
-                MUTED,
+                roles().page_muted,
                 body.width() * 0.45,
             );
             right -= text.size().x;
@@ -545,7 +524,8 @@ impl<'a> Row<'a> {
             } else {
                 rect.center().y - text.size().y / 2.0
             };
-            ui.painter().galley(pos2(right, y), text, MUTED);
+            ui.painter()
+                .galley(pos2(right, y), text, roles().page_muted);
             right -= 8.0;
         }
         let font = if self.strong {
@@ -554,18 +534,24 @@ impl<'a> Row<'a> {
             FontId::proportional(17.0)
         };
         let color = if self.warning {
-            theme::DESTRUCTIVE
+            roles().destructive
         } else {
-            TEXT
+            roles().page_text
         };
         let title = line(ui, self.title, font, color, right - left);
         if let Some(subtitle) = self.subtitle {
             ui.painter()
                 .galley(pos2(left, rect.top() + 7.0), title, color);
             let end = body.right() - if self.command.is_some() { 4.0 } else { 12.0 };
-            let text = line(ui, subtitle, FontId::proportional(13.5), MUTED, end - left);
+            let text = line(
+                ui,
+                subtitle,
+                FontId::proportional(13.5),
+                roles().page_muted,
+                end - left,
+            );
             ui.painter()
-                .galley(pos2(left, rect.top() + 31.0), text, MUTED);
+                .galley(pos2(left, rect.top() + 31.0), text, roles().page_muted);
         } else {
             let at = pos2(left, rect.center().y - title.size().y / 2.0);
             ui.painter().galley(at, title, color);
@@ -576,7 +562,11 @@ impl<'a> Row<'a> {
             named(&response, name);
             access::name(&response, &format!("{name}: {}", self.title));
             let down = response.is_pointer_button_down_on();
-            let color = if down { LINK } else { MUTED };
+            let color = if down {
+                roles().link
+            } else {
+                roles().page_muted
+            };
             glyph.paint(ui.painter(), area.center(), 24.0, color);
             touch.command = response.clicked();
         }
@@ -600,12 +590,12 @@ pub fn picture_or_glyph(
             egui::epaint::RectShape::filled(area, CornerRadius::same(radius), Color32::WHITE);
         painter.add(shape.with_texture(picture.id(), uv));
     } else {
-        painter.rect_filled(area, radius, Color32::from_rgb(98, 124, 108));
+        painter.rect_filled(area, radius, roles().picture);
         glyph.paint(
             painter,
             area.center(),
             area.width() * 0.55,
-            Color32::from_rgb(190, 203, 178),
+            roles().picture_glyph,
         );
     }
 }
@@ -621,10 +611,10 @@ pub enum Tone {
 impl Tone {
     fn look(self) -> ([Color32; 2], Color32, Color32) {
         match self {
-            Self::Plain => (PLAIN, TEXT, Color32::from_rgb(150, 157, 148)),
-            Self::Dark => (DARK, ON_DARK, Color32::from_rgb(100, 110, 106)),
-            Self::Go => (GREEN, Color32::WHITE, Color32::from_rgb(150, 190, 120)),
-            Self::Stop => (RED, Color32::WHITE, Color32::from_rgb(214, 130, 116)),
+            Self::Plain => (roles().plain, roles().plain_text, roles().plain_edge),
+            Self::Dark => (roles().dark, roles().dark_text, roles().dark_edge),
+            Self::Go => (roles().go, roles().action_text, roles().go_edge),
+            Self::Stop => (roles().stop, roles().action_text, roles().stop_edge),
         }
     }
 }
@@ -690,12 +680,12 @@ fn text_field(
     secret: bool,
 ) -> Response {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
-    let fill = Color32::from_rgb(208, 215, 202);
+    let fill = roles().field;
     ui.painter().rect(
         rect,
         18,
         fill,
-        Stroke::new(1.0_f32, SECTION),
+        Stroke::new(1.0_f32, roles().section),
         StrokeKind::Inside,
     );
     let mut inner = rect.shrink2(vec2(14.0, 4.0));
@@ -704,7 +694,7 @@ fn text_field(
             ui.painter(),
             pos2(inner.left() + 8.0, rect.center().y),
             20.0,
-            MUTED,
+            roles().page_muted,
         );
         inner.min.x += 26.0;
     }
@@ -713,7 +703,7 @@ fn text_field(
         let clear = ui.interact(area, ui.id().with((hint, "clear")), Sense::click());
         named(&clear, "Clear");
         access::name(&clear, &format!("Clear {hint}"));
-        Glyph::Close.paint(ui.painter(), area.center(), 16.0, MUTED);
+        Glyph::Close.paint(ui.painter(), area.center(), 16.0, roles().page_muted);
         inner.max.x = area.left();
         if clear.clicked() {
             text.clear();
@@ -721,7 +711,7 @@ fn text_field(
     }
     let edit = egui::TextEdit::singleline(text)
         .id_salt(hint)
-        .hint_text(egui::RichText::new(hint).color(MUTED))
+        .hint_text(egui::RichText::new(hint).color(roles().page_muted))
         .font(FontId::proportional(17.0))
         .frame(false)
         .vertical_align(egui::Align::Center)
@@ -740,17 +730,16 @@ pub fn empty(ui: &mut Ui, glyph: Glyph, title: &str, text: &str) {
     ui.vertical_centered(|ui| {
         ui.add_space((ui.available_height() * 0.22).min(120.0));
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(72.0), Sense::hover());
-        glyph.paint(
-            ui.painter(),
-            rect.center(),
-            64.0,
-            Color32::from_rgb(160, 174, 156),
-        );
+        glyph.paint(ui.painter(), rect.center(), 64.0, roles().empty_glyph);
         ui.add_space(8.0);
         ui.label(egui::RichText::new(title).size(20.0));
         ui.add_space(4.0);
         ui.set_max_width(270.0);
-        ui.label(egui::RichText::new(text).size(14.5).color(MUTED));
+        ui.label(
+            egui::RichText::new(text)
+                .size(14.5)
+                .color(roles().page_muted),
+        );
     });
 }
 
@@ -778,18 +767,22 @@ pub fn track(ui: &mut Ui, id: impl std::hash::Hash, at: f32, dark: bool) -> (f32
     });
     let knob = pos2(bar.left() + bar.width() * shown, bar.center().y);
     let rest = if dark {
-        Color32::from_rgb(58, 82, 75)
+        roles().dark_track
     } else {
-        SECTION
+        roles().section
     };
     ui.painter().rect_filled(bar, 3.0, rest);
     ui.painter().rect_filled(
         Rect::from_min_max(bar.min, pos2(knob.x, bar.max.y)),
         3.0,
-        LINK,
+        roles().link,
     );
-    ui.painter()
-        .circle(knob, 9.0, Color32::WHITE, Stroke::new(1.0_f32, MUTED));
+    ui.painter().circle(
+        knob,
+        9.0,
+        Color32::WHITE,
+        Stroke::new(1.0_f32, roles().page_muted),
+    );
     let released = response.clicked() || response.drag_stopped();
     (shown, touched.filter(|_| released).or(asked))
 }
@@ -817,7 +810,7 @@ pub fn confirm(ctx: &Context, question: &str, text: &str, yes: &str) -> Option<b
     let modal = egui::Modal::new(Id::new("kit-confirm"))
         .frame(
             egui::Frame::NONE
-                .fill(PAGE)
+                .fill(roles().page)
                 .corner_radius(12)
                 .inner_margin(16),
         )
@@ -825,7 +818,11 @@ pub fn confirm(ctx: &Context, question: &str, text: &str, yes: &str) -> Option<b
             ui.set_width(250.0_f32.min(ctx.content_rect().width() - 64.0));
             ui.label(egui::RichText::new(question).size(19.0));
             if !text.is_empty() {
-                ui.label(egui::RichText::new(text).size(14.5).color(MUTED));
+                ui.label(
+                    egui::RichText::new(text)
+                        .size(14.5)
+                        .color(roles().page_muted),
+                );
             }
             ui.add_space(8.0);
             let yes = button(ui, yes, Tone::Stop).clicked();
@@ -842,7 +839,7 @@ pub fn notice(ctx: &Context, text: impl Into<String>) {
     ctx.request_repaint();
 }
 
-pub(super) fn show_notice(ctx: &Context) {
+pub(crate) fn show_notice(ctx: &Context) {
     let id = Id::new("kit-notice");
     let Some((text, until)) = ctx.data(|data| data.get_temp::<(String, f64)>(id)) else {
         return;
@@ -860,12 +857,12 @@ pub(super) fn show_notice(ctx: &Context) {
         .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -FOOTER - 10.0))
         .show(ctx, |ui| {
             egui::Frame::NONE
-                .fill(PILL)
+                .fill(roles().pill[1])
                 .corner_radius(12)
                 .inner_margin(egui::Margin::symmetric(14, 10))
                 .show(ui, |ui| {
                     ui.set_max_width(ctx.content_rect().width() - 60.0);
-                    let said = ui.label(egui::RichText::new(text).size(14.5).color(ON_DARK));
+                    let said = ui.label(egui::RichText::new(text).size(14.5).color(roles().text));
                     access::describe(&said, |node| node.set_live(Live::Polite));
                 });
         });

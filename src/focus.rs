@@ -74,7 +74,7 @@ impl RenderGeometry {
         })
     }
 
-    fn factor(self) -> f64 {
+    pub fn factor(self) -> f64 {
         (f64::from(self.target.size.w) / f64::from(self.reference.size.w))
             .min(f64::from(self.target.size.h) / f64::from(self.reference.size.h))
     }
@@ -304,7 +304,7 @@ pub struct SurfacePlacement {
 }
 
 impl SurfaceFocus {
-    fn position(
+    pub fn position(
         &self,
         data: &Compositor,
         global: Point<f64, Logical>,

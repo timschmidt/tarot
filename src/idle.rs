@@ -76,7 +76,7 @@ impl IdleInhibitHandler for Compositor {
 delegate_idle_inhibit!(Compositor);
 
 impl Compositor {
-    fn visible_idle_inhibitor(&mut self) -> bool {
+    pub fn visible_idle_inhibitor(&mut self) -> bool {
         if self.protected() || self.idle.seat_inactive {
             return false;
         }
@@ -146,6 +146,7 @@ impl Compositor {
         &mut self,
         handle: &LoopHandle<'static, CalloopData>,
     ) -> anyhow::Result<()> {
+        self.schedule_idle_notify(handle)?;
         let deadline = self
             .idle
             .policy
@@ -183,6 +184,7 @@ impl Compositor {
         Ok(())
     }
     pub fn idle_activity(&mut self) {
+        self.idle_notify.activity(self.start_time.elapsed());
         let before = self.idle.barrier();
         if let Some(policy) = &mut self.idle.policy {
             policy.activity(self.start_time.elapsed());
@@ -218,9 +220,6 @@ impl Compositor {
         use smithay::backend::input::{
             ButtonState, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent, TouchEvent,
         };
-        if self.idle.policy.is_none() {
-            return false;
-        }
         let consume = self.idle.dark();
         let pointer_fresh = self.pointer_buttons.is_empty()
             || self

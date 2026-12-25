@@ -1,5 +1,5 @@
 //! Playback controls show the server's observed volume and mute state.
-use egui::{Color32, Vec2};
+use egui::Vec2;
 use tarot_core::{Command, Layout, ShellModel, audio::UiAction};
 
 pub fn show_key_feedback(
@@ -19,7 +19,7 @@ pub fn show_key_feedback(
                 egui::Sense::click(),
             );
             let p = ui.painter().with_clip_rect(rect);
-            p.rect_filled(rect, 12.0, Color32::from_rgb(30, 39, 44));
+            p.rect_filled(rect, 12.0, crate::theme::roles().volume);
             let title = match feedback.percent {
                 None => "Audio unavailable".to_owned(),
                 Some(_) if feedback.failed => "Volume change failed".to_owned(),
@@ -41,23 +41,23 @@ pub fn show_key_feedback(
                 egui::Align2::CENTER_CENTER,
                 title,
                 egui::FontId::proportional(16.0),
-                Color32::WHITE,
+                crate::theme::roles().bright,
             );
             if let Some(percent) = feedback.percent {
                 let bar = egui::Rect::from_min_size(
                     rect.left_bottom() + egui::vec2(14.0, -18.0),
                     egui::vec2((rect.width() - 28.0).max(1.0), 5.0),
                 );
-                p.rect_filled(bar, 3.0, crate::theme::TRACK);
+                p.rect_filled(bar, 3.0, crate::theme::roles().track);
                 let mut filled = bar;
                 filled.max.x = filled.min.x + filled.width() * (percent.min(100) as f32 / 100.0);
                 p.rect_filled(
                     filled,
                     3.0,
                     if feedback.muted {
-                        Color32::GRAY
+                        crate::theme::roles().level_idle
                     } else {
-                        crate::theme::FOCUS
+                        crate::theme::roles().focus
                     },
                 );
             }
@@ -70,10 +70,10 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, _layout: Layout, commands: &m
         ui.label("System services are disabled for this session.");
     }
     if let Some(error) = &audio.error {
-        ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+        ui.colored_label(crate::theme::roles().error, error);
     }
     if let Some(error) = &audio.action_error {
-        ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+        ui.colored_label(crate::theme::roles().error, error);
     }
     if audio.pending.is_some() {
         ui.label("Changing audio…");
@@ -378,6 +378,6 @@ fn feedback(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
         .into_iter()
         .flatten()
     {
-        ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+        ui.colored_label(crate::theme::roles().error, error);
     }
 }

@@ -5,7 +5,7 @@ use super::{
     Action,
     finger::{Finger, SLIP},
 };
-use egui::{Color32, Event, PointerButton, Pos2, Rect, Stroke, pos2, vec2};
+use egui::{Event, PointerButton, Pos2, Rect, Stroke, pos2, vec2};
 use tarot_swipe::{Keys, english, recognize};
 
 /// The suggestion row above the keys. It is always there, so the keys never
@@ -220,7 +220,7 @@ impl Swipe {
                 egui::Align2::LEFT_CENTER,
                 label,
                 egui::FontId::proportional(12.0),
-                crate::theme::APP_TEXT,
+                crate::theme::roles().key_text,
             );
             return;
         }
@@ -241,29 +241,31 @@ impl Swipe {
             });
             if response.is_pointer_button_down_on() {
                 ui.painter()
-                    .rect_filled(cell.shrink(2.0), 5.0, super::KEY_PRESSED);
+                    .rect_filled(cell.shrink(2.0), 5.0, crate::theme::roles().key_pressed);
             }
             let current = self.word.as_ref() == Some(offer);
             let font = egui::FontId::proportional(if current { 17.0 } else { 15.0 });
-            let text = ui
-                .painter()
-                .layout_no_wrap(offer.clone(), font, crate::theme::APP_TEXT);
+            let text =
+                ui.painter()
+                    .layout_no_wrap(offer.clone(), font, crate::theme::roles().key_text);
             let at = cell.center() - text.size() * 0.5;
-            ui.painter()
-                .with_clip_rect(cell)
-                .galley(at, text.clone(), crate::theme::APP_TEXT);
+            ui.painter().with_clip_rect(cell).galley(
+                at,
+                text.clone(),
+                crate::theme::roles().key_text,
+            );
             if current {
                 ui.painter().hline(
                     (at.x)..=(at.x + text.size().x),
                     at.y + text.size().y + 1.0,
-                    Stroke::new(1.5_f32, crate::theme::APP_TEXT),
+                    Stroke::new(1.5_f32, crate::theme::roles().key_text),
                 );
             }
             if index > 0 {
                 ui.painter().vline(
                     cell.left(),
                     (cell.top() + 7.0)..=(cell.bottom() - 7.0),
-                    Stroke::new(1.0_f32, super::EDGE),
+                    Stroke::new(1.0_f32, crate::theme::roles().key_edge),
                 );
             }
             if finger.pressed(&response) {
@@ -283,7 +285,9 @@ impl Swipe {
         let recent = &self.path[self.path.len().saturating_sub(48)..];
         for (index, pair) in recent.windows(2).enumerate() {
             let age = (index + 1) as f32 / recent.len() as f32;
-            let color = Color32::from_rgb(38, 92, 99).gamma_multiply(0.2 + 0.7 * age);
+            let color = crate::theme::roles()
+                .key_trail
+                .gamma_multiply(0.2 + 0.7 * age);
             painter.line_segment([pair[0], pair[1]], Stroke::new(2.0 + 3.0 * age, color));
         }
     }

@@ -175,7 +175,7 @@ impl Music {
     fn front(&mut self, ctx: &egui::Context) {
         if let Some(search) = &mut self.search {
             egui::TopBottomPanel::top("search")
-                .frame(egui::Frame::NONE.fill(kit::PAGE))
+                .frame(egui::Frame::NONE.fill(kit::roles().page))
                 .show(ctx, |ui| {
                     kit::inset(ui, |ui| {
                         let field = kit::field(ui, search, "Search music", Some(Glyph::Search));

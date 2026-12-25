@@ -166,15 +166,15 @@ pub enum News {
     Closed,
 }
 
-/// Whether a signal from the modem's service is a reason to look. A modem also
-/// tells its signal strength every few seconds, and lists that did not change.
+/// Whether a signal that `listen` asked for is a reason to look: the modem's own
+/// properties include its signal strength.
 fn worth_a_look(message: &zbus::Message) -> bool {
     let header = message.header();
-    if header
-        .member()
-        .is_none_or(|member| member != "PropertiesChanged")
-    {
-        return true;
+    match header.member().map(|member| member.as_str()) {
+        Some("PropertiesChanged") => {}
+        // The bus greets each connection with its name.
+        Some("NameAcquired") => return false,
+        _ => return true,
     }
     let body = message.body();
     let Ok((_, changed, gone)) = body.deserialize::<(&str, HashMap<&str, Value>, Vec<&str>)>()
@@ -204,31 +204,51 @@ impl Modem {
 
     /// Hear of changes for as long as `tell` says true. One bus connection serves
     /// this for as long as it lives, also while the modem's service is away.
-    pub fn listen(&self, tell: impl Fn(News) -> bool + Clone + Send + 'static) -> Result<()> {
-        let modem = zbus::MatchRule::builder()
-            .msg_type(zbus::message::Type::Signal)
-            .sender(SERVICE)?
-            .build();
-        let owner = zbus::MatchRule::builder()
-            .msg_type(zbus::message::Type::Signal)
-            .sender("org.freedesktop.DBus")?
-            .interface("org.freedesktop.DBus")?
-            .member("NameOwnerChanged")?
-            .add_arg(SERVICE)?
-            .build();
-        for rule in [modem, owner] {
-            let messages = MessageIterator::for_match_rule(rule, &self.bus, Some(64))?;
-            let tell = tell.clone();
-            std::thread::spawn(move || {
-                for message in messages {
-                    let Ok(message) = message else { break };
-                    if worth_a_look(&message) && !tell(News::Changed) {
-                        return;
-                    }
-                }
-                tell(News::Closed);
-            });
+    pub fn listen(&self, tell: impl Fn(News) -> bool + Send + 'static) -> Result<()> {
+        // The bus sorts out what is asked for here, so that nobody wakes for the rest:
+        // a modem tells its signal strength every few seconds, and some repeat lists
+        // that did not change.
+        let mut rules = vec![format!(
+            "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{SERVICE}'"
+        )];
+        for interface in [
+            "org.freedesktop.DBus.ObjectManager",
+            MODEM,
+            VOICE,
+            MESSAGING,
+            CALL,
+            SMS,
+        ] {
+            rules.push(format!(
+                "type='signal',sender='{SERVICE}',interface='{interface}'"
+            ));
         }
+        for interface in [MODEM, NETWORK, CALL, SMS] {
+            rules.push(format!(
+                "type='signal',sender='{SERVICE}',member='PropertiesChanged',arg0='{interface}'"
+            ));
+        }
+        let messages = MessageIterator::from(&self.bus);
+        for rule in &rules {
+            self.bus.call_method(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                Some("org.freedesktop.DBus"),
+                "AddMatch",
+                &(rule.as_str(),),
+            )?;
+        }
+        std::thread::spawn(move || {
+            for message in messages {
+                let Ok(message) = message else { break };
+                // Answers to this connection's own questions come by here too.
+                let signal = message.message_type() == zbus::message::Type::Signal;
+                if signal && worth_a_look(&message) && !tell(News::Changed) {
+                    return;
+                }
+            }
+            tell(News::Closed);
+        });
         Ok(())
     }
 

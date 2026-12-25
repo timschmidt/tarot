@@ -11,6 +11,8 @@ mod buttons_lights;
 mod card_renderer;
 mod clock;
 mod control;
+mod control_touch;
+mod drag;
 #[cfg(feature = "drm")]
 mod drm;
 mod ear;
@@ -23,6 +25,7 @@ mod handlers;
 mod hardware;
 mod icons;
 mod idle;
+mod idle_notify;
 mod input;
 mod input_method_process;
 mod keyboard;
@@ -36,6 +39,7 @@ mod pixel_element;
 mod popups;
 mod power;
 mod preferences;
+mod protocols;
 mod recovery;
 mod renderer;
 mod sensors;
@@ -46,6 +50,7 @@ mod state;
 mod text;
 mod window_state;
 mod winit;
+mod xwayland;
 
 use anyhow::{Context, Result};
 use clap::Parser;
@@ -127,6 +132,9 @@ pub struct Options {
     /// Publish this session's display details to its explicitly private D-Bus activation environment.
     #[arg(long)]
     publish_session_environment: bool,
+    /// Offer X11 to programs, if xwayland-satellite and Xwayland are installed.
+    #[arg(long)]
+    xwayland: bool,
     /// Start the desktop's autostart entries that are meant for Tarot.
     #[arg(long, requires = "publish_session_environment")]
     autostart: bool,
@@ -365,6 +373,10 @@ fn main() -> Result<()> {
     };
     #[cfg(not(feature = "drm"))]
     let backend = Backend::Nested(winit::init(&mut event_loop, &mut data, &options)?);
+    // Before anything can start a program, which needs the display's name.
+    if options.xwayland {
+        xwayland::enable(&mut data.state, event_loop.handle());
+    }
     if options.publish_session_environment && !options.notifications {
         apps::publish_activation_environment(&data.state.socket_name)?;
     }
@@ -556,7 +568,8 @@ fn main() -> Result<()> {
     }
 
     if let Some((program, arguments)) = options.client.split_first() {
-        let child = std::process::Command::new(program)
+        let mut command = std::process::Command::new(program);
+        command
             .args(arguments)
             .env("WAYLAND_DISPLAY", &data.state.socket_name)
             .env("GDK_BACKEND", "wayland")
@@ -564,8 +577,9 @@ fn main() -> Result<()> {
             .env("XDG_CURRENT_DESKTOP", "Tarot")
             .env("XDG_SESSION_DESKTOP", "tarot")
             .env("XDG_SESSION_TYPE", "wayland")
-            .env_remove("DISPLAY")
-            .stdin(std::process::Stdio::null())
+            .stdin(std::process::Stdio::null());
+        xwayland::set_environment(&mut command);
+        let child = command
             .spawn()
             .with_context(|| format!("launching client {program}"))?;
         if let Some(sender) = &data.state.app_events {
@@ -583,6 +597,8 @@ fn main() -> Result<()> {
         data.state.sync_app_menu();
         data.state.hardware_tick();
         data.state.idle_tick();
+        data.state.idle_notify_tick();
+        data.state.drag_tick();
         // The panel may have just gone off or on, which the lights follow.
         data.state.refresh_lights();
         if let Err(error) = data.state.schedule_hardware(&handle) {

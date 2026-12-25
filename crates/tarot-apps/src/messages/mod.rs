@@ -10,7 +10,7 @@ use crate::{
         same_number,
     },
 };
-use eframe::egui::{self, Align, Color32, Layout, Stroke, vec2};
+use eframe::egui::{self, Align, Layout, Stroke, vec2};
 use std::collections::BTreeMap;
 
 pub static IDENTITY: Identity = Identity {
@@ -302,7 +302,7 @@ impl Messages {
         egui::TopBottomPanel::bottom("write")
             .frame(
                 egui::Frame::NONE
-                    .fill(kit::PAGE)
+                    .fill(kit::roles().page)
                     .inner_margin(egui::Margin::symmetric(8, 6)),
             )
             .show(ctx, |ui| {
@@ -315,7 +315,7 @@ impl Messages {
                     ui.label(
                         egui::RichText::new(format!("Goes out as {parts} texts"))
                             .size(12.0)
-                            .color(kit::MUTED),
+                            .color(kit::roles().page_muted),
                     );
                 }
                 ui.horizontal(|ui| {
@@ -339,7 +339,7 @@ impl Messages {
         let now = jiff::Zoned::now();
         let mut again = None;
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(kit::PAGE).inner_margin(10))
+            .frame(egui::Frame::NONE.fill(kit::roles().page).inner_margin(10))
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .stick_to_bottom(true)
@@ -354,7 +354,7 @@ impl Messages {
                                     ui.label(
                                         egui::RichText::new(kit::day(message.at, &now))
                                             .size(13.0)
-                                            .color(kit::MUTED),
+                                            .color(kit::roles().page_muted),
                                     )
                                 });
                             }
@@ -373,7 +373,7 @@ impl Messages {
         self.chats.look();
         let mut chosen = None;
         egui::TopBottomPanel::top("to")
-            .frame(egui::Frame::NONE.fill(kit::PAGE))
+            .frame(egui::Frame::NONE.fill(kit::roles().page))
             .show(ctx, |ui| {
                 kit::inset(ui, |ui| {
                     kit::field(ui, &mut to, "Name or number", Some(Glyph::Person));
@@ -472,7 +472,7 @@ impl Messages {
             };
             if let Some(words) = words {
                 kit::inset(ui, |ui| {
-                    ui.label(egui::RichText::new(words).color(kit::MUTED))
+                    ui.label(egui::RichText::new(words).color(kit::roles().page_muted))
                 });
             }
             for account in accounts {
@@ -514,7 +514,7 @@ impl Messages {
                     .clone()
                     .unwrap_or_else(|| "Chat is starting…".into());
                 kit::inset(ui, |ui| {
-                    ui.label(egui::RichText::new(words).color(kit::MUTED))
+                    ui.label(egui::RichText::new(words).color(kit::roles().page_muted))
                 });
             }
             for (id, name) in &protocols {
@@ -569,15 +569,9 @@ fn bubble(ui: &mut egui::Ui, message: &Message, now: &jiff::Zoned) -> bool {
     let mut again = false;
     let outgoing = message.outgoing;
     let (fill, edge) = if outgoing {
-        (
-            Color32::from_rgb(208, 223, 186),
-            Color32::from_rgb(176, 196, 150),
-        )
+        (kit::roles().sent, kit::roles().sent_edge)
     } else {
-        (
-            Color32::from_rgb(250, 250, 245),
-            Color32::from_rgb(214, 219, 207),
-        )
+        (kit::roles().received, kit::roles().received_edge)
     };
     let layout = if outgoing {
         Layout::right_to_left(Align::Min)
@@ -611,9 +605,9 @@ fn bubble(ui: &mut egui::Ui, message: &Message, now: &jiff::Zoned) -> bool {
                     Fate::Unknown => under += " · may not have been sent",
                 }
                 let color = if fate_is_lost(fate) {
-                    tarot_ui::theme::DESTRUCTIVE
+                    kit::roles().destructive
                 } else {
-                    kit::MUTED
+                    kit::roles().page_muted
                 };
                 ui.label(egui::RichText::new(under).size(12.0).color(color));
             });

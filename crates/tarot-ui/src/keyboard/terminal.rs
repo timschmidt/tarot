@@ -36,12 +36,21 @@ struct Selection {
 #[derive(Clone, Default)]
 pub struct Controls {
     selection: Selection,
+    /// For an X11 program, which may be of any kind.
+    desktop: bool,
     frame_start: Option<(u64, Selection)>,
 }
 
 impl Controls {
     pub fn reset(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            desktop: self.desktop,
+            ..Self::default()
+        };
+    }
+
+    pub fn set_desktop(&mut self, desktop: bool) {
+        self.desktop = desktop;
     }
 
     pub fn take_modifiers(&mut self) -> Modifiers {
@@ -60,6 +69,8 @@ impl Controls {
     pub fn label(&self) -> &'static str {
         if self.selection.unsupported {
             "ASCII shortcuts only"
+        } else if self.desktop {
+            "English"
         } else {
             "English · terminal"
         }

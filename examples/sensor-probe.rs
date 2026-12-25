@@ -149,7 +149,7 @@ fn main() -> Result<()> {
                     data.deny = v;
                 }
                 if let Some(v) = value["delay"].as_u64() {
-                    data.delay = v.min(5000);
+                    data.delay = v.min(12000);
                 }
                 drop(data);
                 connection.emit_signal(

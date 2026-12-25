@@ -5,13 +5,14 @@ use wayland_server::{
     protocol::{
         wl_data_device::{self, WlDataDevice},
         wl_seat::WlSeat,
+        wl_surface::WlSurface,
     },
     Client, DataInit, Dispatch, DisplayHandle, Resource,
 };
 
 use crate::{
     input::{pointer::Focus, Seat, SeatHandler},
-    utils::Serial,
+    utils::{Logical, Point, Serial},
     wayland::{
         compositor,
         seat::WaylandFocus,
@@ -34,6 +35,11 @@ pub const DND_ICON_ROLE: &str = "dnd_icon";
 #[derive(Debug)]
 pub struct DataDeviceUserData {
     pub(crate) wl_seat: WlSeat,
+}
+
+/// A drag may only start from the press its own client received: serials can be guessed.
+fn grabbed_by<F: WaylandFocus>(focus: Option<&(F, Point<f64, Logical>)>, origin: &WlSurface) -> bool {
+    focus.is_some_and(|(focus, _)| focus.same_client_as(&origin.id()))
 }
 
 impl<D> Dispatch<WlDataDevice, DataDeviceUserData, D> for DataDeviceState
@@ -72,7 +78,9 @@ where
             } => {
                 let serial = Serial::from(serial);
                 if let Some(pointer) = seat.get_pointer() {
-                    if pointer.has_grab(serial) {
+                    if pointer.has_grab(serial)
+                        && grabbed_by(pointer.grab_start_data().and_then(|start| start.focus).as_ref(), &origin)
+                    {
                         if let Some(ref icon) = icon {
                             if compositor::give_role(icon, DND_ICON_ROLE).is_err() {
                                 resource.post_error(
@@ -95,7 +103,9 @@ where
                     }
                 }
                 if let Some(touch) = seat.get_touch() {
-                    if touch.has_grab(serial) {
+                    if touch.has_grab(serial)
+                        && grabbed_by(touch.grab_start_data().and_then(|start| start.focus).as_ref(), &origin)
+                    {
                         if let Some(ref icon) = icon {
                             if compositor::give_role(icon, DND_ICON_ROLE).is_err() {
                                 resource.post_error(

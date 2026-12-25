@@ -34,16 +34,36 @@ A failing input is written to `fuzz/artifacts`. After fixing the bug, add it to
 Replays that take `--xvfb` start their own X server. Run the others through
 `tests/with_xvfb.py --xvfb PATH --log FILE -- python3 tests/NAME.py ...`.
 
+- `xwayland_replay.py`: X11 programs as cards, with the real Xwayland and
+  xwayland-satellite: titles, a menu, a dialog, typing, the clipboard, closing, a
+  crash, the lock and stopping when unused. See [X11 programs](X11_APPS.md).
 - `device_geometry_replay.py`: the locker in every orientation and the shell's
   views at each supported phone's panel size and scale.
 - `accessibility_replay.py`: the session used through AT-SPI alone, and what a locked
   one keeps to itself; see [Accessibility](ACCESSIBILITY.md). It needs `at-spi2-core`,
   its Python bindings and `gcc`.
 - `swipe_replay.py`: [gesture typing](GESTURE_TYPING.md) into a real client.
+- `drag_replay.py`: [drag and drop](DRAG_AND_DROP.md) within and between real GTK 4
+  windows, by touch and mouse, and every way to end it.
+- `idle_notify_replay.py`: [idle notification](APPLICATION_COMPATIBILITY.md#idle-notification),
+  under the lock too, and that it wakes nobody.
+- `minimum_size_replay.py`: [windows that cannot be as small as a
+  card](APPLICATION_COMPATIBILITY.md#windows-that-cannot-be-as-small-as-a-card), with their menus.
+- `protocols_replay.py`: who may come forward, dialogs of another app, primary selection
+  and Qt's title bars. It needs GTK 4 and Qt 6 for Python.
+- `firefox_keys_replay.py`: Firefox gets [every key](KEYBOARD_CONTEXT.md#enabled-again-under-a-held-key)
+  that is pressed while it enables its field again. It uses a new profile and no network.
 - `client_churn_replay.py`: the compositor's memory and descriptors stay level
   while 160 windows, each with a keyboard, come and go.
 
-These can check another build. For a live session under AddressSanitizer:
+- `sensor_replay.py`, `proximity_replay.py` and `airplane_replay.py`: rotation, the
+  screen at an ear during a call, and all radios off, against stand-in services on a
+  private bus.
+
+The control socket takes `touch` with `phase`, `slot`, `x` and `y`, because a private X
+display has no touchscreen. It is refused while the session is locked.
+
+Each of these can check another build. For a live session under AddressSanitizer:
 
 ```sh
 CARGO_TARGET_DIR=target/asan RUSTFLAGS=-Zsanitizer=address \
@@ -70,3 +90,14 @@ app, swipes and taps a command in the terminal, rotates, cycles the panel with t
 other `phone_*.py` files belong to the PinePhone Pro evidence runs, except for
 `tests/phone_android_replay.py`. That one installs the small app that is built beside
 the Android image and [uses it as a person would](LEPTON.md#checks).
+
+Stand-in services answer at once; real ones may not. The Jelly Star's sensor hub needs 3
+seconds for a first proximity reading, which only a run on the phone showed.
+
+## For every change
+
+[check.yml](../.github/workflows/check.yml) runs formatting, clippy, the
+[licence list](LICENCES.md), all unit tests, the oldest supported Rust with the phone's
+display path, and nested replays. All jobs were first tried in an Ubuntu 24.04
+container. The replays must run as an ordinary user: Tarot refuses stand-in system
+services that belong to root.

@@ -6,8 +6,6 @@ use tarot_core::{
     notifications::{Notification, Surface, UiAction},
 };
 
-const MATERIAL: Color32 = Color32::from_rgb(24, 32, 36);
-
 /// A sideways swipe, as in packet 05/06 (no dismiss buttons): returns the
 /// row's current offset, whether it was tapped, and whether a swipe past 35% of
 /// its width was released.
@@ -102,8 +100,7 @@ fn swipe_events(
 /// Packet 06's dashboard row: a dark vertical gradient with a hairline below.
 fn row_material(rect: Rect) -> egui::Shape {
     let mut mesh = egui::Mesh::default();
-    let top = Color32::from_rgb(66, 70, 71);
-    let bottom = Color32::from_rgb(35, 40, 42);
+    let [top, bottom] = crate::theme::roles().notice_row;
     mesh.colored_vertex(rect.left_top(), top);
     mesh.colored_vertex(rect.right_top(), top);
     mesh.colored_vertex(rect.right_bottom(), bottom);
@@ -156,7 +153,7 @@ pub(crate) fn entry(
         ui.painter(),
         center,
         crate::menu::glyph::Glyph::Notifications,
-        crate::theme::TEXT,
+        crate::theme::roles().text,
     );
     if response.clicked() {
         commands.push(Command::NotificationsOpen(!model.notifications_open));
@@ -176,24 +173,27 @@ fn neutral_icon(ui: &egui::Ui, rect: Rect, count: usize) {
     ui.painter().rect(
         icon,
         6.0,
-        Color32::from_rgb(66, 88, 91),
-        Stroke::new(1.0_f32, Color32::from_rgb(143, 167, 164)),
+        crate::theme::roles().source,
+        Stroke::new(1.0_f32, crate::theme::roles().source_edge),
         StrokeKind::Inside,
     );
     for x in [-6.0, 0.0, 6.0] {
-        ui.painter()
-            .circle_filled(icon.center() + Vec2::new(x, 0.0), 1.6, Color32::WHITE);
+        ui.painter().circle_filled(
+            icon.center() + Vec2::new(x, 0.0),
+            1.6,
+            crate::theme::roles().bright,
+        );
     }
     if count > 1 {
         let center = Pos2::new(icon.right(), icon.top());
         ui.painter()
-            .circle_filled(center, 9.0, Color32::from_rgb(94, 131, 146));
+            .circle_filled(center, 9.0, crate::theme::roles().badge);
         ui.painter().text(
             center,
             egui::Align2::CENTER_CENTER,
             count.to_string(),
             crate::theme::bold(ui.ctx(), 10.0),
-            Color32::WHITE,
+            crate::theme::roles().bright,
         );
     }
 }
@@ -296,7 +296,7 @@ fn settings(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>, 
     .into_iter()
     .flatten()
     {
-        ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+        ui.colored_label(crate::theme::roles().error, error);
     }
     if !model.notifications.available {
         ui.label("Notifications unavailable");
@@ -364,14 +364,14 @@ fn item(
                     egui::Align2::LEFT_TOP,
                     summary,
                     crate::theme::bold(ui.ctx(), 16.0),
-                    Color32::WHITE,
+                    crate::theme::roles().bright,
                 );
                 painter.text(
                     Pos2::new(label.left(), label.top() + 24.0),
                     egui::Align2::LEFT_TOP,
                     detail.lines().next().unwrap_or_default(),
                     egui::FontId::proportional(tarot_core::design::TYPE_SECONDARY),
-                    crate::theme::SECONDARY,
+                    crate::theme::roles().secondary,
                 );
                 if opened {
                     ui.ctx().data_mut(|d| {
@@ -409,7 +409,7 @@ fn item(
                     ui.label(
                         egui::RichText::new(&item.app_name)
                             .small()
-                            .color(crate::theme::SECONDARY),
+                            .color(crate::theme::roles().secondary),
                     );
                     if item.live && !item.orphaned {
                         for choice in &item.actions {
@@ -519,7 +519,7 @@ fn now_playing(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command
             ui.label(
                 egui::RichText::new(&player.identity)
                     .small()
-                    .color(crate::theme::SECONDARY),
+                    .color(crate::theme::roles().secondary),
             );
             let title = if player.title.is_empty() {
                 "Nothing playing"
@@ -530,7 +530,7 @@ fn now_playing(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command
                 egui::Label::new(
                     egui::RichText::new(title)
                         .font(crate::theme::bold(ui.ctx(), 16.0))
-                        .color(crate::theme::TEXT),
+                        .color(crate::theme::roles().text),
                 )
                 .truncate(),
             );
@@ -539,7 +539,7 @@ fn now_playing(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command
                     egui::Label::new(
                         egui::RichText::new(&player.artist)
                             .size(tarot_core::design::TYPE_SECONDARY)
-                            .color(crate::theme::SECONDARY),
+                            .color(crate::theme::roles().secondary),
                     )
                     .truncate(),
                 );
@@ -595,7 +595,7 @@ fn now_playing(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command
                 }
             });
             if let Some(error) = &media.error {
-                ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+                ui.colored_label(crate::theme::roles().error, error);
             }
         });
     ui.painter()
@@ -666,7 +666,7 @@ fn dashboard(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &m
                                 model.notifications.items.len()
                             ))
                             .font(crate::theme::bold(ui.ctx(), 17.0))
-                            .color(crate::theme::TEXT),
+                            .color(crate::theme::roles().text),
                         )
                         .truncate(),
                     );
@@ -712,7 +712,7 @@ fn dashboard(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &m
                             ui.add_space(12.0);
                             ui.label(
                                 egui::RichText::new("No notifications")
-                                    .color(crate::theme::SECONDARY),
+                                    .color(crate::theme::roles().secondary),
                             );
                         });
                     }
@@ -787,7 +787,7 @@ fn banner(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) {
                     ui.label(
                         egui::RichText::new(&entry.app_name)
                             .small()
-                            .color(crate::theme::SECONDARY),
+                            .color(crate::theme::roles().secondary),
                     );
                 }
                 let label = if model.notifications.hide_previews {
@@ -819,7 +819,7 @@ fn banner(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) {
                     egui::Align2::LEFT_CENTER,
                     label,
                     egui::FontId::proportional(tarot_core::design::TYPE_SECONDARY),
-                    crate::theme::TEXT,
+                    crate::theme::roles().text,
                 );
                 if tapped {
                     if entry.actions.iter().any(|a| a.key == "default")
@@ -878,10 +878,11 @@ pub fn show(ctx: &egui::Context, model: &ShellModel, layout: Layout, commands: &
             ui.set_min_size(rect.size());
             ui.set_max_size(rect.size());
             ui.set_clip_rect(rect);
-            ui.painter().rect_filled(rect, 0.0, MATERIAL);
+            ui.painter()
+                .rect_filled(rect, 0.0, crate::theme::roles().notice);
             ui.painter().line_segment(
                 [rect.left_top(), rect.right_top()],
-                Stroke::new(1.0_f32, Color32::from_rgb(65, 83, 84)),
+                Stroke::new(1.0_f32, crate::theme::roles().notice_edge),
             );
             ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
             match surface {

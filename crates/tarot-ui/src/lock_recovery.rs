@@ -1,5 +1,5 @@
 //! Compositor-owned protected recovery. Takes no shell model or private content.
-use egui::{Align2, Color32, FontId, Rect, Sense, Vec2};
+use egui::{Align2, FontId, Rect, Sense, Vec2};
 
 pub fn retry_rect(width: f32, height: f32) -> Rect {
     Rect::from_center_size(
@@ -12,7 +12,7 @@ pub fn retry_rect(width: f32, height: f32) -> Rect {
 pub fn show(ctx: &egui::Context, width: f32, height: f32) -> bool {
     let mut retry = false;
     egui::CentralPanel::default()
-        .frame(egui::Frame::new().fill(Color32::from_rgb(20, 29, 34)))
+        .frame(egui::Frame::new().fill(crate::theme::roles().lock))
         .show(ctx, |ui| {
             let center = egui::pos2(width * 0.5, height * 0.5);
             let painter = ui.painter().clone();
@@ -21,14 +21,14 @@ pub fn show(ctx: &egui::Context, width: f32, height: f32) -> bool {
                 Align2::CENTER_CENTER,
                 "Your session is locked",
                 FontId::proportional(23.0),
-                Color32::WHITE,
+                crate::theme::roles().lock_text,
             );
             painter.text(
                 center - egui::vec2(0.0, 62.0),
                 Align2::CENTER_CENTER,
                 "Unlock screen unavailable",
                 FontId::proportional(16.0),
-                crate::theme::SECONDARY,
+                crate::theme::roles().secondary,
             );
             let line = |y| Rect::from_center_size(center + y * Vec2::Y, Vec2::new(width, 28.0));
             crate::access::text(ui, "locked", line(-104.0), "Your session is locked");
@@ -43,7 +43,7 @@ pub fn show(ctx: &egui::Context, width: f32, height: f32) -> bool {
                 Align2::CENTER_CENTER,
                 "Or press Enter to try again",
                 FontId::proportional(14.0),
-                crate::theme::SECONDARY,
+                crate::theme::roles().secondary,
             );
         });
     retry

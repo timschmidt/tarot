@@ -1,5 +1,5 @@
 use crate::access;
-use egui::{Color32, Vec2};
+use egui::Vec2;
 use tarot_core::{
     Command, Layout, ShellModel,
     network::{Pending, Permission, State, UiAction},
@@ -14,7 +14,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, _layout: Layout, commands: &m
         ui.label("System services are disabled.");
     }
     if let Some(error) = &network.error {
-        ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+        ui.colored_label(crate::theme::roles().error, error);
     }
     let mut radio = network.radio;
     if ui
@@ -89,7 +89,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, _layout: Layout, commands: &m
         });
     }
     if let Some(error) = &network.action_error {
-        ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+        ui.colored_label(crate::theme::roles().error, error);
     }
     egui::ScrollArea::vertical()
         .id_salt("wifi_networks")
@@ -101,7 +101,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, _layout: Layout, commands: &m
             for row in &network.networks {
                 ui.push_id(row.id, |ui| {
                     egui::Frame::new()
-                        .fill(Color32::from_rgb(35, 40, 44))
+                        .fill(crate::theme::roles().network_row)
                         .inner_margin(8.0)
                         .corner_radius(8.0)
                         .show(ui, |ui| {

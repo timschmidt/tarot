@@ -76,7 +76,11 @@ impl KeyboardUi {
     pub fn show(&mut self, ctx: &egui::Context, numeric: bool, secure: bool) -> Vec<Action> {
         let mut actions = Vec::new();
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(PANEL).inner_margin(5.0))
+            .frame(
+                egui::Frame::new()
+                    .fill(crate::theme::roles().keys)
+                    .inner_margin(5.0),
+            )
             .show(ctx, |ui| {
                 actions = self.show_in_ui(ui, numeric, secure);
             });
@@ -101,7 +105,11 @@ impl KeyboardUi {
         let mut actions = Vec::new();
         let mut keys = Vec::new();
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(PANEL).inner_margin(5.0))
+            .frame(
+                egui::Frame::new()
+                    .fill(crate::theme::roles().keys)
+                    .inner_margin(5.0),
+            )
             .show(ctx, |ui| {
                 self.begin_frame(ui);
                 keys = controls.show(ui, &self.state.finger);
@@ -148,7 +156,7 @@ impl KeyboardUi {
             ui.label(
                 egui::RichText::new(label)
                     .size(12.0)
-                    .color(crate::theme::APP_TEXT),
+                    .color(crate::theme::roles().key_text),
             );
         }
         // Swipes run over the letters page only.
@@ -341,20 +349,10 @@ impl KeyboardUi {
     }
 }
 
-// Packet 10's light keyboard: a grey-green panel, pale character keys and
-// dark function keys.
-/// The keyboard panel behind the keys.
-pub const PANEL: egui::Color32 = egui::Color32::from_rgb(159, 168, 162);
-/// A character key at rest (tests locate keys by this exact colour).
-pub const KEY: egui::Color32 = egui::Color32::from_rgb(224, 228, 217);
-const KEY_PRESSED: egui::Color32 = egui::Color32::from_rgb(186, 194, 180);
-const FUNCTION_KEY: egui::Color32 = egui::Color32::from_rgb(47, 52, 53);
-const FUNCTION_PRESSED: egui::Color32 = egui::Color32::from_rgb(78, 86, 86);
-const EDGE: egui::Color32 = egui::Color32::from_rgb(132, 142, 134);
-
 fn key_style(ui: &mut egui::Ui) {
     ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
-    paint_keys(ui, KEY, KEY_PRESSED, crate::theme::APP_TEXT);
+    let roles = crate::theme::roles();
+    paint_keys(ui, roles.key, roles.key_pressed, roles.key_text);
 }
 
 fn paint_keys(ui: &mut egui::Ui, rest: egui::Color32, pressed: egui::Color32, text: egui::Color32) {
@@ -367,7 +365,7 @@ fn paint_keys(ui: &mut egui::Ui, rest: egui::Color32, pressed: egui::Color32, te
         state.bg_fill = fill;
         state.weak_bg_fill = fill;
         state.fg_stroke.color = text;
-        state.bg_stroke = egui::Stroke::new(1.0_f32, EDGE);
+        state.bg_stroke = egui::Stroke::new(1.0_f32, crate::theme::roles().key_edge);
     }
 }
 
@@ -377,7 +375,13 @@ fn key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui::Respons
     if matches!(label, "Shift" | "SHIFT" | "Bksp" | "Enter") {
         return ui
             .scope(|ui| {
-                paint_keys(ui, FUNCTION_KEY, FUNCTION_PRESSED, crate::theme::TEXT);
+                let roles = crate::theme::roles();
+                paint_keys(
+                    ui,
+                    roles.key_function,
+                    roles.key_function_pressed,
+                    roles.key_function_text,
+                );
                 match label {
                     "Shift" | "SHIFT" => glyph_key(ui, label, width, height),
                     "Bksp" => glyph_key(ui, label, width, height),

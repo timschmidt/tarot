@@ -70,7 +70,7 @@ impl Form {
                     kit::secret_field(ui, &mut self.pin, "PIN");
                 }
                 if let Some(text) = warning(lock, tries) {
-                    ui.label(egui::RichText::new(text).color(tarot_ui::theme::DESTRUCTIVE));
+                    ui.label(egui::RichText::new(text).color(kit::roles().destructive));
                 }
                 let missing = self.missing(lock);
                 let label = if self.waiting {
@@ -99,7 +99,11 @@ impl Form {
                     });
                     self.forget();
                 } else if let Some(missing) = missing.filter(|_| !self.pin.is_empty()) {
-                    ui.label(egui::RichText::new(missing).size(13.0).color(kit::MUTED));
+                    ui.label(
+                        egui::RichText::new(missing)
+                            .size(13.0)
+                            .color(kit::roles().page_muted),
+                    );
                 }
             });
         });

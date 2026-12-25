@@ -25,7 +25,7 @@ pub fn bar(ctx: &egui::Context, player: &Player, now: &Snapshot, pictures: &mut 
     let mut opened = false;
     egui::TopBottomPanel::bottom("player-bar")
         .exact_height(54.0)
-        .frame(egui::Frame::NONE.fill(kit::DARK_PAGE))
+        .frame(egui::Frame::NONE.fill(kit::roles().dark_page))
         .show_separator_line(false)
         .show(ctx, |ui| {
             let rect = ui.max_rect();
@@ -44,12 +44,12 @@ pub fn bar(ctx: &egui::Context, player: &Player, now: &Snapshot, pictures: &mut 
                 ui,
                 &track.title,
                 FontId::proportional(16.0),
-                kit::ON_DARK,
+                kit::roles().text,
                 width,
             );
             ui.painter()
-                .galley(pos2(left, rect.top() + 8.0), title, kit::ON_DARK);
-            let muted = tarot_ui::theme::SECONDARY;
+                .galley(pos2(left, rect.top() + 8.0), title, kit::roles().text);
+            let muted = kit::roles().secondary;
             let under = now.error.as_deref().unwrap_or(&track.artist);
             let under = kit::line(ui, under, FontId::proportional(13.0), muted, width);
             ui.painter()
@@ -58,7 +58,7 @@ pub fn bar(ctx: &egui::Context, player: &Player, now: &Snapshot, pictures: &mut 
             let response = ui.interact(area, ui.id().with("toggle"), Sense::click());
             let (glyph, name) = toggle(now);
             kit::named(&response, name);
-            glyph.paint(ui.painter(), area.center(), 30.0, kit::ON_DARK);
+            glyph.paint(ui.painter(), area.center(), 30.0, kit::roles().text);
             if response.clicked() {
                 player.toggle();
             }
@@ -105,7 +105,7 @@ pub fn page(
     egui::CentralPanel::default()
         .frame(
             egui::Frame::NONE
-                .fill(kit::DARK_PAGE)
+                .fill(kit::roles().dark_page)
                 .inner_margin(egui::Margin::symmetric(14, 10)),
         )
         .show(ctx, |ui| {
@@ -126,12 +126,12 @@ pub fn page(
                     ui.painter().galley(area.min, shown, color);
                     access::text(ui, text, area, text);
                 };
-                say(&track.title, 20.0, kit::ON_DARK);
+                say(&track.title, 20.0, kit::roles().text);
                 let by = [track.artist.as_str(), track.album.as_str()];
                 let by: Vec<&str> = by.into_iter().filter(|part| !part.is_empty()).collect();
-                let muted = tarot_ui::theme::SECONDARY;
+                let muted = kit::roles().secondary;
                 match &now.error {
-                    Some(error) => say(error, 14.0, tarot_ui::theme::ERROR_ON_DARK),
+                    Some(error) => say(error, 14.0, kit::roles().error),
                     None => say(&by.join(" · "), 14.0, muted),
                 }
             });
@@ -144,7 +144,7 @@ pub fn page(
             }
             ui.horizontal(|ui| {
                 let font = FontId::proportional(13.0);
-                let color = tarot_ui::theme::SECONDARY;
+                let color = kit::roles().secondary;
                 let time = |text: String| egui::RichText::new(text).font(font.clone()).color(color);
                 ui.add_space(8.0);
                 ui.label(time(kit::clock(shown)));

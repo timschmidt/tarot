@@ -145,7 +145,7 @@ pub fn keyboard(
             ui.set_min_size(Vec2::new(rect.width, rect.height));
             ui.set_max_size(Vec2::new(rect.width, rect.height));
             egui::Frame::new()
-                .fill(crate::keyboard::PANEL)
+                .fill(crate::theme::roles().keys)
                 .inner_margin(5.0)
                 .show(ui, |ui| {
                     for action in
