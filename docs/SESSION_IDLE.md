@@ -33,6 +33,13 @@ The Power page has an **Automatic sleep** section with three controls:
 - **Sleep after screen off**: Immediately, 30 seconds, or 1, 2, 5, 10, 15 or 30 minutes (default 1 minute)
 - **Also sleep on external power** (default off)
 
+The first one stands for two things that sleep needs: this setting, and the system's own
+policy, `IdleAction=suspend` in elogind. It shows on only when both are on. Turning it on for
+the first time asks for the administrator's password and then for a restart. Turning it off
+changes only the setting and asks for nothing: Tarot then never reports the session idle. The
+system's policy stays, so the login screen still sleeps after a logout;
+`tarot-sleep-policy set off` as root removes it.
+
 They are saved under `[display.sleep]` in settings schema 6. A
 version-5 file loads unchanged with defaults and is rewritten only after a
 change. An older schema that contains the newer section is rejected, and the

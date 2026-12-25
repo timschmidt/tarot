@@ -7,6 +7,11 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**One switch for automatic sleep** (revision 115). The Power page had two, and the first did nothing
+without the second. The owner turned on only the first and the phone stayed awake for 36 minutes.
+**Sleep after the screen turns off** now turns on the system's policy too, with one password, and
+shows on only when both are on. **Let the system sleep when idle** is gone.
+
 **A fresh Jelly Star.** The port's corrections are now in its packages, and on December 25 the phone
 was erased and installed anew from an image with them. It passes the acceptance test, the moving
 cards test and the Android test with nothing placed by hand. The camera and the mobile network need

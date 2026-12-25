@@ -484,10 +484,26 @@ fn sleep_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Comm
     }
     let previous = display.sleep;
     let mut settings = previous;
+    let policy = &display.sleep_policy;
+    // Sleep needs the user's setting and the system's policy. One switch stands for
+    // both, and shows on only when nothing keeps the phone from sleeping.
+    let system_allows = policy.pending.or(policy.enabled) != Some(false);
+    let mut sleeps = settings.automatic && system_allows;
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 44.0;
-        ui.switch(&mut settings.automatic, "Sleep after the screen turns off");
-        ui.add_enabled_ui(settings.automatic, |ui| {
+        ui.add_enabled_ui(policy.pending.is_none(), |ui| {
+            if ui
+                .switch(&mut sleeps, "Sleep after the screen turns off")
+                .changed()
+            {
+                // Off needs no administrator: without the setting nothing reports idle.
+                settings.automatic = sleeps;
+                if sleeps && policy.available && !system_allows {
+                    commands.push(Command::SleepPolicy(true));
+                }
+            }
+        });
+        ui.add_enabled_ui(sleeps, |ui| {
             ui.label("Sleep after screen off");
             let choice = egui::ComboBox::from_id_salt("sleep_after_off")
                 .selected_text(timeout_label(settings.after_off_seconds))
@@ -508,40 +524,17 @@ fn sleep_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Comm
             );
         });
     });
-    let policy = &display.sleep_policy;
-    if policy.available {
-        let mut allowed = policy.pending.or(policy.enabled).unwrap_or(false);
-        ui.add_enabled_ui(
-            policy.pending.is_none() && policy.enabled.is_some() && !policy.package,
-            |ui| {
-                ui.spacing_mut().interact_size.y = 44.0;
-                if ui
-                    .switch(&mut allowed, "Let the system sleep when idle")
-                    .changed()
-                {
-                    commands.push(Command::SleepPolicy(allowed));
-                }
-            },
-        );
-        let note = if policy.package {
-            Some("Turned on by the tarot-automatic-sleep package.")
-        } else if policy.pending.is_some() {
-            Some("Waiting for administrator authentication…")
-        } else if policy.restart_required {
-            Some("Restart the phone to finish turning this on.")
-        } else {
-            None
-        };
-        if let Some(note) = note {
-            ui.label(note);
-        }
-        if let Some(error) = &policy.error {
-            ui.colored_label(crate::theme::roles().error, error);
-        }
+    if policy.pending.is_some() {
+        ui.label("Waiting for administrator authentication…");
+    } else if sleeps && policy.restart_required {
+        ui.label("Restart the phone to finish turning this on.");
+    }
+    if let Some(error) = &policy.error {
+        ui.colored_label(crate::theme::roles().error, error);
     }
     let status = if display.sleep_error {
         Some("Sleep status is unavailable.")
-    } else if !settings.automatic {
+    } else if !sleeps {
         None
     } else if display.sleep_manager_action.as_deref() == Some("ignore")
         && policy.enabled != Some(true)

@@ -1061,8 +1061,8 @@ mod tests {
     }
 
     #[test]
-    fn system_sleep_switch_reflects_observed_policy_and_emits_one_request() {
-        use tarot_core::display::SleepPolicySnapshot;
+    fn one_sleep_switch_turns_on_the_setting_and_the_system_policy() {
+        use tarot_core::{display::SleepPolicySnapshot, session_idle::Settings};
         let ctx = egui::Context::default();
         let mut model = ShellModel::default();
         let size = Vec2::new(360.0, 1800.0);
@@ -1072,27 +1072,33 @@ mod tests {
         model.display.sleep_available = true;
         model.apply(Command::SystemMenuOpen(true));
         model.apply(Command::SystemPage(SystemPage::Power));
-        let label = "Let the system sleep when idle";
-        let output = settle(&ctx, &model, size);
-        assert!(!output.shapes.iter().any(|s| matches!(&s.shape,
-            egui::Shape::Text(t) if t.galley.job.text == label)));
-        model.display.sleep_policy = SleepPolicySnapshot {
+        let policy = |enabled, package| SleepPolicySnapshot {
             available: true,
-            enabled: Some(false),
+            enabled: Some(enabled),
+            package,
             ..Default::default()
         };
         let tap = |model: &ShellModel| {
+            let label = "Sleep after the screen turns off";
             let target = position(&settle(&ctx, model, size), label);
             let mut commands = render(&ctx, model, size, vec![Event::PointerMoved(target)]).0;
             commands.extend(render(&ctx, model, size, vec![button(target, true)]).0);
             commands.extend(render(&ctx, model, size, vec![button(target, false)]).0);
             commands
         };
+        let saved = |automatic| {
+            Command::SleepSettings(Settings {
+                automatic,
+                ..Settings::default()
+            })
+        };
+        model.display.sleep_policy = policy(false, false);
         let commands = tap(&model);
-        assert_eq!(commands, [Command::SleepPolicy(true)]);
+        assert_eq!(commands, [Command::SleepPolicy(true), saved(true)]);
         for command in commands {
             model.apply(command);
         }
+        model.display.sleep.automatic = true;
         position(
             &settle(&ctx, &model, size),
             "Waiting for administrator authentication…",
@@ -1101,28 +1107,21 @@ mod tests {
             tap(&model).is_empty(),
             "a pending change cannot queue another"
         );
-        model.display.sleep_policy.pending = None;
-        model.display.sleep_policy.enabled = Some(true);
+        // Declined: the setting alone puts nothing to sleep, so the switch is off
+        // again, and the next touch asks once more.
+        model.display.sleep_policy = policy(false, false);
+        assert_eq!(tap(&model), [Command::SleepPolicy(true)]);
+        model.display.sleep_policy = policy(true, false);
         model.display.sleep_policy.restart_required = true;
         position(
             &settle(&ctx, &model, size),
             "Restart the phone to finish turning this on.",
         );
-        assert_eq!(tap(&model), [Command::SleepPolicy(false)]);
-        model.display.sleep_policy = SleepPolicySnapshot {
-            available: true,
-            enabled: Some(true),
-            package: true,
-            ..Default::default()
-        };
-        position(
-            &settle(&ctx, &model, size),
-            "Turned on by the tarot-automatic-sleep package.",
-        );
-        assert!(
-            tap(&model).is_empty(),
-            "the package's policy is not changed here"
-        );
+        assert_eq!(tap(&model), [saved(false)], "off needs no administrator");
+        // The package's policy is on already and is not changed here.
+        model.display.sleep.automatic = false;
+        model.display.sleep_policy = policy(true, true);
+        assert_eq!(tap(&model), [saved(true)]);
     }
 
     #[test]
