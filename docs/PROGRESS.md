@@ -7,6 +7,20 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**Releases that can be repeated, and faults that can be found.** Two builds of one commit give
+the same packages apart from their signatures; this was checked for five packages of revision
+107. In a container, an upgrade cut off at any of 14 moments left every program whole, and
+removing Tarot brought the old login screen back. Settings of all eight versions load, and going
+back to an older Tarot does not overwrite those of a newer one. Every helper starts again after a
+crash, and when memory runs out apps end before the shell. `tarot-report` writes one file for
+finding a fault, without numbers, names or messages. See [releases and reliability](RELEASE.md)
+and [dependencies](DEPENDENCIES.md).
+
+**A phone away from home rests more** (revision 110). Without a Wi-Fi connection the phone scans
+all the time, and each round made the shell read every access point nearby: 18 wake-ups a second.
+With the Wi-Fi page closed, only the access point in use is followed now; opening the page reads
+everything again.
+
 **X11 programs** open as ordinary cards when the package `tarot-x11` is installed. Nothing
 runs until the first one connects, and the server stops half a minute after the last one
 closes. Titles, menus, dialogs, the clipboard and closing work as for other programs, at the
