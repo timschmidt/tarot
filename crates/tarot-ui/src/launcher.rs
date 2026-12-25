@@ -1,3 +1,4 @@
+use crate::access;
 use crate::{favorite_drag, launcher_paging, theme};
 use egui::{Align2, Color32, FontId, Id, Painter, Pos2, Rect, Vec2};
 use tarot_core::{
@@ -61,13 +62,15 @@ fn text_field(
             m.surrender_focus(id)
         }
     });
-    ui.put(
+    let response = ui.put(
         rect,
         egui::TextEdit::singleline(text)
             .id(id)
             .hint_text(hint)
             .char_limit(limit),
-    )
+    );
+    access::name(&response, hint);
+    response
 }
 
 pub(crate) fn show(
@@ -86,6 +89,12 @@ pub(crate) fn show(
             "Quick Launch",
             FontId::proportional(22.0),
             crate::theme::roles().bright,
+        );
+        access::text(
+            ui,
+            "heading",
+            Rect::from_min_size(Pos2::new(20.0, 53.0), Vec2::new(160.0, 28.0)),
+            "Quick Launch",
         );
         if ui
             .put(
@@ -123,6 +132,15 @@ pub(crate) fn show(
                 22.0
             }),
             crate::theme::roles().bright,
+        );
+        access::news(
+            ui,
+            "heading",
+            Rect::from_min_size(
+                Pos2::new(20.0, if compact { 44.0 } else { 53.0 }),
+                Vec2::new(layout.width - 40.0, 28.0),
+            ),
+            title,
         );
         let mut text = rename.text.clone();
         let id = text_id(model);
@@ -457,20 +475,26 @@ fn grid(
             .applications(page, &model.applications)
     };
     let row_height = if compact { 72.0 } else { 104.0 };
-    let output=egui::ScrollArea::vertical().id_salt(("launcher_scroll",page.0,search))
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-        .scroll_source(egui::scroll_area::ScrollSource{drag:drag.is_none(),..Default::default()})
-        .max_height(bounds.height()).show_rows(&mut child,row_height,apps.len().div_ceil(3).max(1),|ui,rows| {
-            if apps.is_empty() {
-                let text=if search {"No matching applications"}else{"No applications on this page"};
-                ui.add_space(12.0);
-                ui.vertical_centered(|ui|ui.label(egui::RichText::new(text).color(crate::theme::roles().secondary)));
-            }
-            let width=(bounds.width()-16.0)/3.0;
-            egui::Grid::new(("launcher_grid",page.0,search)).num_columns(3).spacing(Vec2::new(8.0,8.0)).show(ui,|ui| {
+    let all_rows = apps.len().div_ceil(3).max(1);
+    // An assistive program must know of the applications further down as well.
+    let described = access::on(ui.ctx());
+    let mut contents = |ui: &mut egui::Ui, rows: std::ops::Range<usize>| {
+        if apps.is_empty() {
+            ui.add_space(12.0);
+            let text = if search {
+                "No matching applications"
+            } else {
+                "No applications on this page"
+            };
+            let text = egui::RichText::new(text).color(crate::theme::roles().secondary);
+            ui.vertical_centered(|ui| ui.label(text));
+        }
+        let width = (bounds.width() - 16.0) / 3.0;
+        egui::Grid::new(("launcher_grid",page.0,search)).num_columns(3).spacing(Vec2::new(8.0,8.0)).show(ui,|ui| {
                 for (index,app) in apps.iter().enumerate().skip(rows.start*3).take(rows.len()*3) {
                     let response=ui.push_id(&app.id,|ui|ui.add_sized(Vec2::new(width,row_height),egui::Button::new("").frame(false))).inner;
                     response.widget_info(||egui::WidgetInfo::labeled(egui::WidgetType::Button,ui.is_enabled(),format!("Open {}",app.name)));
+                    access::detail(&response,app.unavailable.as_deref().unwrap_or(&app.description));
                     favorite_drag::register(ui,tarot_core::favorite_drag::Source::Launcher(app.id.clone()),response.rect);
                     if !search {favorite_drag::register_page(ui,page,Some(index),response.rect.expand(4.0));}
                     if drag.is_some_and(|d|matches!(d.target,Some(tarot_core::favorite_drag::Target::Page{page:p,at}) if p==page && at==index)) {
@@ -482,7 +506,20 @@ fn grid(
                     if index%3==2 {ui.end_row();}
                 }
             });
-        });
+    };
+    let area = egui::ScrollArea::vertical()
+        .id_salt(("launcher_scroll", page.0, search))
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .scroll_source(egui::scroll_area::ScrollSource {
+            drag: drag.is_none(),
+            ..Default::default()
+        })
+        .max_height(bounds.height());
+    let output = if described {
+        area.show(&mut child, |ui| contents(ui, 0..all_rows))
+    } else {
+        area.show_rows(&mut child, row_height, all_rows, contents)
+    };
     if output.content_size.y > output.inner_rect.height() + 1.0
         && output.state.offset.y + output.inner_rect.height() < output.content_size.y - 1.0
     {

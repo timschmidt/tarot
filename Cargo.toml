@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [workspace]
-members = ["crates/tarot-core", "crates/tarot-ui", "crates/tarot-keyboard", "crates/tarot-egui-probe", "crates/tarot-wayland-egui", "crates/tarot-lock", "crates/tarot-swipe", "crates/tarot-android", "crates/tarot-apps", "crates/tarot-tel"]
+members = ["crates/tarot-core", "crates/tarot-ui", "crates/tarot-keyboard", "crates/tarot-egui-probe", "crates/tarot-wayland-egui", "crates/tarot-lock", "crates/tarot-swipe", "crates/tarot-android", "crates/tarot-apps", "crates/tarot-tel", "crates/tarot-access", "crates/tarot-portal"]
 exclude = ["third-party/smithay"]
 resolver = "2"
 
@@ -18,7 +18,7 @@ license = "MIT OR Apache-2.0"
 rust-version = "1.89"
 
 [workspace.dependencies]
-egui = "=0.33.3"
+egui = { version = "=0.33.3", features = ["accesskit"] }
 serde = { version = "1", features = ["derive"] }
 
 [dependencies]
@@ -46,12 +46,14 @@ serde_json = "1"
 tempfile = "3"
 toml = "=1.1.8"
 smithay = { version = "=0.7.0", default-features = false, features = ["backend_winit", "wayland_frontend", "desktop", "renderer_glow"] }
+tarot-access = { path = "crates/tarot-access" }
 tarot-core = { path = "crates/tarot-core" }
 tarot-tel = { path = "crates/tarot-tel" }
 tarot-ui = { path = "crates/tarot-ui" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 xkbcommon = "=0.8.0"
+url = "=2.5.8"
 zbus = "=5.16.0"
 zeroize = "=1.8.2"
 

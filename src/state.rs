@@ -45,6 +45,7 @@ use crate::CalloopData;
 pub type DmabufImporter = Box<dyn FnMut(&Dmabuf) -> bool>;
 
 pub struct Compositor {
+    pub access: Option<tarot_access::Access>,
     pub app_menus: crate::app_menus::State,
     pub start_time: std::time::Instant,
     pub socket_name: OsString,
@@ -93,6 +94,8 @@ pub struct Compositor {
     /// process has created its surface; applied when the surface appears.
     pub keyboard_overlay_requested: bool,
     pub input_method: Option<crate::input_method_process::ManagedInputMethod>,
+    pub portal: Option<crate::portal::Portal>,
+    pub screenshots: crate::screenshots::State,
     pub notifications: Option<crate::notifications::Server>,
     pub preferences: Option<crate::preferences::Server>,
     pub icons: Option<crate::icons::Server>,
@@ -247,6 +250,7 @@ impl Compositor {
         let idle_notify = crate::idle_notify::State::new(&dh);
         let protocols = crate::protocols::State::new(&dh);
         Self {
+            access: None,
             app_menus,
             start_time,
             display_handle: dh,
@@ -292,6 +296,8 @@ impl Compositor {
             keyboard: None,
             keyboard_overlay_requested: false,
             input_method: None,
+            portal: None,
+            screenshots: Default::default(),
             notifications: None,
             preferences: None,
             icons: None,
@@ -740,6 +746,7 @@ impl Compositor {
                             ..
                         })
                         | Effect::Bluetooth(tarot_core::bluetooth::UiAction::CancelPairing)
+                        | Effect::PortalAnswer { .. }
                         // The flashlight works locked: the programmable key and
                         // the Jelly Star's double chop switch it from the lock.
                         | Effect::Flashlight(_)
@@ -856,6 +863,7 @@ impl Compositor {
                         tracing::warn!(%error,"lock request rejected");
                     }
                 }
+                Effect::PortalAnswer { id, answer } => self.portal_answer(id, answer),
                 Effect::Authorization(action) => {
                     if let Some(server) = &self.authorization
                         && server.action(action).is_err()

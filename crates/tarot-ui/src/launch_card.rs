@@ -1,7 +1,7 @@
 //! Packet screens 23 and 24: a card for an application that has no window yet, or that did
 //! not open. It is part of Home, between Just Type and the tray.
 use crate::{
-    material,
+    access, material,
     theme::{alpha, roles},
 };
 use egui::{Align, Color32, FontId, Rect, Stroke, Vec2, text::LayoutJob};
@@ -83,6 +83,16 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &mu
         y += icon + gap;
     }
     let height = name_row.size().y;
+    // One piece of news: what happened, and why.
+    let said = match &reason {
+        Some(_) => format!("{} {}", feedback.title(name), feedback.message),
+        None => format!("Opening {name}"),
+    };
+    let place = Rect::from_center_size(
+        egui::pos2(middle, y + height / 2.0),
+        Vec2::new(inner.width(), height),
+    );
+    access::news(ui, "launch", place, &said);
     painter.galley(egui::pos2(middle, y), name_row, roles().text);
     y += height;
     let Some(reason) = reason else {

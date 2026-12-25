@@ -321,6 +321,7 @@ pub fn start(path: &Path, handle: &LoopHandle<'_, CalloopData>) -> Result<Contro
             response["just_type"]["conversations"] =
                 json!(state.shell.search.found.conversations.len());
             response["airplane"] = json!(state.shell.airplane);
+            response["portal"] = json!(state.portal.as_ref().map(|portal| portal.status()));
             response["xwayland"] = state.xwayland.status();
             response["ear"] = json!(state.ear);
             response["drag"] = state.drag.status();

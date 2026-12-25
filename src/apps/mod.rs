@@ -31,6 +31,7 @@ pub enum ChildTag {
     InputMethod(u64),
     Xwayland(u64),
     Locker(u64),
+    Portal(u64),
 }
 
 pub enum AppEvent {
@@ -209,6 +210,9 @@ pub fn init(
                 run_android(&mut android_runner, next, &data.state.socket_name, &loop_handle, &sender);
             }
             AppEvent::Exited { tag: ChildTag::Locker(generation), .. } => {crate::lock::exited(&mut data.state,generation);}
+            AppEvent::Exited { tag: ChildTag::Portal(generation), result } => {
+                crate::portal::exited(&mut data.state, generation, result);
+            }
             AppEvent::Exited { tag: ChildTag::InputMethod(generation), result } => {
                 crate::input_method_process::exited(&mut data.state, generation, result);
             }
@@ -278,7 +282,7 @@ fn run_android(
 
 /// A child of this session: its displays and desktop identity, no stdin,
 /// starting in the home directory.
-fn session_command(program: &OsStr, wayland_display: &OsStr) -> Command {
+pub(crate) fn session_command(program: &OsStr, wayland_display: &OsStr) -> Command {
     let mut command = Command::new(program);
     command
         .env("WAYLAND_DISPLAY", wayland_display)

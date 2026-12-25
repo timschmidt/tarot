@@ -311,6 +311,7 @@ impl crate::Compositor {
             && !self.shell.system_menu_open
             && !self.shell.notifications_open
         {
+            self.shell.stack_dialog(id);
             self.shell.apply(Command::Activate(id));
         }
         let active_family_changed = match self.shell.view {

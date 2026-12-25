@@ -12,6 +12,7 @@ calloop-wayland-source = "=0.4.1"
 egui.workspace = true
 libc = "0.2"
 libloading = "=0.8.9"
+tarot-access = { path = "../tarot-access" }
 tarot-core = { path = "../tarot-core" }
 tarot-tel = { path = "../tarot-tel" }
 tarot-ui = { path = "../tarot-ui" }

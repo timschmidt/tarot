@@ -24,16 +24,16 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
     }
     ui.label(input.kind.guidance());
     if input.kind != PasswordKind::Open {
-        let bullets = "•".repeat(input.password.expose().chars().count().min(24));
+        let typed = input.password.expose().chars().count();
+        let bullets = "•".repeat(typed.min(24));
         let label = if bullets.is_empty() {
             "Password".to_owned()
         } else {
             bullets
         };
-        if ui
-            .add_sized([ui.available_width(), 48.0], egui::Button::new(label))
-            .clicked()
-        {
+        let field = ui.add_sized([ui.available_width(), 48.0], egui::Button::new(label));
+        crate::access::secret(&field, "Password", typed);
+        if field.clicked() {
             commands.push(Command::CredentialKeyboard(true));
         }
         if !input.keyboard {

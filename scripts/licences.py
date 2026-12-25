@@ -20,7 +20,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = 'aarch64-unknown-linux-musl'
-PROGRAMS = ('tarot', 'tarot-apps', 'tarot-keyboard', 'tarot-lock', 'tarot-android')
+PROGRAMS = ('tarot', 'tarot-apps', 'tarot-keyboard', 'tarot-lock', 'tarot-android', 'tarot-portal')
 # None of these asks anything of Tarot's own source. MPL-2.0 covers its own files only:
 # they are used unchanged, and crates.io has them.
 ALLOWED = {'MIT', 'Apache-2.0', 'Apache-2.0 WITH LLVM-exception', 'Zlib', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause',

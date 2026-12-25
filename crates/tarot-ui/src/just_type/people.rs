@@ -1,6 +1,9 @@
 //! Contacts, conversations and the actions for what was typed.
 use super::{choose, header, row};
-use crate::menu::glyph::{Glyph, GlyphButton};
+use crate::{
+    access,
+    menu::glyph::{Glyph, GlyphButton},
+};
 use egui::{Pos2, Rect, Vec2};
 use tarot_core::{
     Command, Layout, ShellModel, people,
@@ -79,7 +82,7 @@ pub(super) fn found(
                 let place =
                     Rect::from_center_size(Pos2::new(x + 24.0, rect.center().y), Vec2::splat(48.0));
                 x += 48.0;
-                if !ui.is_rect_visible(place) {
+                if !ui.is_rect_visible(place) && !access::on(ui.ctx()) {
                     continue;
                 }
                 // The row shows it when calling is chosen with the arrow keys.

@@ -12,12 +12,14 @@ fn send(commands: &mut Vec<Command>, action: Action) {
 fn service(commands: &mut Vec<Command>, action: UiAction) {
     send(commands, Action::Service(action));
 }
-fn button(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
+fn wide(ui: &mut egui::Ui, label: &str, enabled: bool) -> egui::Response {
     ui.add_enabled(
         enabled,
         egui::Button::new(label).min_size(Vec2::new(ui.available_width(), 48.0)),
     )
-    .clicked()
+}
+fn button(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
+    wide(ui, label, enabled).clicked()
 }
 pub fn key(model: &ShellModel, action: KeyboardAction, commands: &mut Vec<Command>) {
     let Some(prompt) = &model.bluetooth.prompt else {
@@ -57,7 +59,9 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
                 if let Some(label)=&p.service {ui.label(label);}
                 if p.kind.needs_code() {
                     let text=if model.bluetooth_ui.input.expose().is_empty(){"PIN or passkey".into()}else{"•".repeat(model.bluetooth_ui.input.expose().chars().count().min(16))};
-                    if button(ui,&text,true) {send(commands,Action::Keyboard(true));}
+                    let field=wide(ui,&text,true);
+                    crate::access::secret(&field,"PIN or passkey",model.bluetooth_ui.input.expose().chars().count());
+                    if field.clicked() {send(commands,Action::Keyboard(true));}
                     if model.bluetooth_ui.keyboard {
                         for event in ui.input(|i|i.events.clone()) {
                             match event {

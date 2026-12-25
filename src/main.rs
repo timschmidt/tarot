@@ -1,3 +1,4 @@
+mod access;
 mod airplane;
 mod app_menus;
 mod apps;
@@ -39,11 +40,13 @@ mod output;
 mod people;
 mod pixel_element;
 mod popups;
+mod portal;
 mod power;
 mod preferences;
 mod protocols;
 mod recovery;
 mod renderer;
+mod screenshots;
 mod sensors;
 mod session_idle_host;
 mod sleep;
@@ -232,6 +235,9 @@ pub struct Options {
     /// An argument for the trusted input method (repeat for multiple arguments).
     #[arg(long, requires = "input_method", allow_hyphen_values = true)]
     input_method_arg: Vec<std::ffi::OsString>,
+    /// The portal program for sandboxed apps, connected through a private socket.
+    #[arg(long, requires = "publish_session_environment")]
+    portal: Option<std::path::PathBuf>,
     /// Start a client with Tarot's WAYLAND_DISPLAY; arguments follow --.
     #[arg(last = true)]
     client: Vec<String>,
@@ -397,6 +403,7 @@ fn main() -> Result<()> {
     }
     icons::start(event_loop.handle(), &mut data.state)?;
     people::start(event_loop.handle(), &mut data.state)?;
+    screenshots::start(&event_loop.handle(), &mut data.state)?;
     clock::start(event_loop.handle(), &mut data.state)?;
     data.state.protection.verify_blank = options.verify_lock_blank;
     data.state.protection.verify_surface_rgba = options.verify_lock_surface_rgba;
@@ -537,6 +544,7 @@ fn main() -> Result<()> {
         .as_ref()
         .map(|path| control::start(path, &event_loop.handle()))
         .transpose()?;
+    access::start(&mut data.state, &event_loop.handle())?;
     if let Some(program) = &options.input_method {
         input_method_process::start(
             &mut data.state,
@@ -544,6 +552,12 @@ fn main() -> Result<()> {
             program.clone(),
             options.input_method_arg.clone(),
         );
+    }
+    if let Some(program) = options.portal {
+        // A nested session must never hold back this computer's own sleep.
+        let bus = options.platform_bus.clone();
+        let bus = bus.or_else(|| (!physical).then(|| "unix:path=/nonexistent".into()));
+        portal::start(&mut data.state, event_loop.handle(), program, bus);
     }
     if let Some(path) = options.screenshot {
         data.state.snapshot = Some(path);
@@ -608,6 +622,7 @@ fn main() -> Result<()> {
         data.state.sync_people();
         data.state.hardware_tick();
         data.state.idle_tick();
+        data.state.portal_tick(&handle);
         data.state.idle_notify_tick();
         data.state.drag_tick();
         // The panel may have just gone off or on, which the lights follow.

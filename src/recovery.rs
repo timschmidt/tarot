@@ -48,6 +48,8 @@ pub struct Renderer {
     generation: Option<u64>,
     repaint_at: Option<Instant>,
     warmup: u8,
+    /// The view was described to an assistive program.
+    described: bool,
     start: Instant,
 }
 impl Renderer {
@@ -62,17 +64,20 @@ impl Renderer {
             generation: None,
             repaint_at: None,
             warmup: 0,
+            described: false,
             start: Instant::now(),
         }
     }
+    #[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self,
         renderer: &mut GlowRenderer,
         physical: Size<i32, Physical>,
         scale: Scale,
         picture: Picture,
-        events: Vec<egui::Event>,
+        mut events: Vec<egui::Event>,
         capture: Option<&std::path::Path>,
+        access: Option<&tarot_access::Access>,
     ) -> Result<(bool, Duration, bool)> {
         let Picture {
             view,
@@ -81,9 +86,14 @@ impl Renderer {
         } = picture;
         let said = self.view != view;
         self.view = view;
+        let described = access.is_some_and(|access| access.enabled());
+        if let Some(access) = access {
+            events.extend(access.request());
+        }
         let changed = self.extent != Some((physical, scale)) || self.generation != Some(generation);
         if !changed
             && !said
+            && described == self.described
             && events.is_empty()
             && self.repaint_at.is_none_or(|d| d > Instant::now())
             && capture.is_none()
@@ -137,12 +147,19 @@ impl Renderer {
             .or_default()
             .native_pixels_per_point = Some(scale.factor() as f32);
         let mut retry = false;
-        let output = self.context.run(input, |ctx| match view {
+        if let Some(access) = access {
+            access.prepare(&self.context);
+        }
+        self.described = described;
+        let mut output = self.context.run(input, |ctx| match view {
             View::Recovery => retry = tarot_ui::lock_recovery::show(ctx, width, height),
             View::Startup(message) => {
                 tarot_ui::identity::show(ctx, egui::vec2(width, height), message)
             }
         });
+        if let Some(access) = access {
+            access.publish_locked(&mut output);
+        }
         let mut repaint = output
             .viewport_output
             .get(&egui::ViewportId::ROOT)

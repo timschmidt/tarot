@@ -47,6 +47,12 @@ impl State {
     pub fn off(&self) -> bool {
         self.policy.as_ref().is_some_and(|p| p.phase == Phase::Off)
     }
+    /// The display is off or still coming on, so a touch only wakes it.
+    pub fn dark(&self) -> bool {
+        self.policy.as_ref().is_some_and(|p| {
+            matches!(p.phase, Phase::Off | Phase::Waking(_)) || p.manual_off_waiting()
+        })
+    }
     pub fn blocks_unlock(&self) -> bool {
         self.policy.as_ref().is_some_and(Policy::blocks_unlock)
     }
@@ -114,7 +120,9 @@ impl Compositor {
             return;
         }
         let now = self.start_time.elapsed();
-        let inhibited = self.visible_idle_inhibitor() || self.sleep.blocks_unlock();
+        let inhibited = self.visible_idle_inhibitor()
+            || self.portal_keeps_awake()
+            || self.sleep.blocks_unlock();
         self.idle.policy.as_mut().unwrap().inhibit(inhibited, now);
         if self
             .idle
@@ -214,9 +222,7 @@ impl Compositor {
         use smithay::backend::input::{
             ButtonState, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent, TouchEvent,
         };
-        let consume = self.idle.policy.as_ref().is_some_and(|p| {
-            matches!(p.phase, Phase::Off | Phase::Waking(_)) || p.manual_off_waiting()
-        });
+        let consume = self.idle.dark();
         let pointer_fresh = self.pointer_buttons.is_empty()
             || self
                 .pointer_buttons

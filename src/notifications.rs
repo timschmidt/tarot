@@ -290,6 +290,27 @@ pub struct Server {
 }
 
 impl Server {
+    /// A word from the shell itself.
+    pub fn tell(&self, summary: String, body: String) {
+        let input = Incoming {
+            app_name: "Tarot".into(),
+            summary,
+            body: body.chars().take(400).collect(),
+            actions: Vec::new(),
+            urgency: 1,
+            expire_ms: -1,
+            resident: false,
+            transient: false,
+        };
+        let mut store = self.shared.store.lock().unwrap();
+        // Not a bus name, so nobody on the bus can replace or close it.
+        let told = store.notify("tarot", 0, input, self.shared.start.elapsed());
+        drop(store);
+        match told {
+            Ok(_) => self.shared.changed(),
+            Err(error) => tracing::warn!(?error, "the shell's notification was not shown"),
+        }
+    }
     /// `activation` lets the app that owns the notification bring its window forward.
     pub fn action(&self, action: UiAction, activation: Option<String>) -> Result<()> {
         self.sender
@@ -431,21 +452,19 @@ fn run(
         return Ok(());
     }
     let proxy = DBusProxy::new(&connection)?;
-    proxy
-        .update_activation_environment(crate::apps::activation_environment(
-            &shared.wayland_display,
-        )?)
-        .context("publishing private session activation environment")?;
     let changes = proxy.receive_name_owner_changed()?;
     let watched = shared.clone();
     let watcher = std::thread::Builder::new()
         .name("notification-owners".into())
         .spawn(move || {
             for signal in changes {
-                if let Ok(args) = signal.args()
-                    && args.name().as_str().starts_with(':')
-                    && args.new_owner().is_none()
-                {
+                let Ok(args) = signal.args() else {
+                    continue;
+                };
+                if args.name().as_str() == NAME && args.new_owner().is_none() {
+                    let _ = watched.wake.try_send(Event::Wake);
+                }
+                if args.name().as_str().starts_with(':') && args.new_owner().is_none() {
                     let changed = watched
                         .store
                         .lock()
@@ -460,6 +479,32 @@ fn run(
             let _ = watched.wake.try_send(Event::Wake);
         })?;
     let result = (|| -> Result<()> {
+        // Another session of this user may show the notifications. Applications that the bus
+        // starts then belong there too, so its environment stays. The watcher tells when the
+        // name is free.
+        let mut waiting = false;
+        while proxy.name_has_owner(NAME.try_into()?)? {
+            if !waiting {
+                waiting = true;
+                shared.unavailable("Notifications are shown by another program".into());
+            }
+            match receiver.recv() {
+                Ok(Event::Shutdown) | Err(_) => return Ok(()),
+                Ok(Event::Ui(action, _)) => shared.ui(action),
+                Ok(Event::Wake) => {}
+            }
+            if shared.stopping.load(Ordering::Acquire) {
+                return Ok(());
+            }
+            if shared.bus_lost.load(Ordering::Acquire) {
+                anyhow::bail!("session bus disconnected")
+            }
+        }
+        proxy
+            .update_activation_environment(crate::apps::activation_environment(
+                &shared.wayland_display,
+            )?)
+            .context("publishing private session activation environment")?;
         connection
             .request_name_with_flags(NAME, fdo::RequestNameFlags::DoNotQueue.into())
             .context("claiming session notification name")?;

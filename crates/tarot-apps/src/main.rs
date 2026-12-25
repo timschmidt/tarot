@@ -3,6 +3,7 @@ mod alarms;
 mod calculator;
 mod camera;
 mod chat;
+mod choose;
 mod contacts;
 mod fingerprints;
 mod kit;
@@ -29,6 +30,7 @@ fn open(app: &str) -> Option<anyhow::Result<()>> {
             Box::<calculator::Calculator>::default()
         }),
         "camera" => kit::run(&camera::IDENTITY, |ctx| Box::new(camera::Camera::new(ctx))),
+        "choose-file" => choose::run(),
         "contacts" => {
             let start = after("--new", 1).map(|mut texts| texts.remove(0));
             let open = std::env::args()

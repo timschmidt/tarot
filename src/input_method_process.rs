@@ -14,11 +14,11 @@ use std::{
 };
 
 #[derive(Default)]
-struct Backoff {
+pub(crate) struct Backoff {
     failures: u32,
 }
 impl Backoff {
-    fn failed(&mut self, alive_for: Duration) -> Option<Duration> {
+    pub(crate) fn failed(&mut self, alive_for: Duration) -> Option<Duration> {
         if alive_for >= Duration::from_secs(30) {
             self.failures = 0;
         }

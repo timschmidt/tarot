@@ -403,7 +403,7 @@ impl App for Radio {
                             .size(40.0)
                             .color(kit::roles().text),
                     );
-                    kit::named(&shown, "Frequency");
+                    kit::readout(&shown, "Frequency", true);
                     let fm = self.current().name == "FM";
                     let under = match (&error, playing, sounding) {
                         (Some(error), _, _) => error.clone(),

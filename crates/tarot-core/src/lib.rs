@@ -29,6 +29,7 @@ pub mod network;
 pub mod notifications;
 pub mod orientation;
 pub mod people;
+pub mod portal;
 pub mod power;
 pub mod quick_launch;
 pub mod scale;
@@ -95,6 +96,8 @@ pub enum SystemPage {
     Android,
     /// The programmable key, the lights and the flashlight; offered where a phone has them.
     ButtonsLights,
+    /// Whether an app may do what it asks for through the portal.
+    Question,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -154,6 +157,11 @@ pub enum Command {
     Network(network::UiAction),
     Bluetooth(bluetooth::Action),
     Authorization(authorization::Action),
+    /// The person's answer to an app's question.
+    PortalAnswer {
+        id: u64,
+        answer: portal::Answer,
+    },
     SystemPage(SystemPage),
     NetworkSetup(u64),
     CredentialText(network::Secret),
@@ -220,6 +228,10 @@ pub enum Effect {
     Network(network::UiAction),
     Bluetooth(bluetooth::UiAction),
     Authorization(authorization::UiAction),
+    PortalAnswer {
+        id: u64,
+        answer: portal::Answer,
+    },
 }
 
 #[derive(Clone, Debug, Default)]
@@ -264,6 +276,9 @@ pub struct ShellModel {
     pub network: network::Snapshot,
     pub authorization: authorization::State,
     pub authorization_return: Option<authorization::Return>,
+    pub portal: portal::Shown,
+    /// A dialog's card, and the app's card that it belongs to.
+    covered: Option<(WindowId, WindowId)>,
     pub bluetooth: bluetooth::Snapshot,
     pub bluetooth_ui: bluetooth::View,
     pub system_page: SystemPage,
@@ -549,6 +564,7 @@ impl ShellModel {
         let mut effects = self.cancel_network_input();
         effects.extend(self.cancel_bluetooth_input());
         effects.extend(self.authorization.cancel().map(Effect::Authorization));
+        effects.extend(self.portal.cancel());
         effects
     }
     pub fn credential_keyboard_visible(&self) -> bool {
@@ -686,10 +702,12 @@ impl ShellModel {
             .map(|card| card.stack);
         self.cards.retain(|card| card.id != id);
         if self.selected == Some(id) {
+            let covered = self.covered.take_if(|(dialog, _)| *dialog == id);
             self.selected = self
                 .cards
                 .iter()
-                .find(|card| Some(card.stack) == old_stack)
+                .find(|card| covered.is_some_and(|(_, app)| card.id == app))
+                .or_else(|| self.cards.iter().find(|card| Some(card.stack) == old_stack))
                 .or_else(|| {
                     self.cards
                         .get(old_index.min(self.cards.len().saturating_sub(1)))
@@ -813,7 +831,8 @@ impl ShellModel {
         }
         if (self.network_input.is_some()
             || self.bluetooth.prompt.is_some()
-            || self.authorization.snapshot.request.is_some())
+            || self.authorization.snapshot.request.is_some()
+            || self.portal.open)
             && matches!(
                 command,
                 Command::Home
@@ -832,9 +851,14 @@ impl ShellModel {
         match command {
             Command::JustType(action) => return self.just_type(action),
             Command::Menu(action) => {
-                let mut effects = if self.system_page == SystemPage::Authorization
-                    && matches!(action, menu::Action::Dismiss | menu::Action::Back)
-                {
+                let leaves = match self.system_page {
+                    SystemPage::Authorization => {
+                        matches!(action, menu::Action::Dismiss | menu::Action::Back)
+                    }
+                    SystemPage::Question => true,
+                    _ => false,
+                };
+                let mut effects = if leaves {
                     self.cancel_platform_input()
                 } else {
                     Vec::new()
@@ -1151,12 +1175,14 @@ impl ShellModel {
                 return Vec::new();
             }
             Command::Bluetooth(action) => return self.bluetooth_action(action),
+            Command::PortalAnswer { id, answer } => return self.answer_question(id, answer),
             Command::SystemPage(page) => {
                 let effects = if page != SystemPage::Wifi {
                     self.cancel_platform_input()
                 } else {
                     let mut effects = self.cancel_bluetooth_input();
                     effects.extend(self.authorization.cancel().map(Effect::Authorization));
+                    effects.extend(self.portal.cancel());
                     effects
                 };
                 if self.system_menu_open && self.system_page != page {

@@ -1,7 +1,7 @@
 //! The packet's number pad (screen 12), for a device password of digits. Its length is not
 //! known, so there is one dot for each digit typed, no empty ones, and a button to finish.
 use crate::{
-    material,
+    access, material,
     theme::{alpha, roles},
 };
 use egui::{Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
@@ -55,6 +55,8 @@ impl Places {
 pub struct Pad<'a> {
     pub count: usize,
     pub message: &'a str,
+    /// The same for a screen reader, without the seconds that count down.
+    pub spoken: &'a str,
     pub ready: bool,
 }
 
@@ -70,6 +72,19 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, pad: &Pad<'_>, actions: &mut Vec<Acti
         FontId::proportional(28.0),
         light,
     );
+    let line = |y: f32, height: f32| {
+        Rect::from_center_size(Pos2::new(places.middle, y), Vec2::new(200.0, height))
+    };
+    let title = line(places.title - 11.0, 28.0);
+    access::text(ui, "title", title, "Enter PIN");
+    let typed = ui.interact(
+        line(places.title + 34.0, 12.0),
+        ui.id().with("typed"),
+        Sense::hover(),
+    );
+    access::secret(&typed, "PIN", pad.count);
+    let message = line(places.title + 60.0, 18.0);
+    access::news(ui, "message", message, pad.spoken);
     let dots = pad.count.min(12);
     for dot in 0..dots {
         let x = places.middle + (dot as f32 - (dots as f32 - 1.0) * 0.5) * 22.0;

@@ -248,6 +248,7 @@ fn draw(
         || state.sleep.gate.barrier.is_some()
         || state.idle.barrier().is_some()
         || snapshot_due
+        || state.picture_due()
         || matches!(
             state.protection.gate.phase,
             tarot_core::session::LockPhase::Preparing | tarot_core::session::LockPhase::Awaiting
@@ -265,6 +266,7 @@ fn draw(
     }
     audit_lock_blank(state, shell, size)?;
     capture_framebuffer(state, shell, size, true);
+    state.take_picture(shell, size, output.current_transform());
     drop(framebuffer);
     if rendered {
         let sleep_barrier = state.sleep.gate.barrier;
@@ -347,6 +349,7 @@ fn uncovered_scene(
                 },
                 std::mem::take(&mut state.protection.recovery_events),
                 capture.as_deref(),
+                state.access.as_ref(),
             )?;
             if capture_error {
                 state.protection.recovery_capture_error = Some("Recovery capture failed".into());
@@ -386,6 +389,8 @@ fn uncovered_scene(
                     verify: state.protection.verify_blank,
                 },
                 Vec::new(),
+                None,
+                // Assistive programs are told "Locked" meanwhile.
                 None,
             )?;
             let repaint = message.err().map_or(repaint, |left| repaint.min(left));
@@ -443,6 +448,8 @@ fn uncovered_scene(
                 physical: canvas,
                 scale: state.scale,
                 events: std::mem::take(&mut state.ui_events),
+                focused: state.shell_focused(),
+                access: state.access.as_ref(),
             },
         )?;
         commands = next_commands;

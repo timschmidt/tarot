@@ -1,7 +1,7 @@
 //! The cover of the locked phone, after the packet's screen 11: the clock, how many
 //! notifications wait, and the puck that is dragged up. It knows a number, never a text.
 use crate::{
-    identity, material,
+    access, identity, material,
     theme::{alpha, roles},
 };
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
@@ -83,8 +83,22 @@ fn text(painter: &Painter, at: Pos2, text: &str, font: FontId, color: Color32) {
     painter.text(middle, Align2::CENTER_CENTER, text, font, color);
 }
 
-pub fn paint(ctx: &egui::Context, painter: &Painter, rect: Rect, cover: &Cover<'_>) {
+pub fn show(ui: &egui::Ui, rect: Rect, cover: &Cover<'_>) {
     let places = places(rect);
+    let painter = ui.painter();
+    let line = |at: Pos2, size: f32| {
+        Rect::from_center_size(
+            at - Vec2::new(0.0, size * 0.387),
+            Vec2::new(places.row.width(), size),
+        )
+    };
+    access::text(
+        ui,
+        "clock",
+        line(places.clock, places.clock_size),
+        cover.clock,
+    );
+    access::text(ui, "date", line(places.date, 18.0), cover.date);
     let clock = FontId::proportional(places.clock_size);
     let ivory = roles().lock_text;
     text(painter, places.clock, cover.clock, clock, ivory);
@@ -93,6 +107,7 @@ pub fn paint(ctx: &egui::Context, painter: &Painter, rect: Rect, cover: &Cover<'
     text(painter, places.date, cover.date, date, sage);
     if cover.notifications > 0 {
         let row = places.row;
+        access::text(ui, "notifications", row, &waiting(cover.notifications));
         painter.rect(
             row,
             12.0,
@@ -110,7 +125,7 @@ pub fn paint(ctx: &egui::Context, painter: &Painter, rect: Rect, cover: &Cover<'
             row.left_center() + Vec2::new(60.0, 0.0),
             Align2::LEFT_CENTER,
             waiting(cover.notifications),
-            crate::theme::bold(ctx, 16.0),
+            crate::theme::bold(ui.ctx(), 16.0),
             ivory,
         );
     }
