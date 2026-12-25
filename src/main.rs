@@ -38,6 +38,7 @@ mod pixel_element;
 mod popups;
 mod power;
 mod preferences;
+mod protocols;
 mod recovery;
 mod renderer;
 mod sensors;

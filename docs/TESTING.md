@@ -43,6 +43,8 @@ Replays that take `--xvfb` start their own X server. Run the others through
   under the lock too, and that it wakes nobody.
 - `minimum_size_replay.py`: [windows that cannot be as small as a
   card](APPLICATION_COMPATIBILITY.md#windows-that-cannot-be-as-small-as-a-card), with their menus.
+- `protocols_replay.py`: who may come forward, dialogs of another app, primary selection
+  and Qt's title bars. It needs GTK 4 and Qt 6 for Python.
 - `client_churn_replay.py`: the compositor's memory and descriptors stay level
   while 160 windows, each with a keyboard, come and go.
 

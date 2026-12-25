@@ -21,6 +21,7 @@ use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::selection::data_device::{
     DataDeviceHandler, DataDeviceState, ServerDndGrabHandler, set_data_device_focus,
 };
+use smithay::wayland::selection::primary_selection::set_primary_focus;
 use smithay::{
     delegate_data_device, delegate_fractional_scale, delegate_output, delegate_seat,
     delegate_viewporter,
@@ -68,6 +69,7 @@ impl SeatHandler for Compositor {
         } else {
             focused.and_then(|s| dh.get_client(s.id()).ok())
         };
+        set_primary_focus(dh, seat, client.clone());
         set_data_device_focus(dh, seat, client);
     }
 }

@@ -7,7 +7,11 @@ use smithay::{
         find_popup_root_surface,
     },
     input::{Seat, pointer::Focus},
-    reexports::wayland_server::protocol::{wl_seat::WlSeat, wl_surface::WlSurface},
+    reexports::wayland_server::{
+        Resource,
+        backend::ClientId,
+        protocol::{wl_seat::WlSeat, wl_surface::WlSurface},
+    },
     utils::{SERIAL_COUNTER, Serial},
     wayland::shell::xdg::PopupSurface,
 };
@@ -66,6 +70,20 @@ impl Compositor {
         while self.popup_input.len() > 64 {
             self.popup_input.pop_front();
         }
+    }
+
+    /// Whether this client's card is in front and got this very touch, click or key lately.
+    pub fn used_just_now(&self, serial: Serial, client: &ClientId) -> bool {
+        let now = self.start_time.elapsed();
+        self.popup_input.iter().any(|input| {
+            input.serial == serial
+                && self.shell.view == View::App(input.owner)
+                && now.saturating_sub(input.when) <= Duration::from_secs(5)
+                && self
+                    .root_for_window(input.owner)
+                    .and_then(|root| root.client())
+                    .is_some_and(|owner| owner.id() == *client)
+        })
     }
 
     pub fn popup_allows_surface(&self, surface: Option<&SurfaceFocus>) -> bool {

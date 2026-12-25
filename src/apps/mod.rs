@@ -136,7 +136,8 @@ pub fn init(
                 }
             }
             AppEvent::Launch { id, generation } => {
-                let launched = registry.borrow().launch(&id, &data.state.socket_name);
+                let activation = data.state.grant_activation();
+                let launched = registry.borrow().launch(&id, &data.state.socket_name, activation);
                 match launched {
                     Ok(child) => monitor_child(loop_handle.clone(), child, ChildTag::Application(generation), sender.clone()),
                     Err(error) => launch_failed(&mut data.state, generation, format!("{error:#}")),
@@ -430,7 +431,13 @@ impl Registry {
         registry
     }
 
-    pub fn launch(&self, id: &str, wayland_display: &OsStr) -> Result<Child> {
+    /// `activation` lets an app that already runs bring its window forward.
+    pub fn launch(
+        &self,
+        id: &str,
+        wayland_display: &OsStr,
+        activation: Option<String>,
+    ) -> Result<Child> {
         let spec = self
             .specs
             .get(id)
@@ -442,6 +449,11 @@ impl Registry {
         command.args(args);
         if let Some(directory) = &spec.directory {
             command.current_dir(directory);
+        }
+        if let Some(token) = activation {
+            // Older toolkits read only the second name.
+            command.env("XDG_ACTIVATION_TOKEN", &token);
+            command.env("DESKTOP_STARTUP_ID", token);
         }
         command.spawn().context("starting application")
     }

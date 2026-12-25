@@ -2,7 +2,10 @@
 use crate::Compositor;
 use smithay::{
     desktop::Window,
-    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::{State, WmCapabilities},
+    reexports::wayland_protocols::xdg::{
+        decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode,
+        shell::server::xdg_toplevel::{State, WmCapabilities},
+    },
     utils::{Logical, Size},
     wayland::{
         compositor::with_states,
@@ -213,6 +216,9 @@ impl Compositor {
                 state.states.set(State::Fullscreen);
             } else if requested.maximized && !transient {
                 state.states.set(State::Maximized);
+            }
+            if transient && state.decoration_mode.is_some() {
+                state.decoration_mode = Some(DecorationMode::ClientSide);
             }
             state.fullscreen_output = None; // Single selected output; a preference cannot move focus.
             state.capabilities = if transient {
