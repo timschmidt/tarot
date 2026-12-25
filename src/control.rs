@@ -318,6 +318,7 @@ pub fn start(path: &Path, handle: &LoopHandle<'_, CalloopData>) -> Result<Contro
                 "launch_feedback": state.shell.launch_feedback,
             });
             response["airplane"] = json!(state.shell.airplane);
+            response["portal"] = json!(state.portal.as_ref().map(|portal| portal.status()));
             response["xwayland"] = state.xwayland.status();
             response["ear"] = json!(state.ear);
             response["drag"] = state.drag.status();

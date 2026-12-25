@@ -408,6 +408,7 @@ impl Compositor {
         self.protection.blank_verified_generation = None;
         self.snapshot = None;
         self.snapshot_error = None;
+        self.portal_protected();
         self.clear_protected_focus();
         self.refresh_keyboard();
         self.ui_dirty = true;

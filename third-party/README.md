@@ -68,6 +68,10 @@ The patch and the existing metadata patch apply in either order to the original
 0.7.0 file and reproduce the vendored result. It does not suppress activations,
 change key submission timing or resolve the separate Firefox held-key failure.
 
+## Text-input content type
+
+[smithay-text-input-content-type.patch](smithay-text-input-content-type.patch) keeps the content hint and purpose that the focused text field last committed, and gives them to the compositor with `active_content_type`. Tarot takes no screenshot while a password or PIN field is typed into. What is sent to clients and input methods is unchanged. The patch retains Smithay's MIT license and applies on top of the two text-input patches above.
+
 ## Drag and drop
 
 [smithay-drag-and-drop.patch](smithay-drag-and-drop.patch) is a local MIT-licensed change to

@@ -10,7 +10,7 @@ depends="dbus tarot-session-bus elogind linux-pam polkit-elogind pulseaudio blue
 	wayland-libs-client wayland-libs-egl xkeyboard-config glib xdg-utils"
 makedepends="cargo clang lld pkgconf libinput-dev libseat-dev mesa-dev
 	wayland-dev libxkbcommon-dev eudev-dev pulseaudio-dev"
-subpackages="$pkgname-automatic-sleep:_automatic_sleep:noarch $pkgname-android $pkgname-apps:_apps $pkgname-x11:_x11:noarch"
+subpackages="$pkgname-automatic-sleep:_automatic_sleep:noarch $pkgname-android $pkgname-apps:_apps $pkgname-x11:_x11:noarch $pkgname-portal:_portal"
 install="$pkgname.pre-deinstall"
 source="tarot-$pkgver.tar.gz"
 builddir="$srcdir/tarot-$pkgver"
@@ -130,6 +130,19 @@ _apps() {
 	done
 	install -Dm644 "$builddir/packaging/apps/70-tarot-infrared.rules" \
 		"$subpkgdir/usr/lib/udev/rules.d/70-tarot-infrared.rules"
+}
+
+_portal() {
+	pkgdesc="Lets apps ask for files, screenshots and permissions in Tarot (xdg-desktop-portal), as Flatpak apps do"
+	# The file chooser is one of Tarot's own apps. The document portal hands single files
+	# to sandboxed apps.
+	depends="$pkgname=$pkgver-r$pkgrel $pkgname-apps=$pkgver-r$pkgrel xdg-desktop-portal xdg-document-portal shared-mime-info"
+	install -Dm755 "$builddir/target/$_rust_target/release/tarot-portal" \
+		"$subpkgdir/usr/libexec/tarot-portal"
+	install -Dm644 "$builddir/packaging/portal/tarot.portal" \
+		"$subpkgdir/usr/share/xdg-desktop-portal/portals/tarot.portal"
+	install -Dm644 "$builddir/packaging/portal/tarot-portals.conf" \
+		"$subpkgdir/usr/share/xdg-desktop-portal/tarot-portals.conf"
 }
 
 # The source-snapshot command appends the exact archive checksum to its staged

@@ -7,6 +7,7 @@ use anyhow::{Context, Result, ensure};
 use clap::Parser;
 use serde::Serialize;
 use std::{
+    ffi::OsString,
     fs::OpenOptions,
     io::Write,
     os::unix::{
@@ -22,6 +23,8 @@ use zbus::{
     blocking::{Connection, Proxy, connection::Builder},
     zvariant::OwnedObjectPath,
 };
+
+const PORTAL: &str = "/usr/libexec/tarot-portal";
 
 #[derive(Parser)]
 #[command(
@@ -200,6 +203,27 @@ fn trusted_program(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The folders of installed apps, with the two where Flatpak puts its own. A login shell
+/// adds them from /etc/profile.d, a display manager may not.
+fn data_folders(known: Option<OsString>, own: &Path) -> Option<OsString> {
+    let known = known
+        .filter(|known| !known.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let mut folders: Vec<PathBuf> = std::env::split_paths(&known).collect();
+    for more in [
+        own.join("flatpak/exports/share"),
+        "/var/lib/flatpak/exports/share".into(),
+    ] {
+        if !folders
+            .iter()
+            .any(|folder| folder.components().eq(more.components()))
+        {
+            folders.push(more);
+        }
+    }
+    std::env::join_paths(folders).ok()
+}
+
 // The caller holds this user's exclusive session lock. Remove only the socket
 // entry in that private directory, never a substituted file or symlink target.
 fn remove_diagnostic_socket(path: &Path, uid: u32) -> Result<()> {
@@ -350,6 +374,14 @@ fn run(options: Options) -> Result<()> {
         command
             .env_remove("DBUS_SESSION_BUS_ADDRESS")
             .env_remove("DBUS_SESSION_BUS_PID");
+        let own = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share")
+            });
+        if let Some(folders) = data_folders(std::env::var_os("XDG_DATA_DIRS"), &own) {
+            command.env("XDG_DATA_DIRS", folders);
+        }
         return Err(command.exec()).context("starting the private session bus");
     }
     ensure!(
@@ -414,6 +446,10 @@ fn run(options: Options) -> Result<()> {
         .process_group(0);
     if audio_service != AudioService::External {
         command.env_remove("PULSE_SERVER");
+    }
+    // Comes in a package of its own.
+    if trusted_program(Path::new(PORTAL)).is_ok() {
+        command.args(["--portal", PORTAL]);
     }
     let parent = rustix::process::getpid();
     // SAFETY: only async-signal-safe prctl/getppid syscalls execute after fork.
@@ -656,6 +692,26 @@ mod tests {
             diagnostics
                 .windows(2)
                 .any(|p| p == ["--input-method-arg", "--metadata"])
+        );
+    }
+    #[test]
+    fn flatpak_apps_are_found_once() {
+        let own = Path::new("/home/me/.local/share");
+        let all =
+            "/usr/share:/home/me/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share";
+        let folders = |known: &str| data_folders(Some(known.into()), own).unwrap();
+        assert_eq!(folders("/usr/share"), all);
+        assert_eq!(folders(all), all);
+        assert_eq!(
+            folders("/var/lib/flatpak/exports/share/:/usr/share"),
+            "/var/lib/flatpak/exports/share/:/usr/share:/home/me/.local/share/flatpak/exports/share"
+        );
+        assert!(
+            data_folders(None, own)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("/usr/local/share:/usr/share:")
         );
     }
     #[test]

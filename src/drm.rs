@@ -166,6 +166,7 @@ impl Device {
                     | tarot_core::session::LockPhase::Awaiting
             )
             || state.snapshot.is_some() && state.start_time.elapsed() >= state.snapshot_after
+            || state.picture_due()
         {
             self.damage = OutputDamageTracker::from_output(&self.output);
         }
@@ -186,6 +187,7 @@ impl Device {
         }
         winit::audit_lock_blank(state, &self.shell, size)?;
         winit::capture_framebuffer(state, &self.shell, size, false);
+        state.take_picture(&self.shell, size, self.output.current_transform());
         drop(framebuffer);
         if let Some(damage) = result.damage {
             self.surface
