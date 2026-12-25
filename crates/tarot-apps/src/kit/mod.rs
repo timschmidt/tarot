@@ -9,6 +9,7 @@ pub mod work;
 pub use glyph::Glyph;
 pub use pictures::Pictures;
 pub use store::{Store, user_folder, write_whole};
+pub use tarot_ui::theme::roles;
 pub use widgets::*;
 pub use work::Tasks;
 

@@ -3,6 +3,8 @@ pub mod audio;
 pub mod authorization;
 pub mod bluetooth;
 pub mod buttons_lights;
+#[doc(hidden)]
+pub mod check;
 pub mod contacts;
 pub mod controls;
 pub mod credentials;
@@ -189,7 +191,7 @@ pub fn show_with_native_fullscreen(
             if !fullscreen {
                 let status =
                     Rect::from_min_size(Pos2::ZERO, Vec2::new(layout.width, Layout::STATUS));
-                painter.rect_filled(status, 0.0, theme::STATUS);
+                painter.rect_filled(status, 0.0, theme::roles().status);
                 let title = match model.view {
                     View::App(id) => model
                         .cards
@@ -210,7 +212,7 @@ pub fn show_with_native_fullscreen(
                 let measured = painter.layout_no_wrap(
                     title.to_owned(),
                     theme::bold(ctx, 15.0),
-                    Color32::WHITE,
+                    theme::roles().bright,
                 );
                 let arrow_x = (measured.size().x + 20.0).min(title_limit - 8.0).max(24.0);
                 let activity_button =
@@ -219,7 +221,7 @@ pub fn show_with_native_fullscreen(
                     painter.rect_filled(
                         Rect::from_min_size(Pos2::ZERO, Vec2::new(arrow_x + 12.0, Layout::STATUS)),
                         4.0,
-                        Color32::from_rgb(63, 73, 66),
+                        theme::roles().status_open,
                     );
                 }
                 painter
@@ -232,7 +234,7 @@ pub fn show_with_native_fullscreen(
                         Align2::LEFT_CENTER,
                         title,
                         theme::bold(ctx, 15.0),
-                        Color32::WHITE,
+                        theme::roles().bright,
                     );
                 painter.text(
                     Pos2::new(layout.width / 2.0, Layout::STATUS / 2.0),
@@ -243,7 +245,7 @@ pub fn show_with_native_fullscreen(
                         &model.clock_label
                     },
                     theme::bold(ctx, 16.0),
-                    theme::TEXT,
+                    theme::roles().text,
                 );
                 system::paint_status(&painter, model, layout.width - 8.0, Layout::STATUS / 2.0);
                 let response = ui
@@ -267,7 +269,7 @@ pub fn show_with_native_fullscreen(
                             center + Vec2::new(3.0, -2.0),
                             center + Vec2::new(0.0, 2.0),
                         ],
-                        Color32::WHITE,
+                        theme::roles().bright,
                         Stroke::NONE,
                     ));
                 }
@@ -350,11 +352,11 @@ pub fn show_with_native_fullscreen(
                 Pos2::new(gesture.x, gesture.y),
                 Vec2::new(gesture.width, gesture.height),
             );
-            painter.rect_filled(strip, 0.0, theme::GESTURE);
+            painter.rect_filled(strip, 0.0, theme::roles().gesture);
             painter.rect_filled(
                 Rect::from_center_size(strip.center(), Vec2::new(38.0, 2.0)),
                 1.0,
-                Color32::from_rgb(83, 108, 112),
+                theme::roles().gesture_mark,
             );
             let overview = if matches!(model.view, View::App(_)) {
                 let toggle =
@@ -415,7 +417,7 @@ pub fn show_with_native_fullscreen(
                 ui.set_min_size(Vec2::new(keyboard_rect.width, keyboard_rect.height));
                 ui.set_max_size(Vec2::new(keyboard_rect.width, keyboard_rect.height));
                 egui::Frame::new()
-                    .fill(crate::keyboard::PANEL)
+                    .fill(theme::roles().keys)
                     .inner_margin(5.0)
                     .show(ui, |ui| {
                         actions = keyboard.show_in_ui(ui, false, false);
@@ -572,7 +574,7 @@ fn show_cards(
                 painter.add(egui::Shape::convex_polygon(
                     points,
                     Color32::TRANSPARENT,
-                    Stroke::new(width, Color32::from_rgb(218, 227, 215)),
+                    Stroke::new(width, theme::roles().card_edge),
                 ));
             }
             let bounds = visual.bounds();
@@ -619,7 +621,7 @@ fn show_cards(
                         Align2::CENTER_CENTER,
                         label,
                         FontId::proportional(14.0),
-                        Color32::WHITE,
+                        theme::roles().bright,
                     );
             }
         });
@@ -647,7 +649,7 @@ fn show_cards(
             Rect::from_min_size(Pos2::new(12.0, 34.0), Vec2::new(layout.width - 24.0, 48.0)),
             egui::Label::new(
                 egui::RichText::new(caption)
-                    .color(Color32::WHITE)
+                    .color(theme::roles().bright)
                     .size(14.0),
             )
             .wrap(),
@@ -656,15 +658,15 @@ fn show_cards(
             Pos2::new(8.0, layout.height - Layout::GESTURE - Layout::DOCK - 48.0),
             Vec2::new(layout.width - 16.0, 48.0),
         );
-        painter.rect_filled(rail, 8.0, Color32::from_black_alpha(170));
+        painter.rect_filled(rail, 8.0, theme::alpha(theme::roles().scrim, 170));
         painter.text(
             rail.center(),
             Align2::CENTER_CENTER,
             "Keep as a separate card",
             FontId::proportional(13.0),
-            Color32::LIGHT_GRAY,
+            theme::roles().hint,
         );
-        let accent = crate::theme::FOCUS;
+        let accent = crate::theme::roles().focus;
         if let Some(target) = arrange.target
             && let Some(window) = presentation.window(target.anchor())
         {

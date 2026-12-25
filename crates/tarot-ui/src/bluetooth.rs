@@ -74,8 +74,8 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
             });
             return;
         }
-        if let Some(error)=&bt.error {ui.colored_label(crate::theme::ERROR_ON_DARK,error);}
-        if let Some(error)=&bt.action_error {ui.colored_label(crate::theme::ERROR_ON_DARK,error);}
+        if let Some(error)=&bt.error {ui.colored_label(crate::theme::roles().error,error);}
+        if let Some(error)=&bt.action_error {ui.colored_label(crate::theme::roles().error,error);}
         if !bt.enabled {ui.label("System services are disabled.");}
         if let Some(pending)=bt.pending {
             ui.label(format!("{}…",match pending {

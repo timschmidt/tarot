@@ -181,7 +181,11 @@ impl App for Calculator {
         let expression = self.expression();
         let answer = self.answer();
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(kit::DARK_PAGE).inner_margin(10))
+            .frame(
+                egui::Frame::NONE
+                    .fill(kit::roles().dark_page)
+                    .inner_margin(10),
+            )
             .show(ctx, |ui| {
                 let gap = 8.0;
                 let rows = KEYS.len() as f32;
@@ -193,7 +197,7 @@ impl App for Calculator {
                             ui.label(
                                 egui::RichText::new(last)
                                     .size(15.0)
-                                    .color(tarot_ui::theme::SECONDARY),
+                                    .color(kit::roles().secondary),
                             );
                         }
                         let size = if expression.chars().count() > 16 {
@@ -205,7 +209,7 @@ impl App for Calculator {
                             egui::Label::new(
                                 egui::RichText::new(&expression)
                                     .size(size)
-                                    .color(kit::ON_DARK),
+                                    .color(kit::roles().text),
                             )
                             .wrap(),
                         );
@@ -218,7 +222,7 @@ impl App for Calculator {
                         let said = ui.label(
                             egui::RichText::new(&under)
                                 .size(20.0)
-                                .color(tarot_ui::theme::SECONDARY),
+                                .color(kit::roles().secondary),
                         );
                         kit::named(&said, "Answer");
                     });

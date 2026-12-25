@@ -1,10 +1,6 @@
 //! The packet's shared controls (components/control-states): the ON/OFF switch.
 use egui::{Align2, Color32, CornerRadius, Response, Sense, Stroke, Ui, Vec2, Widget, WidgetText};
 
-const TRACK_OFF: Color32 = Color32::from_rgb(170, 179, 159);
-const TRACK_ON: Color32 = Color32::from_rgb(31, 122, 179);
-const KNOB: Color32 = Color32::from_rgb(242, 243, 237);
-const MARK: Color32 = Color32::from_rgb(243, 245, 233);
 const SIZE: Vec2 = Vec2::new(54.0, 28.0);
 
 /// A labelled ON/OFF switch; a drop-in for `egui::Checkbox`.
@@ -51,6 +47,7 @@ impl Widget for Toggle<'_> {
             )
         });
         if ui.is_rect_visible(rect) {
+            let roles = crate::theme::roles();
             let enabled = ui.is_enabled();
             let painter = ui.painter();
             let text_color = ui.visuals().widgets.noninteractive.fg_stroke.color;
@@ -63,7 +60,16 @@ impl Widget for Toggle<'_> {
                 egui::pos2(rect.right() - SIZE.x / 2.0 - 4.0, rect.center().y),
                 SIZE,
             );
-            let fill = if on && enabled { TRACK_ON } else { TRACK_OFF };
+            let fill = if on && enabled {
+                roles.switch_on
+            } else {
+                roles.switch_off
+            };
+            let mark = if on && enabled {
+                roles.switch_on_label
+            } else {
+                roles.switch_off_label
+            };
             let alpha = if enabled { 1.0 } else { 0.55 };
             painter.rect(
                 track,
@@ -80,7 +86,7 @@ impl Widget for Toggle<'_> {
             painter.circle(
                 egui::pos2(knob_x, track.center().y),
                 SIZE.y / 2.0 - 2.0,
-                KNOB.gamma_multiply(alpha),
+                roles.switch_knob.gamma_multiply(alpha),
                 Stroke::new(1.0_f32, Color32::from_black_alpha(50)),
             );
             let mark_x = if on {
@@ -93,13 +99,13 @@ impl Widget for Toggle<'_> {
                 Align2::CENTER_CENTER,
                 if on { "ON" } else { "OFF" },
                 crate::theme::bold(ui.ctx(), 10.0),
-                MARK.gamma_multiply(alpha),
+                mark.gamma_multiply(alpha),
             );
             if response.has_focus() {
                 painter.rect_stroke(
                     track.expand(2.0),
                     CornerRadius::same(16),
-                    Stroke::new(2.0_f32, crate::theme::FOCUS),
+                    Stroke::new(2.0_f32, crate::theme::roles().focus),
                     egui::StrokeKind::Outside,
                 );
             }
