@@ -41,6 +41,8 @@ Replays that take `--xvfb` start their own X server. Run the others through
   windows, by touch and mouse, and every way to end it.
 - `idle_notify_replay.py`: [idle notification](APPLICATION_COMPATIBILITY.md#idle-notification),
   under the lock too, and that it wakes nobody.
+- `minimum_size_replay.py`: [windows that cannot be as small as a
+  card](APPLICATION_COMPATIBILITY.md#windows-that-cannot-be-as-small-as-a-card), with their menus.
 - `client_churn_replay.py`: the compositor's memory and descriptors stay level
   while 160 windows, each with a keyboard, come and go.
 

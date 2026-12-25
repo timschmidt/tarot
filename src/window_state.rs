@@ -4,7 +4,10 @@ use smithay::{
     desktop::Window,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::{State, WmCapabilities},
     utils::{Logical, Size},
-    wayland::shell::xdg::ToplevelSurface,
+    wayland::{
+        compositor::with_states,
+        shell::xdg::{SurfaceCachedState, ToplevelSurface},
+    },
 };
 use std::cell::RefCell;
 use tarot_core::{Command, Layout, Rect, View, WindowId, motion::Presentation};
@@ -14,6 +17,35 @@ pub struct WindowState {
     maximized: bool,
     fullscreen: bool,
     presented_fullscreen: bool,
+    /// What the client asked for with its last commit; zero for no wish.
+    minimum: Size<i32, Logical>,
+}
+
+/// The size to offer a window for `area`. One that cannot be that small is drawn smaller, and
+/// gets the area's own shape at its larger size, so that it still fills the card.
+fn size_with_minimum(area: Rect, minimum: Size<i32, Logical>) -> Size<i32, Logical> {
+    /// Nothing can be read or touched beyond this, whatever a client asks.
+    const MOST: f32 = 4.0;
+    let factor = (minimum.w as f32 / area.width.max(1.0))
+        .max(minimum.h as f32 / area.height.max(1.0))
+        .clamp(1.0, MOST);
+    if factor == 1.0 {
+        return (area.width as i32, area.height as i32).into();
+    }
+    (
+        (area.width * factor).round() as i32,
+        (area.height * factor).round() as i32,
+    )
+        .into()
+}
+
+/// A client may take the state and still draw another size. Its card then has empty borders,
+/// which are filled. While a size is only on its way there is nothing to fill.
+pub fn keeps_its_own_size(window: &Window) -> bool {
+    window
+        .toplevel()
+        .and_then(|top| top.current_state().size)
+        .is_some_and(|size| size != window.geometry().size)
 }
 
 pub enum Request {
@@ -167,7 +199,11 @@ impl Compositor {
         } else {
             self.content_in(id, layout)
         };
-        let size: Size<i32, Logical> = (area.width as i32, area.height as i32).into();
+        let size = if transient {
+            (area.width as i32, area.height as i32).into()
+        } else {
+            size_with_minimum(area, requested.minimum)
+        };
         top.with_pending_state(|state| {
             state.size = (!transient).then_some(size);
             state.bounds = Some(size);
@@ -233,6 +269,7 @@ impl Compositor {
         let Some(window) = self.native_window(id) else {
             return;
         };
+        self.commit_minimum_size(&window);
         let fullscreen = self.fullscreen_window(id);
         let changed = {
             let mut state = window
@@ -251,6 +288,25 @@ impl Compositor {
         }
     }
 
+    fn commit_minimum_size(&self, window: &Window) {
+        let Some(top) = window.toplevel() else { return };
+        let minimum = with_states(top.wl_surface(), |states| {
+            states
+                .cached_state
+                .get::<SurfaceCachedState>()
+                .current()
+                .min_size
+        });
+        let state = window.user_data().get::<RefCell<WindowState>>().unwrap();
+        if std::mem::replace(&mut state.borrow_mut().minimum, minimum) == minimum {
+            return;
+        }
+        self.configure_window_state(window);
+        if top.is_initial_configure_sent() {
+            top.send_pending_configure();
+        }
+    }
+
     pub fn minimize_window(&mut self, surface: ToplevelSurface) {
         let Some(id) = self.native_id(surface.wl_surface()) else {
             return;
@@ -260,6 +316,32 @@ impl Compositor {
             && !self.shell.system_menu_open
         {
             self.apply_command(Command::Overview);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_that_cannot_be_as_small_as_the_card_keeps_the_shape_of_the_card() {
+        let area = Rect {
+            x: 0.0,
+            y: 32.0,
+            width: 320.0,
+            height: 502.0,
+        };
+        for (minimum, size) in [
+            ((0, 0), (320, 502)),
+            ((320, 502), (320, 502)),
+            ((480, 100), (480, 753)),
+            ((100, 753), (480, 753)),
+            ((640, 753), (640, 1004)),
+            // A claim that nobody can use is not followed.
+            ((100_000, 100_000), (1280, 2008)),
+        ] {
+            assert_eq!(size_with_minimum(area, minimum.into()), size.into());
         }
     }
 }

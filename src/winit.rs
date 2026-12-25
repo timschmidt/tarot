@@ -581,7 +581,7 @@ fn uncovered_scene(
                 }
             }
             if id == owner
-                && fullscreen
+                && (fullscreen || crate::window_state::keeps_its_own_size(window))
                 && let Some(fill) = shell
                     .cards
                     .fill(renderer, visual, card_target, size, scale)?

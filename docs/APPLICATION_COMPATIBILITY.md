@@ -102,3 +102,16 @@ Activity only writes down the time. One timer waits for the earliest notificatio
 due, so an app that waits costs a phone in use one wake-up per timeout at most, and a phone
 that lies still none. Under the lock an app learns the same two things and nothing else: the
 phone is used, or it is not. `tests/idle_notify_replay.py` checks all of this.
+
+## Windows that cannot be as small as a card
+
+Some apps set a minimum size that is wider or taller than the card. Tarot draws such a window
+smaller. It offers the window its minimum, enlarged to the shape of the card, so that the
+window fills the card: a minimum of 480×100 on a card of 320×502 becomes 480×753, drawn at
+two thirds. Text is that much smaller, but nothing is cut off. A minimum above four times the
+card is not followed.
+
+A window that keeps a size of its own against the one it was offered is fitted whole into
+the card, larger or smaller, and the rest of the card is black. Before, the wallpaper showed
+there. Touches, popups and dragged items are translated in all cases.
+`tests/minimum_size_replay.py` checks this with real GTK 4 windows.
