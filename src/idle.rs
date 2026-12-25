@@ -114,7 +114,9 @@ impl Compositor {
             return;
         }
         let now = self.start_time.elapsed();
-        let inhibited = self.visible_idle_inhibitor() || self.sleep.blocks_unlock();
+        let inhibited = self.visible_idle_inhibitor()
+            || self.portal_keeps_awake()
+            || self.sleep.blocks_unlock();
         self.idle.policy.as_mut().unwrap().inhibit(inhibited, now);
         if self
             .idle

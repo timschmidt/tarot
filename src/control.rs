@@ -303,6 +303,7 @@ pub fn start(path: &Path, handle: &LoopHandle<'_, CalloopData>) -> Result<Contro
                 "launch_feedback": state.shell.launch_feedback,
             });
             response["airplane"] = json!(state.shell.airplane);
+            response["portal"] = json!(state.portal.as_ref().map(|portal| portal.status()));
             response["ear"] = json!(state.ear);
             response["flashlight"] = json!(state.shell.buttons_lights.flashlight_on);
             response["native_geometry"] = json!(state.space.elements().filter_map(|window| {

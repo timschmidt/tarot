@@ -284,6 +284,27 @@ pub struct Server {
 }
 
 impl Server {
+    /// A word from the shell itself.
+    pub fn tell(&self, summary: String, body: String) {
+        let input = Incoming {
+            app_name: "Tarot".into(),
+            summary,
+            body: body.chars().take(400).collect(),
+            actions: Vec::new(),
+            urgency: 1,
+            expire_ms: -1,
+            resident: false,
+            transient: false,
+        };
+        let mut store = self.shared.store.lock().unwrap();
+        // Not a bus name, so nobody on the bus can replace or close it.
+        let told = store.notify("tarot", 0, input, self.shared.start.elapsed());
+        drop(store);
+        match told {
+            Ok(_) => self.shared.changed(),
+            Err(error) => tracing::warn!(?error, "the shell's notification was not shown"),
+        }
+    }
     pub fn action(&self, action: UiAction) -> Result<()> {
         self.sender
             .try_send(Event::Ui(action))

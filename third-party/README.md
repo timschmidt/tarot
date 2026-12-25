@@ -68,6 +68,10 @@ The patch and the existing metadata patch apply in either order to the original
 0.7.0 file and reproduce the vendored result. It does not suppress activations,
 change key submission timing or resolve the separate Firefox held-key failure.
 
+## Text-input content type
+
+[smithay-text-input-content-type.patch](smithay-text-input-content-type.patch) keeps the content hint and purpose that the focused text field last committed, and gives them to the compositor with `active_content_type`. Tarot takes no screenshot while a password or PIN field is typed into. What is sent to clients and input methods is unchanged. The patch retains Smithay's MIT license and applies on top of the two text-input patches above.
+
 ## Native icon renderer
 
 Native application icons use locked resvg/usvg 0.48.1 and tiny-skia 0.12.0 with Rust text shaping and the bundled Lato font. System font discovery, memory mapped fonts, SVGZ and resvg's optional raster-image decoders are disabled. Tarot explicitly rejects imported SVG images, including data URLs. PNG uses the existing bounded Rust decoder. [Native icon dependency notices](native-icons-NOTICES.txt) preserve the introduced packages' upstream license text and are installed in the APK; complete locked dependency sources and license options remain in the vendored source archive.
