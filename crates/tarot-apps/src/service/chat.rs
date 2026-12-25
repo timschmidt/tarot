@@ -22,6 +22,7 @@ use std::{
 use zbus::{blocking::Connection, fdo};
 
 pub const PATH: &str = "/org/tarot/Chat";
+const SELDOM: Duration = Duration::from_secs(600);
 
 fn helper() -> PathBuf {
     std::env::var_os("TAROT_PURPLE")
@@ -65,7 +66,9 @@ impl Chat {
         let (shared, bus) = (chat.shared.clone(), bus.clone());
         std::thread::spawn(move || {
             let desk = Desk::new(&bus);
+            let mut budget = tarot_core::session::RecoveryBudget::default();
             loop {
+                let started = std::time::Instant::now();
                 let stopped = run_helper(&shared, &desk);
                 let mut shared = shared.lock().unwrap();
                 shared.input = None;
@@ -75,7 +78,10 @@ impl Chat {
                     Ok(()) => "Chat stopped; it starts again soon".into(),
                 });
                 drop(shared);
-                std::thread::sleep(Duration::from_secs(10));
+                // Soon at first; after five failures in a row, or without the helper's
+                // package, only now and then.
+                let wait = budget.failed(started.elapsed()).unwrap_or(SELDOM);
+                std::thread::sleep(if helper().exists() { wait } else { SELDOM });
             }
         });
         chat
