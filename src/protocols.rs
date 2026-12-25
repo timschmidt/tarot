@@ -161,7 +161,14 @@ impl Compositor {
         let dialog = self
             .native_id(toplevel.wl_surface())
             .is_some_and(|id| self.families.parent(id).is_some());
-        let mode = if dialog { Mode::ClientSide } else { wanted };
+        let mode = if self.is_x11(toplevel.wl_surface()) {
+            // The satellite would draw a title bar of its own around X11 windows.
+            Mode::ServerSide
+        } else if dialog {
+            Mode::ClientSide
+        } else {
+            wanted
+        };
         toplevel.with_pending_state(|state| state.decoration_mode = Some(mode));
         if toplevel.is_initial_configure_sent() {
             toplevel.send_configure();
