@@ -1,11 +1,12 @@
 //! Calls and messages, written by the phone service as they happen and read by the
-//! apps. Each is one line of JSON appended to a file, so writers never race.
+//! apps. Each is one line of JSON appended to a file. A writer holds a lock on the
+//! folder, so an app that takes lines out never loses one that comes in meanwhile.
 use crate::kit::Store;
 use anyhow::Result;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs::{self, OpenOptions},
-    io::{BufRead, BufReader, Write},
+    io::{Read, Seek, SeekFrom, Write},
     os::unix::fs::OpenOptionsExt,
     path::PathBuf,
     time::SystemTime,
@@ -117,31 +118,51 @@ impl Journal {
         Self { path, seen: None }
     }
 
+    /// Held until the returned folder is dropped. The end of a program frees it too.
+    fn lock(&self) -> Result<fs::File> {
+        let folder = self.path.parent().unwrap_or(std::path::Path::new("."));
+        fs::create_dir_all(folder)?;
+        let folder = fs::File::open(folder)?;
+        rustix::fs::flock(&folder, rustix::fs::FlockOperation::LockExclusive)?;
+        Ok(folder)
+    }
+
+    /// When this returns, the entry outlasts a crash and an empty battery: a text is
+    /// deleted from the SIM only after this.
     pub fn add<T: Serialize>(&self, entry: &T) -> Result<()> {
-        if let Some(folder) = self.path.parent() {
-            fs::create_dir_all(folder)?;
-        }
+        let folder = self.lock()?;
+        let new = !self.path.exists();
         let mut line = serde_json::to_vec(entry)?;
         line.push(b'\n');
         let mut file = OpenOptions::new()
             .create(true)
+            .read(true)
             .append(true)
             .mode(0o600)
             .open(&self.path)?;
-        // One write call: other writers' lines cannot come between its parts.
+        // A line that was cut off must not take this one with it.
+        if file.metadata()?.len() > 0 {
+            let mut last = [0];
+            file.seek(SeekFrom::End(-1))?;
+            file.read_exact(&mut last)?;
+            if last != *b"\n" {
+                line.insert(0, b'\n');
+            }
+        }
         file.write_all(&line)?;
+        file.sync_data()?;
+        if new {
+            folder.sync_all()?;
+        }
         Ok(())
     }
 
     /// Everything, oldest first. Lines it cannot read are skipped.
     pub fn read<T: DeserializeOwned>(&self) -> Vec<T> {
-        let Ok(file) = fs::File::open(&self.path) else {
-            return Vec::new();
-        };
-        BufReader::new(file)
-            .lines()
-            .map_while(Result::ok)
-            .filter_map(|line| serde_json::from_str(&line).ok())
+        fs::read(&self.path)
+            .unwrap_or_default()
+            .split(|byte| *byte == b'\n')
+            .filter_map(|line| serde_json::from_slice(line).ok())
             .collect()
     }
 
@@ -155,20 +176,20 @@ impl Journal {
         changed
     }
 
-    /// Keep only what `keep` wants, as one replacement of the file.
-    pub fn rewrite<T: DeserializeOwned + Serialize>(
-        &self,
-        keep: impl Fn(&T) -> bool,
-    ) -> Result<()> {
-        let kept: Vec<T> = self
-            .read::<T>()
-            .into_iter()
-            .filter(|entry| keep(entry))
-            .collect();
+    /// Keep only what `keep` wants, as one replacement of the file. Entries of a newer
+    /// version, which this one cannot read, stay.
+    pub fn rewrite<T: DeserializeOwned>(&self, keep: impl Fn(&T) -> bool) -> Result<()> {
+        let _folder = self.lock()?;
         let mut text = Vec::new();
-        for entry in &kept {
-            text.extend(serde_json::to_vec(entry)?);
-            text.push(b'\n');
+        for line in fs::read(&self.path)?.split(|byte| *byte == b'\n') {
+            let wanted = match serde_json::from_slice::<T>(line) {
+                Ok(entry) => keep(&entry),
+                Err(_) => serde_json::from_slice::<serde_json::Value>(line).is_ok(),
+            };
+            if wanted {
+                text.extend(line);
+                text.push(b'\n');
+            }
         }
         crate::kit::write_whole(&self.path, &text)
     }
@@ -210,6 +231,37 @@ mod tests {
         let message: Message = serde_json::from_str(old).unwrap();
         assert_eq!(message.service, "sms");
         assert_eq!(message.fate(jiff::Timestamp::UNIX_EPOCH), Fate::Done);
+    }
+
+    #[test]
+    fn a_line_cut_off_costs_only_itself() {
+        let room = tempfile::tempdir().unwrap();
+        let journal = Journal::at(room.path().join("messages.jsonl"));
+        let text = |text: &str| {
+            let old = r#"{"peer":"+1","text":"","at":"2026-01-01T00:00:00Z","outgoing":false}"#;
+            let message: Message = serde_json::from_str(old).unwrap();
+            Message {
+                text: text.into(),
+                ..message
+            }
+        };
+        journal.add(&text("one")).unwrap();
+        // Power was lost in the middle of a letter of two bytes.
+        let mut cut = fs::read(&journal.path).unwrap();
+        cut.extend("{\"peer\":\"+1\",\"text\":\"gr\u{fc}".as_bytes());
+        cut.pop();
+        fs::write(&journal.path, cut).unwrap();
+        journal.add(&text("two")).unwrap();
+        assert_eq!(journal.read::<Message>(), [text("one"), text("two")]);
+        // A newer version's line stays when others go.
+        let newer = b"{\"kind\":\"picture\"}\n";
+        let mut file = OpenOptions::new().append(true).open(&journal.path).unwrap();
+        file.write_all(newer).unwrap();
+        journal
+            .rewrite::<Message>(|message| message.text == "two")
+            .unwrap();
+        assert_eq!(journal.read::<Message>(), [text("two")]);
+        assert!(fs::read(&journal.path).unwrap().ends_with(newer));
     }
 
     #[test]

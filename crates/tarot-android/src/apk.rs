@@ -264,7 +264,15 @@ impl Apk {
             .and_then(|value| icon(&mut zip, table.as_ref(), resolve(value)));
         let mut abis: Vec<String> = zip
             .file_names()
-            .filter_map(|name| Some(name.strip_prefix("lib/")?.split_once('/')?.0.to_owned()))
+            .filter_map(|name| {
+                Some(
+                    name.ok()?
+                        .strip_prefix("lib/")?
+                        .split_once('/')?
+                        .0
+                        .to_owned(),
+                )
+            })
             .collect();
         abis.sort();
         abis.dedup();

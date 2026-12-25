@@ -28,6 +28,19 @@ says only that it is locked, and a password field only how many characters it ho
 the shell and the calculator in a container; a phone with speech is still to be tried. See
 [accessibility](ACCESSIBILITY.md).
 
+**Just Type finds people** in the address book, with buttons to call and write, and text in
+conversations. What was typed can start a message or a contact; nothing dials by itself.
+
+**Starting, failing and locking look finished.** An app that is starting has a card; if it
+fails, the card says why and offers another try. The lock screen follows the design packet:
+clock, date, the number of notifications but not whose, a puck to drag up, and a number pad
+for those who want one. Tarot shows its own picture while the lock screen starts. XPM icons
+work, and icons and the Launcher follow what is installed and removed without polling.
+
+**Menus of Qt and KDE apps** can appear in the application menu, under the same rule as GTK's:
+the menu must come from the window's own process. This is off (`--qt-menus`) until it has been
+tried on a phone, because Qt then hides the menu bar in the window.
+
 **Four themes and three text sizes** ([themes](THEMES.md)): Nocturne, Gold, Heritage and
 Vellum, chosen under Appearance in the device menu. The shell, keyboard, locker, Tarot's apps
 and apps that use the portal change at once. Tests measure the contrast of all text in every

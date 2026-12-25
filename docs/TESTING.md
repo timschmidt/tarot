@@ -6,6 +6,8 @@
 | The same under AddressSanitizer and LeakSanitizer | `scripts/sanitize.sh` | nightly Rust |
 | Fuzzing, with AddressSanitizer | `scripts/fuzz.sh [SECONDS] [TARGET...]` | nightly Rust, cargo-fuzz |
 | Nested replays | `tests/*_replay.py` | debug binaries, Xvfb |
+| Packages | `scripts/check-reproducible.sh`, `scripts/check-package-lifecycle.sh`, `tests/session_crash_container.py` | Podman |
+| A report without private content | `tests/report_test.py` | debug binaries |
 | On a phone | `tests/phone_*.py` | root on the phone |
 
 Plain `cargo test` covers only the root package; always pass `--workspace`.
@@ -60,7 +62,9 @@ Replays that take `--xvfb` start their own X server. Run the others through
   asleep, for the notifications, and one session's lock and end do not touch the other.
 - `client_churn_replay.py`: the compositor's memory and descriptors stay level
   while 160 windows, each with a keyboard, come and go.
-
+- `supervision_replay.py`, `performance_replay.py`, `endurance_replay.py`: crashing
+  helpers, the cost at rest and in movement, and whether anything grows; see
+  [releases and reliability](RELEASE.md).
 - `sensor_replay.py`, `proximity_replay.py` and `airplane_replay.py`: rotation, the
   screen at an ear during a call, and all radios off, against stand-in services on a
   private bus.

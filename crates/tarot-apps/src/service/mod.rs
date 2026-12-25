@@ -11,7 +11,10 @@ use std::{
     sync::mpsc::{Receiver, channel},
     time::{Duration, Instant},
 };
-use zbus::blocking::{Connection, Proxy};
+use zbus::{
+    blocking::{Connection, MessageIterator, Proxy},
+    zvariant::OwnedObjectPath,
+};
 
 mod alarms;
 mod chat;
@@ -66,41 +69,46 @@ pub fn run() -> Result<()> {
 /// after logout; then this service would ring for nobody. Its login session tells.
 fn outlive_not(session: &Connection) {
     let session = session.clone();
-    let id = std::env::var("XDG_SESSION_ID").ok();
     std::thread::spawn(move || {
-        let system = Connection::system().ok();
-        loop {
-            std::thread::sleep(Duration::from_secs(15));
-            let bus_gone = Proxy::new(
-                &session,
-                "org.freedesktop.DBus",
-                "/org/freedesktop/DBus",
-                "org.freedesktop.DBus.Peer",
-            )
-            .and_then(|bus| bus.call::<_, _, ()>("Ping", &()))
-            .is_err();
-            let login_gone = match (&system, &id) {
-                (Some(system), Some(id)) => Proxy::new(
-                    system,
-                    "org.freedesktop.login1",
-                    "/org/freedesktop/login1",
-                    "org.freedesktop.login1.Manager",
-                )
-                .and_then(|manager| {
-                    manager.call::<_, _, zbus::zvariant::OwnedObjectPath>(
-                        "GetSession",
-                        &(id.as_str(),),
-                    )
-                })
-                .is_err_and(|error| matches!(error, zbus::Error::MethodError(..))),
-                _ => false,
-            };
-            if bus_gone || login_gone {
-                eprintln!("Phone service: the session has ended");
-                std::process::exit(0);
-            }
+        MessageIterator::from(&session).for_each(drop);
+        end("its bus is gone");
+    });
+    std::thread::spawn(|| {
+        if let Ok(id) = std::env::var("XDG_SESSION_ID")
+            && let Err(error) = logout(&id)
+        {
+            eprintln!("Phone service: cannot follow the login: {error}");
         }
     });
+}
+
+/// Wait for the end of the login; an error if nobody tells of it.
+fn logout(id: &str) -> zbus::Result<()> {
+    let system = Connection::system()?;
+    let manager = Proxy::new(
+        &system,
+        "org.freedesktop.login1",
+        "/org/freedesktop/login1",
+        "org.freedesktop.login1.Manager",
+    )?;
+    let removed = manager.receive_signal("SessionRemoved")?;
+    // It may have ended before anyone listened.
+    let known = manager.call::<_, _, OwnedObjectPath>("GetSession", &(id,));
+    if matches!(known, Err(zbus::Error::MethodError(..))) {
+        end("the session has ended");
+    }
+    for signal in removed {
+        let (ended, _): (String, OwnedObjectPath) = signal.body().deserialize()?;
+        if ended == id {
+            end("the session has ended");
+        }
+    }
+    Ok(())
+}
+
+fn end(why: &str) -> ! {
+    eprintln!("Phone service: {why}");
+    std::process::exit(0)
 }
 
 /// What the service waits for.

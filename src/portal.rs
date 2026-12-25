@@ -32,6 +32,8 @@ use tarot_core::{
 
 /// Questions that wait for their turn.
 const WAITING: usize = 4;
+/// Between tries of a program that failed again and again.
+const SELDOM: Duration = Duration::from_secs(600);
 /// An app that was just refused a picture cannot nag.
 const REFUSED: Duration = Duration::from_secs(5);
 
@@ -45,7 +47,7 @@ pub struct Portal {
     pidfd: Option<OwnedFd>,
     socket: Option<(OwnedFd, RegistrationToken)>,
     started: Instant,
-    backoff: crate::input_method_process::Backoff,
+    budget: tarot_core::session::RecoveryBudget,
     restart_pending: bool,
     error: Option<String>,
     /// What the program was last told.
@@ -82,7 +84,7 @@ pub fn start(
         pidfd: None,
         socket: None,
         started: Instant::now(),
-        backoff: Default::default(),
+        budget: Default::default(),
         restart_pending: false,
         error: None,
         locked: None,
@@ -140,6 +142,7 @@ impl Portal {
         let child = command
             .spawn()
             .with_context(|| format!("launching {}", self.program.display()))?;
+        crate::limits::service(child.id());
         self.pid = Some(child.id());
         self.pidfd = rustix::process::Pid::from_raw(child.id() as i32).and_then(|pid| {
             rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty()).ok()
@@ -213,10 +216,8 @@ fn failed(state: &mut Compositor, error: String, alive_for: Duration) {
     portal.waiting.clear();
     portal.idle_apps.clear();
     portal.error = Some(error.clone());
-    let Some(delay) = portal.backoff.failed(alive_for) else {
-        tracing::warn!(%error, "the portal program failed repeatedly and stays off");
-        return;
-    };
+    // After five failures in a row only now and then, as programs started at login.
+    let delay = portal.budget.failed(alive_for).unwrap_or(SELDOM);
     tracing::warn!(%error, delay_ms = delay.as_millis(), "portal program ended; it starts again");
     let generation = portal.generation;
     let timer = Timer::from_duration(delay);

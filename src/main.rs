@@ -31,6 +31,7 @@ mod input;
 mod input_method_process;
 mod kde_app_menus;
 mod keyboard;
+mod limits;
 mod lock;
 mod media;
 mod menu_registrar;
@@ -269,6 +270,7 @@ fn main() -> Result<()> {
         )
         .init();
     let mut options = Options::parse();
+    limits::raise_own();
     let physical = {
         #[cfg(feature = "drm")]
         {
@@ -725,6 +727,7 @@ fn main() -> Result<()> {
     backend.shutdown();
     run_result?;
     if let Some(error) = data.state.fatal_error {
+        tracing::error!(%error, "the session ends");
         anyhow::bail!(error);
     }
     if let Some(error) = data.state.snapshot_error {

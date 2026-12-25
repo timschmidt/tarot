@@ -1,0 +1,14 @@
+version = 2
+
+[notifications]
+dnd = true
+hide_previews = true
+
+[display]
+rotation_locked = true
+locked_orientation = "left-up"
+
+[display.idle]
+lock_after_seconds = 60
+screen_off_enabled = true
+off_after_seconds = 300

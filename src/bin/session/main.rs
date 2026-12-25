@@ -1,6 +1,7 @@
 //! Installed, unprivileged session entry. PAM/seat ownership belongs to the
 //! display manager and elogind; this launcher never creates a login session.
 mod audio;
+mod log;
 
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
@@ -453,11 +454,7 @@ fn run(options: Options) -> Result<()> {
     let logs = state.join("tarot/sessions");
     private_directory(&logs, uid.as_raw())?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-    let mut log = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(logs.join(format!("session-{stamp}-{}.log", std::process::id())))?;
+    let mut log = log::create(&logs, stamp)?;
     writeln!(
         log,
         "{}",
@@ -516,13 +513,7 @@ fn run(options: Options) -> Result<()> {
     // Start once per login, alongside protected graphics startup. Adapter
     // reconnects never spawn daemons. A failed provider remains visible as an
     // unavailable audio service; it must not prevent session protection.
-    if let Err(error) = audio::start(audio_service, &runtime, &mut log) {
-        writeln!(
-            log,
-            "{}",
-            serde_json::json!({"event":"audio-service-error","error":error.to_string()})
-        )?;
-    }
+    audio::start(audio_service, runtime.clone(), log.try_clone()?)?;
     // Leave the dead leader unreaped until its process group has been cleaned:
     // the PID cannot be reused for an unrelated group during these signals.
     let ended = loop {

@@ -12,20 +12,7 @@ use std::{
     process::ExitStatus,
     time::{Duration, Instant},
 };
-
-#[derive(Default)]
-pub(crate) struct Backoff {
-    failures: u32,
-}
-impl Backoff {
-    pub(crate) fn failed(&mut self, alive_for: Duration) -> Option<Duration> {
-        if alive_for >= Duration::from_secs(30) {
-            self.failures = 0;
-        }
-        self.failures += 1;
-        (self.failures <= 5).then(|| Duration::from_millis(250 * (1 << (self.failures - 1))))
-    }
-}
+use tarot_core::session::RecoveryBudget;
 
 pub struct ManagedInputMethod {
     program: PathBuf,
@@ -37,14 +24,14 @@ pub struct ManagedInputMethod {
     control: Option<UnixStream>,
     client: Option<smithay::reexports::wayland_server::Client>,
     started: Instant,
-    backoff: Backoff,
+    budget: RecoveryBudget,
     pub restart_pending: bool,
     pub error: Option<String>,
 }
 
 impl ManagedInputMethod {
     pub fn status(&self) -> serde_json::Value {
-        serde_json::json!({"pid":self.pid,"generation":self.generation,"restart_pending":self.restart_pending,"consecutive_failures":self.backoff.failures,"error":self.error})
+        serde_json::json!({"pid":self.pid,"generation":self.generation,"restart_pending":self.restart_pending,"consecutive_failures":self.budget.failures,"error":self.error})
     }
     pub fn control(&mut self, message: u8) {
         if let Some(control) = &mut self.control {
@@ -79,7 +66,7 @@ pub fn start(
         control: None,
         client: None,
         started: Instant::now(),
-        backoff: Backoff::default(),
+        budget: RecoveryBudget::default(),
         restart_pending: false,
         error: None,
     });
@@ -135,7 +122,7 @@ fn failed(state: &mut Compositor, error: String, alive_for: Duration) {
         );
     }
     managed.error = Some(error.clone());
-    let Some(delay) = managed.backoff.failed(alive_for) else {
+    let Some(delay) = managed.budget.failed(alive_for) else {
         tracing::warn!(%error,"input method repeatedly failed; automatic restart stopped");
         return;
     };
@@ -218,28 +205,8 @@ pub fn toggle(state: &mut Compositor) {
         });
     } else {
         managed.generation = managed.generation.wrapping_add(1);
-        managed.backoff = Backoff::default();
+        managed.budget = RecoveryBudget::default();
         managed.restart_pending = false;
         attempt(state);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn repeated_failures_back_off_and_stop_until_a_healthy_interval() {
-        let mut backoff = Backoff::default();
-        for delay in [250, 500, 1000, 2000, 4000] {
-            assert_eq!(
-                backoff.failed(Duration::ZERO),
-                Some(Duration::from_millis(delay))
-            );
-        }
-        assert_eq!(backoff.failed(Duration::ZERO), None);
-        assert_eq!(
-            backoff.failed(Duration::from_secs(30)),
-            Some(Duration::from_millis(250))
-        );
     }
 }

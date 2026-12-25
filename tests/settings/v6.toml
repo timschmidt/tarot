@@ -1,0 +1,41 @@
+version = 6
+
+[notifications]
+dnd = true
+hide_previews = true
+
+[display]
+rotation_locked = true
+locked_orientation = "left-up"
+
+[display.idle]
+lock_after_seconds = 60
+screen_off_enabled = true
+off_after_seconds = 300
+
+[display.sleep]
+automatic = true
+after_off_seconds = 300
+on_external_power = true
+
+[quick_launch]
+applications = ["org.example.Mail.desktop", "org.example.Maps.desktop"]
+fifth = "org.example.Camera.desktop"
+
+[launcher]
+selected = 1
+inbox = 1
+next_id = 3
+
+[[launcher.pages]]
+id = 2
+name = "Work"
+applications = ["org.example.Mail.desktop"]
+
+[[launcher.pages]]
+id = 1
+name = "Applications"
+applications = []
+
+[feedback]
+notifications = false

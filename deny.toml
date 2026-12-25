@@ -1,0 +1,25 @@
+# Known faults in the crates that Tarot is made of: `cargo deny check advisories bans sources`.
+# Licences are checked by scripts/licences.py.
+[advisories]
+version = 2
+yanked = "deny"
+ignore = [
+    # Not faults: nobody works on these any more. Each comes with a crate that is alive.
+    { id = "RUSTSEC-2026-0196", reason = "cgmath: Smithay's own, only matrices" },
+    { id = "RUSTSEC-2024-0436", reason = "paste: runs only while compiling, for lofty" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser: for egui, which reads only Tarot's own fonts and the system's" },
+    { id = "RUSTSEC-2026-0370", reason = "zvariant: became part of zbus 6; goes with the change to it" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names: as above" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: as above" },
+]
+
+[bans]
+deny = [
+    { crate = "blocking@=1.7.0", reason = "its idle threads never end, and each wakes up twice a second for good; 1.6.2 is fine" },
+]
+# docs/DEPENDENCIES.md lists the doubles and who needs them.
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

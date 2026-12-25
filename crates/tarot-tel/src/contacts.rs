@@ -304,6 +304,16 @@ impl Book {
     }
 
     pub fn at(folder: PathBuf) -> Self {
+        // Half-written by a program that was stopped in `write_whole`.
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let writer = name.rsplit_once(".part").map(|(_, pid)| pid.parse::<u32>());
+            if let Some(Ok(pid)) = writer
+                && !Path::new(&format!("/proc/{pid}")).exists()
+            {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
         let mut people: Vec<Contact> = everyone(&folder).collect();
         people.sort_by_key(|person: &Contact| person.name.to_lowercase());
         Self { folder, people }

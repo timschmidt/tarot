@@ -18,7 +18,7 @@ rustix = { version = "1", features = ["net", "process"] }
 serde.workspace = true
 serde_json = "1"
 tarot-core = { path = "../tarot-core" }
-url = "=2.5.8"
+url = "=2.5.9"
 zbus = "=5.16.0"
 
 [dev-dependencies]

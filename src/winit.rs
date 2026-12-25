@@ -323,6 +323,7 @@ fn uncovered_scene(
     size: smithay::utils::Size<i32, Physical>,
 ) -> Result<(Vec<SceneElement>, Vec<tarot_core::Command>)> {
     let mut commands = Vec::new();
+    state.metrics.textures = shell.textures();
     let (width, height) = state.output_geometry.canvas_size();
     let canvas = (width as i32, height as i32).into();
     state.check_locker();

@@ -144,6 +144,7 @@ fn open(program: &Path, display: &OsStr, uri: &str) -> bool {
     let Ok(mut child) = command.spawn() else {
         return false;
     };
+    crate::limits::application(child.id());
     wait(&mut child, Duration::from_secs(10))
 }
 

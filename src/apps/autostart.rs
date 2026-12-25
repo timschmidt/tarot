@@ -9,9 +9,15 @@ use std::{
     collections::HashSet,
     ffi::OsStr,
     fs,
+    ops::ControlFlow,
     path::{Path, PathBuf},
-    process::Child,
+    time::{Duration, Instant},
 };
+use tarot_core::session::RecoveryBudget;
+
+/// A program that keeps failing is tried this seldom: the phone still gets its calls
+/// back once whatever broke it is gone.
+const SELDOM: Duration = Duration::from_secs(600);
 
 /// User entries first: one there hides the system's entry of the same name.
 pub fn folders() -> Vec<PathBuf> {
@@ -76,27 +82,64 @@ pub fn entries(folders: &[PathBuf], executable_paths: &[PathBuf]) -> Vec<(String
     found
 }
 
-/// Start them all, and reap each when it ends.
+/// Start them all, and keep each running until it ends by itself without an error.
 pub fn start(wayland_display: &OsStr) {
     let search = std::env::var_os("PATH")
         .map(|value| std::env::split_paths(&value).collect::<Vec<_>>())
         .unwrap_or_default();
     for (name, argv) in entries(&folders(), &search) {
-        let Some((program, arguments)) = argv.split_first() else {
-            continue;
+        let display = wayland_display.to_owned();
+        let thread = std::thread::Builder::new().name("tarot-autostart".into());
+        if let Err(error) = thread.spawn(move || keep_running(&name, &argv, &display, SELDOM)) {
+            tracing::warn!(%error, "autostart failed");
+        }
+    }
+}
+
+/// Failures are followed by a new start: soon at first, then ever later, as for the
+/// lock screen and the keyboard.
+fn keep_running(name: &str, argv: &[String], display: &OsStr, seldom: Duration) {
+    let mut budget = RecoveryBudget::default();
+    loop {
+        let started = Instant::now();
+        let ControlFlow::Continue(()) = run_once(name, argv, display) else {
+            return;
         };
-        let started: std::io::Result<Child> = session_command(OsStr::new(program), wayland_display)
-            .args(arguments)
-            .spawn();
-        match started {
-            Ok(mut child) => {
-                tracing::info!(%name, pid = child.id(), "autostart");
-                std::thread::spawn(move || {
-                    let ended = child.wait();
-                    tracing::info!(%name, ?ended, "autostart program ended");
-                });
-            }
-            Err(error) => tracing::warn!(%name, %error, "autostart failed"),
+        let wait = budget.failed(started.elapsed()).unwrap_or(seldom);
+        tracing::warn!(%name, wait_ms = wait.as_millis(), "autostart program starts again");
+        std::thread::sleep(wait);
+    }
+}
+
+fn run_once(name: &str, argv: &[String], display: &OsStr) -> ControlFlow<()> {
+    let Some((program, arguments)) = argv.split_first() else {
+        return ControlFlow::Break(());
+    };
+    let started = session_command(OsStr::new(program), display)
+        .args(arguments)
+        .spawn();
+    let ended = started.and_then(|mut child| {
+        crate::limits::service(child.id());
+        tracing::info!(%name, pid = child.id(), "autostart");
+        child.wait()
+    });
+    match ended {
+        Ok(status) if status.success() => {
+            tracing::info!(%name, "autostart program ended");
+            ControlFlow::Break(())
+        }
+        Ok(status) => {
+            tracing::warn!(%name, %status, "autostart program failed");
+            ControlFlow::Continue(())
+        }
+        // Its package was removed during the session.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            tracing::warn!(%name, %error, "autostart program is gone");
+            ControlFlow::Break(())
+        }
+        Err(error) => {
+            tracing::warn!(%name, %error, "autostart failed");
+            ControlFlow::Continue(())
         }
     }
 }
@@ -105,6 +148,28 @@ pub fn start(wayland_display: &OsStr) {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_failing_program_starts_again_until_it_ends_well() {
+        let room = tempfile::tempdir().unwrap();
+        let program = room.path().join("service");
+        let runs = room.path().join("runs");
+        // Killed, then an error, then more errors than are answered quickly, then done.
+        let script = format!(
+            "#!/bin/sh\necho >> {0}\ncase $(wc -l < {0}) in\n1) kill -9 $$ ;;\n[2-7]) exit 3 ;;\nesac\n",
+            runs.display()
+        );
+        fs::write(&program, script).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let argv = [program.to_string_lossy().into_owned()];
+        let started = Instant::now();
+        keep_running("test", &argv, OsStr::new("none"), Duration::from_millis(1));
+        assert_eq!(fs::read_to_string(&runs).unwrap().lines().count(), 8);
+        // 250 + 500 + 1000 + 2000 + 4000 ms, then `seldom`.
+        assert!(started.elapsed() >= Duration::from_millis(7750));
+        let gone = [room.path().join("gone").to_string_lossy().into_owned()];
+        keep_running("test", &gone, OsStr::new("none"), SELDOM);
+    }
 
     #[test]
     fn only_tarot_entries_start_and_users_override_them() {

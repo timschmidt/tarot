@@ -1,0 +1,14 @@
+#!/bin/sh
+# Before Tarot is removed, not when it is upgraded: take back what its settings changed
+# for the whole phone. Everything here may fail; the login screen comes up even so.
+
+# The login screen again, and greetd's configuration as it was.
+/usr/libexec/tarot-boot-destination set greeter >/dev/null ||
+	echo "tarot: the login screen could not be selected; see /etc/conf.d/greetd" >&2
+
+# Other desktops have their own idea of when to sleep.
+/usr/libexec/tarot-sleep-policy set off >/dev/null 2>&1 ||
+	rm -f /etc/elogind/logind.conf.d/50-tarot-automatic-sleep-setting.conf
+
+rmdir /etc/tarot 2>/dev/null
+exit 0
