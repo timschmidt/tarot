@@ -34,6 +34,9 @@ A failing input is written to `fuzz/artifacts`. After fixing the bug, add it to
 Replays that take `--xvfb` start their own X server. Run the others through
 `tests/with_xvfb.py --xvfb PATH --log FILE -- python3 tests/NAME.py ...`.
 
+- `xwayland_replay.py`: X11 programs as cards, with the real Xwayland and
+  xwayland-satellite: titles, a menu, a dialog, typing, the clipboard, closing, a
+  crash, the lock and stopping when unused. See [X11 programs](X11_APPS.md).
 - `device_geometry_replay.py`: the locker in every orientation and the shell's
   views at each supported phone's panel size and scale.
 - `swipe_replay.py`: [gesture typing](GESTURE_TYPING.md) into a real client.
