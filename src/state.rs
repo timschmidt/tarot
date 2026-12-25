@@ -45,6 +45,7 @@ use crate::CalloopData;
 pub type DmabufImporter = Box<dyn FnMut(&Dmabuf) -> bool>;
 
 pub struct Compositor {
+    pub access: Option<tarot_access::Access>,
     pub app_menus: crate::app_menus::State,
     pub start_time: std::time::Instant,
     pub socket_name: OsString,
@@ -240,6 +241,7 @@ impl Compositor {
         shell.advance_menus(std::time::Duration::ZERO);
         let app_menus = crate::app_menus::State::new(&dh, event_loop.handle());
         Self {
+            access: None,
             app_menus,
             start_time,
             display_handle: dh,

@@ -15,18 +15,18 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | English word list | [tarot-swipe](../crates/tarot-swipe/assets/README.md) | See there |
 | Artwork | [provenance](../crates/tarot-ui/assets/README.md) | Tarot's own unless noted there |
 
-## 334 Rust packages
+## 351 Rust packages
 
 | Licence | Packages |
 | --- | ---: |
 | (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0 | 1 |
 | (MIT OR Apache-2.0) AND Unicode-3.0 | 1 |
 | 0BSD OR MIT OR Apache-2.0 | 1 |
-| Apache-2.0 | 11 |
+| Apache-2.0 | 12 |
 | Apache-2.0 AND ISC | 1 |
 | Apache-2.0 AND MIT | 1 |
 | Apache-2.0 OR ISC OR MIT | 1 |
-| Apache-2.0 OR MIT | 35 |
+| Apache-2.0 OR MIT | 39 |
 | Apache-2.0 OR MIT OR Unlicense | 1 |
 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 4 |
 | BSD-2-Clause | 1 |
@@ -36,20 +36,25 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | CC0-1.0 | 1 |
 | CDLA-Permissive-2.0 | 1 |
 | ISC | 3 |
-| MIT | 69 |
-| MIT OR Apache-2.0 | 156 |
+| MIT | 72 |
+| MIT OR Apache-2.0 | 164 |
 | MIT OR Apache-2.0 OR Zlib | 6 |
 | MIT OR Zlib OR Apache-2.0 | 2 |
 | MPL-2.0 | 1 |
 | Unicode-3.0 | 18 |
 | Unlicense OR MIT | 6 |
-| Zlib | 3 |
+| Zlib | 4 |
 | Zlib OR Apache-2.0 OR MIT | 3 |
 
 | Package | Version | Licence |
 | --- | --- | --- |
 | [ab_glyph](https://crates.io/crates/ab_glyph) | 0.2.32 | Apache-2.0 |
 | [ab_glyph_rasterizer](https://crates.io/crates/ab_glyph_rasterizer) | 0.1.10 | Apache-2.0 |
+| [accesskit](https://crates.io/crates/accesskit) | 0.21.1 | MIT OR Apache-2.0 |
+| [accesskit_atspi_common](https://crates.io/crates/accesskit_atspi_common) | 0.14.2 | MIT OR Apache-2.0 |
+| [accesskit_consumer](https://crates.io/crates/accesskit_consumer) | 0.31.0 | MIT OR Apache-2.0 |
+| [accesskit_unix](https://crates.io/crates/accesskit_unix) | 0.17.2 | MIT OR Apache-2.0 |
+| [accesskit_winit](https://crates.io/crates/accesskit_winit) | 0.29.2 | Apache-2.0 |
 | [adler2](https://crates.io/crates/adler2) | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
 | [ahash](https://crates.io/crates/ahash) | 0.8.12 | MIT OR Apache-2.0 |
 | [aho-corasick](https://crates.io/crates/aho-corasick) | 1.1.5 | Unlicense OR MIT |
@@ -76,6 +81,10 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [async-trait](https://crates.io/crates/async-trait) | 0.1.92 | MIT OR Apache-2.0 |
 | [atomic-waker](https://crates.io/crates/atomic-waker) | 1.1.2 | Apache-2.0 OR MIT |
 | [atomic_float](https://crates.io/crates/atomic_float) | 1.1.0 | Apache-2.0 OR MIT OR Unlicense |
+| [atspi](https://crates.io/crates/atspi) | 0.25.0 | Apache-2.0 OR MIT |
+| [atspi-common](https://crates.io/crates/atspi-common) | 0.9.0 | Apache-2.0 OR MIT |
+| [atspi-connection](https://crates.io/crates/atspi-connection) | 0.9.0 | Apache-2.0 OR MIT |
+| [atspi-proxies](https://crates.io/crates/atspi-proxies) | 0.9.0 | Apache-2.0 OR MIT |
 | [base64](https://crates.io/crates/base64) | 0.23.1 | MIT OR Apache-2.0 |
 | [bit-set](https://crates.io/crates/bit-set) | 0.8.0 | Apache-2.0 OR MIT |
 | [bit-vec](https://crates.io/crates/bit-vec) | 0.8.0 | Apache-2.0 OR MIT |
@@ -138,6 +147,7 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [fdeflate](https://crates.io/crates/fdeflate) | 0.3.7 | MIT OR Apache-2.0 |
 | [flate2](https://crates.io/crates/flate2) | 1.1.10 | MIT OR Apache-2.0 |
 | [float-cmp](https://crates.io/crates/float-cmp) | 0.9.0 | MIT |
+| [foldhash](https://crates.io/crates/foldhash) | 0.1.5 | Zlib |
 | [foldhash](https://crates.io/crates/foldhash) | 0.2.0 | Zlib |
 | [font-types](https://crates.io/crates/font-types) | 0.12.7 | MIT OR Apache-2.0 |
 | [fontdb](https://crates.io/crates/fontdb) | 0.24.0 | MIT |
@@ -146,6 +156,9 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [futures-core](https://crates.io/crates/futures-core) | 0.3.34 | MIT OR Apache-2.0 |
 | [futures-io](https://crates.io/crates/futures-io) | 0.3.34 | MIT OR Apache-2.0 |
 | [futures-lite](https://crates.io/crates/futures-lite) | 2.6.1 | Apache-2.0 OR MIT |
+| [futures-macro](https://crates.io/crates/futures-macro) | 0.3.34 | MIT OR Apache-2.0 |
+| [futures-task](https://crates.io/crates/futures-task) | 0.3.34 | MIT OR Apache-2.0 |
+| [futures-util](https://crates.io/crates/futures-util) | 0.3.34 | MIT OR Apache-2.0 |
 | [generic-array](https://crates.io/crates/generic-array) | 0.14.7 | MIT |
 | [gethostname](https://crates.io/crates/gethostname) | 1.1.0 | Apache-2.0 |
 | [getrandom](https://crates.io/crates/getrandom) | 0.2.17 | MIT OR Apache-2.0 |
@@ -157,6 +170,7 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [glutin_egl_sys](https://crates.io/crates/glutin_egl_sys) | 0.7.1 | Apache-2.0 |
 | [half](https://crates.io/crates/half) | 2.7.1 | MIT OR Apache-2.0 |
 | [harfrust](https://crates.io/crates/harfrust) | 0.12.0 | MIT |
+| [hashbrown](https://crates.io/crates/hashbrown) | 0.15.5 | MIT OR Apache-2.0 |
 | [hashbrown](https://crates.io/crates/hashbrown) | 0.16.1 | MIT OR Apache-2.0 |
 | [hashbrown](https://crates.io/crates/hashbrown) | 0.17.1 | MIT OR Apache-2.0 |
 | [heck](https://crates.io/crates/heck) | 0.5.0 | MIT OR Apache-2.0 |
@@ -362,8 +376,11 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [yoke](https://crates.io/crates/yoke) | 0.8.4 | Unicode-3.0 |
 | [yoke-derive](https://crates.io/crates/yoke-derive) | 0.8.4 | Unicode-3.0 |
 | [zbus](https://crates.io/crates/zbus) | 5.16.0 | MIT |
+| [zbus-lockstep](https://crates.io/crates/zbus-lockstep) | 0.5.2 | MIT |
+| [zbus-lockstep-macros](https://crates.io/crates/zbus-lockstep-macros) | 0.5.2 | MIT |
 | [zbus_macros](https://crates.io/crates/zbus_macros) | 5.19.0 | MIT |
 | [zbus_names](https://crates.io/crates/zbus_names) | 4.3.4 | MIT |
+| [zbus_xml](https://crates.io/crates/zbus_xml) | 5.2.1 | MIT |
 | [zcheapstr](https://crates.io/crates/zcheapstr) | 1.1.0 | MIT |
 | [zerocopy](https://crates.io/crates/zerocopy) | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | [zerocopy-derive](https://crates.io/crates/zerocopy-derive) | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT |
