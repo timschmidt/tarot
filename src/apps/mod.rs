@@ -227,6 +227,7 @@ fn run_android(
     while let Some(session) = next {
         next = match android::command(session, wayland_display).spawn() {
             Ok(child) => {
+                crate::limits::application(child.id());
                 tracing::info!(?session, "running waydroid session command");
                 monitor_child(
                     handle.clone(),
@@ -443,7 +444,9 @@ impl Registry {
         if let Some(directory) = &spec.directory {
             command.current_dir(directory);
         }
-        command.spawn().context("starting application")
+        let child = command.spawn().context("starting application")?;
+        crate::limits::application(child.id());
+        Ok(child)
     }
 }
 

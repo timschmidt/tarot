@@ -25,6 +25,7 @@ mod idle;
 mod input;
 mod input_method_process;
 mod keyboard;
+mod limits;
 mod lock;
 mod media;
 mod metrics;
@@ -245,6 +246,7 @@ fn main() -> Result<()> {
         )
         .init();
     let mut options = Options::parse();
+    limits::raise_own();
     let physical = {
         #[cfg(feature = "drm")]
         {
