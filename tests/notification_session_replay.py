@@ -170,7 +170,8 @@ def run_case(args, case):
             original = config.read_bytes()
             result['load_error'] = status()
             assert result['load_error']['notifications']['settings_error']
-            assert not result['load_error']['notifications']['dnd']
+            # A newer Tarot's file: what this one understands counts, and is never overwritten.
+            assert result['load_error']['notifications']['dnd']
             result['session_only_change'] = settings(True, True, saved=False)
             assert config.read_bytes() == original
         elif case == 'save-retry':
