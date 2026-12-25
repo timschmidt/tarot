@@ -24,8 +24,8 @@ text_scale = 1.15    # what text is multiplied by
 ```
 
 This is the one place to read the text size from, for example for GTK's
-`text-scaling-factor`. The section is missing until something is chosen; that means
-Nocturne and 1. The file is always replaced as a whole. Programs that Tarot starts find its
+`text-scaling-factor`. The section is missing until some setting is changed; that
+means Nocturne and 1. The file is always replaced as a whole. Programs that Tarot starts find its
 path in `TAROT_SETTINGS`. `tarot_ui::theme::follow` reads it and waits for changes with
 inotify, so nothing polls.
 
