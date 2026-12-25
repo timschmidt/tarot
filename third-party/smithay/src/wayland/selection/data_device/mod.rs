@@ -90,7 +90,7 @@ use crate::{
         touch::GrabStartData as TouchGrabStartData,
         Seat, SeatHandler,
     },
-    utils::Serial,
+    utils::{Logical, Point, Serial},
     wayland::seat::WaylandFocus,
 };
 
@@ -133,6 +133,21 @@ pub trait ClientDndGrabHandler: SeatHandler + Sized {
     ///   during the drag'n'drop.
     /// * `seat` - The seat on which the DnD operation was started
     fn started(&mut self, source: Option<WlDataSource>, icon: Option<WlSurface>, seat: Seat<Self>) {}
+
+    /// Whether the grab that ends now may complete as a drop.
+    ///
+    /// A compositor that ends a drag for its own reasons (a lock, a cancelled touch) answers
+    /// `false`: the target is left and the source is told that the drag was cancelled.
+    fn allow_drop(&mut self) -> bool {
+        true
+    }
+
+    /// The position to report to `surface`, given the one relative to its origin.
+    ///
+    /// For compositors that show surfaces scaled.
+    fn position_in_surface(&self, surface: &WlSurface, position: Point<f64, Logical>) -> Point<f64, Logical> {
+        position
+    }
 
     /// The drag'n'drop action was finished by the user releasing the buttons
     ///

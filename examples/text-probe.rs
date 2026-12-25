@@ -154,6 +154,11 @@ impl Probe {
                     self.commit_context();
                 }
                 "enable" => {
+                    // With another text it is another field, without a disable in between.
+                    if let Some(text) = value["text"].as_str() {
+                        self.text = text.into();
+                        self.cursor = text.len();
+                    }
                     self.enabled = true;
                     self.text_input.as_ref().unwrap().enable();
                     self.context();

@@ -54,7 +54,7 @@ fn stepper(
         ui.label(
             egui::RichText::new(format!("{value:02}"))
                 .size(52.0)
-                .color(kit::ON_DARK),
+                .color(kit::roles().text),
         );
         let down = kit::button_sized(ui, vec2(84.0, 40.0), Some(Glyph::Down), "", Tone::Dark);
         kit::named(&down, &format!("{name} down"));
@@ -197,12 +197,16 @@ impl Alarms {
             None => {}
         }
         egui::TopBottomPanel::top("time")
-            .frame(egui::Frame::NONE.fill(kit::DARK_PAGE).inner_margin(12))
+            .frame(
+                egui::Frame::NONE
+                    .fill(kit::roles().dark_page)
+                    .inner_margin(12),
+            )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.add_space((ui.available_width() - 2.0 * 84.0 - 40.0).max(0.0) / 2.0);
                     stepper(ui, &mut alarm.hour, 0..=23, 1, "Hour");
-                    ui.label(egui::RichText::new(":").size(52.0).color(kit::ON_DARK));
+                    ui.label(egui::RichText::new(":").size(52.0).color(kit::roles().text));
                     stepper(ui, &mut alarm.minute, 0..=59, 1, "Minute");
                 });
             });
@@ -224,7 +228,7 @@ impl Alarms {
                         }
                     }
                 });
-                ui.label(egui::RichText::new(alarm.days_said()).color(kit::MUTED));
+                ui.label(egui::RichText::new(alarm.days_said()).color(kit::roles().page_muted));
             });
             kit::section(ui, "Label");
             kit::inset(ui, |ui| kit::field(ui, &mut alarm.label, "Wake up", None));
@@ -256,19 +260,23 @@ impl Alarms {
         }
         let timer = self.pomodoro.clone();
         egui::TopBottomPanel::top("countdown")
-            .frame(egui::Frame::NONE.fill(kit::DARK_PAGE).inner_margin(16))
+            .frame(
+                egui::Frame::NONE
+                    .fill(kit::roles().dark_page)
+                    .inner_margin(16),
+            )
             .show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.label(
                         egui::RichText::new(timer.phase.said())
                             .size(18.0)
-                            .color(tarot_ui::theme::SECONDARY),
+                            .color(kit::roles().secondary),
                     );
                     let left = timer.left(now);
                     let shown = ui.label(
                         egui::RichText::new(format!("{}:{:02}", left / 60, left % 60))
                             .size(60.0)
-                            .color(kit::ON_DARK),
+                            .color(kit::roles().text),
                     );
                     kit::named(&shown, "Time left");
                     let rounds = timer.rounds.max(1);
@@ -284,7 +292,7 @@ impl Alarms {
                     ui.label(
                         egui::RichText::new(dots.trim_end())
                             .size(18.0)
-                            .color(tarot_ui::theme::SECONDARY),
+                            .color(kit::roles().secondary),
                     );
                 });
             });

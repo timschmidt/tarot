@@ -229,9 +229,12 @@ The cross-build uses Clang/LLD, Rust's AArch64 musl target and CRT objects, and 
 
 ```sh
 rustup target add aarch64-unknown-linux-musl
-./scripts/sync-phone-sdk.sh user@172.16.42.1
+./scripts/make-phone-sdk.sh                       # from Alpine's signed packages
 ./scripts/build-phone.sh --release
 ```
+
+`make-phone-sdk.sh` needs podman and no phone. `sync-phone-sdk.sh USER@PHONE` copies the
+libraries of a phone instead, if they must match one exactly.
 
 The target linker is `scripts/aarch64-linker.sh`; `TAROT_SYSROOT` can override its sysroot path. A sysroot must first be prepared from the selected phone release. The current SDK uses the final 26.06/Alpine 3.24 runtime files and `musl-dev-1.2.6-r3`, resolved through the phone's configured official repositories. It replaced the earlier 25.12 SDK after the final reboot. The build wrapper builds every workspace binary, including `tarot-keyboard`. SDK synchronization now includes the Wayland client, Wayland EGL and libffi runtimes. A release workspace build against a fresh `/tmp/tarot-keyboard-sdk-verify` SDK passed. The installed development source APK now has a separate [Alpine build/session procedure](PACKAGING.md); release signing and distribution remain unfinished.
 

@@ -63,6 +63,59 @@ fn context_reset_cancels_held_and_queued_clicks_but_keeps_the_next_click() {
     }
 }
 
+/// Firefox enables text input again after each touch in its field, twice in one batch.
+#[test]
+fn a_held_key_types_when_the_same_field_is_enabled_again() {
+    // Text and purpose at first, then with the second activation; whether the key survives.
+    let cases = [
+        (Some("abc"), 0, Some("abc"), 0, true),
+        (Some(""), 0, Some(""), 0, true),
+        (None, 8, None, 8, true),
+        (Some("abc"), 0, Some("other"), 0, false),
+        (Some("abc"), 0, None, 0, false),
+        (None, 0, None, 0, false),
+        (Some("abc"), 0, Some("abc"), 7, false),
+    ];
+    for (text, purpose, again, purpose_again, typed) in cases {
+        let (_server, client) = UnixStream::pair().unwrap();
+        let connection = Connection::from_socket(client).unwrap();
+        let queue = connection.new_event_queue();
+        let mut state = Keyboard::new(connection, queue.handle(), false);
+        let activate = |state: &mut Keyboard, text: Option<&str>, purpose| {
+            state.pending_active = Some(true);
+            state.pending_type = Some((0, purpose));
+            state.pending_surrounding = text.map(|text| Surrounding {
+                text: text.into(),
+                cursor: 0,
+                anchor: 0,
+            });
+        };
+        activate(&mut state, text, purpose);
+        state.apply_context();
+        for _ in 0..3 {
+            assert!(frame(&mut state).is_empty());
+        }
+        let x = egui::pos2(106.14286, 165.0);
+        state
+            .contacts
+            .down(0, x, Second::Finishes, &mut state.events);
+        assert!(frame(&mut state).is_empty());
+        activate(&mut state, again, purpose_again);
+        state.apply_context();
+        while !state.events.is_empty() {
+            assert!(frame(&mut state).is_empty());
+        }
+        state.contacts.up(0, &mut state.events);
+        let expected = if typed {
+            vec![ui::Action::Text("x".into())]
+        } else {
+            vec![]
+        };
+        assert_eq!(frame(&mut state), expected, "{text:?} {again:?}");
+        assert_eq!(state.serial, 2);
+    }
+}
+
 #[test]
 fn a_swiped_word_is_erased_at_once_only_where_the_field_confirms_plain_text() {
     let field = |text: &str, cursor: usize, anchor: usize| Surrounding {

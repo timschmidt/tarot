@@ -80,7 +80,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
                 ui.label(
                     egui::RichText::new("Programmable key")
                         .size(15.0)
-                        .color(crate::theme::SECONDARY),
+                        .color(crate::theme::roles().secondary),
                 );
                 for gesture in Gesture::ALL {
                     let current = settings.key.action(gesture);
@@ -99,7 +99,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
                         "While locked the key can only work the flashlight, the music and silence.",
                     )
                     .size(13.0)
-                    .color(crate::theme::SECONDARY),
+                    .color(crate::theme::roles().secondary),
                 );
                 ui.separator();
             }

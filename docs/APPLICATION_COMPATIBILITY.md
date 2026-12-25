@@ -42,7 +42,7 @@ Development wrappers use `dbus-run-session` to keep single-instance applications
 
 The installed `notify-send`/libnotify 0.8.8-r0 client and an independent Rust D-Bus fixture run against the standard `org.freedesktop.Notifications` interface in Tarot's isolated phone session. No Tarot application SDK is required. The fixture verifies replacement IDs, revision-safe actions, directed signals, close reasons, explicit expiry, transient/resident behavior, critical retention, field/capacity limits and sender isolation. The real touch replay verifies banner/dashboard actions and settings, an arrival during card hold, typing with a banner above the native keyboard, and restoration of the same field after modal dismissal. A short-lived sender's entry stays visible with unavailable actions.
 
-Advertised capabilities are `actions`, `body` and `persistence` (live retention until acknowledgement, not storage across restarts). Bodies are plain text; markup, icons/images, sounds, action icons, activation tokens and `inline-reply` are not advertised. An action named Reply is an ordinary action signal, not inline text entry. Owner checks use unique D-Bus connections within a connection epoch, so replacement across a client's reconnect is not supported. Nested regressions verify retention of an existing server, recovery after name release and bus replacement, stale-owner isolation, and usable settings/clean exit while offline. Old entries lose remote actions on bus replacement; local history remains in memory. DND/preview preferences persist through versioned atomic TOML saves with real phone restart evidence. Other toolkits' actual notification APIs, activation/focus integration, native bus-restart, durable history, packaging and authenticated lock redaction need further checks.
+Advertised capabilities are `actions`, `body` and `persistence` (live retention until acknowledgement, not storage across restarts). Bodies are plain text; markup, icons/images, sounds, action icons and `inline-reply` are not advertised. An invoked action comes with an `ActivationToken` signal, so that the app [may come forward](#coming-forward). An action named Reply is an ordinary action signal, not inline text entry. Owner checks use unique D-Bus connections within a connection epoch, so replacement across a client's reconnect is not supported. Nested regressions verify retention of an existing server, recovery after name release and bus replacement, stale-owner isolation, and usable settings/clean exit while offline. Old entries lose remote actions on bus replacement; local history remains in memory. DND/preview preferences persist through versioned atomic TOML saves with real phone restart evidence. Other toolkits' actual notification APIs, activation/focus integration, native bus-restart, durable history, packaging and authenticated lock redaction need further checks.
 
 See [replay instructions](BUILDING.md#native-notifications) and the [implementation evidence](IMPLEMENTATION_STATUS.md#native-notification-service).
 
@@ -89,4 +89,83 @@ With a locker configured, ordinary application mapping can occur behind startup 
 
 `zwp_idle_inhibit_manager_v1` is now available to ordinary Wayland clients. Actual protocol tests cover two objects for one surface, explicit release, hidden/restored windows, an opaque child fully covering its parent, unmapping and abrupt client death. Inhibition requires a mapped surface with nonzero renderer-visible area on the active output. A late inhibitor cannot wake an already idled panel or override explicit locking/sleep preparation. Resource handles are retired even with automatic idle disabled. Objects/counts are not exposed in protected diagnostics. Native evidence and limits are recorded in the [idle/panel checkpoint](IMPLEMENTATION_STATUS.md#idle-locking-and-panel-power).
 
-This is surface-scoped idle inhibition, not general media/background scheduling. `ext-idle-notify`, D-Bus ScreenSaver/portal inhibition, audio/call inhibitors, proximity and automatic suspend policy remain separate work. Renderer visibility uses declared opaque regions; arbitrary translucent overlays and all toolkit-specific media behaviors still need broader coverage.
+This is surface-scoped idle inhibition, not general media/background scheduling. D-Bus ScreenSaver/portal inhibition, audio/call inhibitors, proximity and automatic suspend policy remain separate work. Renderer visibility uses declared opaque regions; arbitrary translucent overlays and all toolkit-specific media behaviors still need broader coverage.
+
+## Idle notification
+
+`ext_idle_notifier_v1` version 2 tells an app when nobody has used the phone for the time it
+asked for, and when somebody uses it again. It hears of the same touches, keys and pointer
+movements as Tarot's own idle policy, whether or not one is set. A visible idle inhibitor
+holds back the ordinary notification, not the one for input alone.
+
+Activity only writes down the time. One timer waits for the earliest notification that is
+due, so an app that waits costs a phone in use one wake-up per timeout at most, and a phone
+that lies still none. Under the lock an app learns the same two things and nothing else: the
+phone is used, or it is not. `tests/idle_notify_replay.py` checks all of this.
+
+## Windows that cannot be as small as a card
+
+Some apps set a minimum size that is wider or taller than the card. Tarot draws such a window
+smaller. It offers the window its minimum, enlarged to the shape of the card, so that the
+window fills the card: a minimum of 480×100 on a card of 320×502 becomes 480×753, drawn at
+two thirds. Text is that much smaller, but nothing is cut off. A minimum above four times the
+card is not followed.
+
+A window that keeps a size of its own against the one it was offered is fitted whole into
+the card, larger or smaller, and the rest of the card is black. Before, the wallpaper showed
+there. Touches, popups and dragged items are translated in all cases.
+`tests/minimum_size_replay.py` checks this with real GTK 4 windows.
+
+## Wayland protocols
+
+What Tarot offers to every app, besides the core protocol and `xdg_shell`:
+
+| Protocol | What it does here |
+| --- | --- |
+| `wl_data_device_manager` | Clipboard, and [drag and drop](DRAG_AND_DROP.md) |
+| `zwp_primary_selection_v1` | Text selected in one app is pasted in another with a middle click. For a connected mouse, and for terminals, which copy this way. It follows the keyboard focus and the lock as the clipboard does |
+| `xdg_activation_v1` | An app comes forward for the user, see below |
+| `zxdg_exporter_v2`, `zxdg_importer_v2` | A window of one app becomes a dialog of another. A portal's file chooser then belongs to the card of the app that asked, instead of opening a card of its own |
+| `zxdg_decoration_manager_v1` | Qt apps draw no title bar on their card: the status bar shows the title, and a flick closes the card. A dialog keeps its title bar with the close button, and an app that asks to draw its own may |
+| `xdg_dialog_v1` | Modal dialogs |
+| `ext_idle_notifier_v1`, `zwp_idle_inhibit_manager_v1` | [Idle notification](#idle-notification) and [inhibition](#surface-idle-inhibition) |
+| `wp_fractional_scale_v1`, `wp_viewporter` | Sharp drawing at a scale such as 1.5 |
+| `zwp_linux_dmabuf_v1` | Buffers from the GPU without a copy |
+| `zwp_text_input_v3` | The on-screen keyboard |
+| `gtk_shell1` | App menus and modal hints of GTK apps |
+| `xdg_output_manager_v1` | Logical size of the screen |
+
+The input method, virtual keyboard, layer shell and session lock protocols are there only for
+Tarot's own keyboard and locker.
+
+### Coming forward
+
+An app cannot put itself in front. It needs a token, and Tarot honours one only if
+
+- the app in front asked for it within five seconds of a touch, click or key that it got
+  itself, or Tarot gave it with an app that the user started or a notification action that
+  they touched (`XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` and the `ActivationToken` signal);
+- it is used once, within twenty seconds;
+- the user has not gone elsewhere since, the system menu is closed, and the session is not
+  locked or being locked.
+
+Every other request is ignored without a sign. A new window still opens in front, as before.
+This is what lets a notification or a link open the right window of an app that already runs.
+
+### Not offered
+
+| Protocol | Why not |
+| --- | --- |
+| `wp_cursor_shape_v1` | Tarot draws no pointer, so there is no shape to choose |
+| `wp_content_type_v1` | It is a hint for monitors with several picture modes. Nothing here would use it |
+| `wp_presentation` | Video players use it to keep time. It must report the real time of each page flip, which has to be built into and measured with the display driver on a phone. Wrong times are worse than none, and players do without |
+| `wp_linux_drm_syncobj_v1` | Depends on kernel and driver support that the phones have not been checked for |
+| `wp_single_pixel_buffer_v1` | Apps fall back to a small ordinary buffer, with no visible difference |
+| `xdg_toplevel_icon_v1`, `xdg_system_bell_v1` | Icons come from desktop entries, sounds from notifications |
+| Pointer constraints, relative pointer, pointer gestures, tablet | For games, touchpads and pens |
+| `org_kde_kwin_server_decoration` | GTK 4 would drop the title bar of simple windows, dialogs too, and has no way to keep it on those |
+| `wp_security_context_v1` | Useful with sandboxed apps. The protocols that matter are already kept for Tarot's own programs, so it would change nothing yet |
+| Screen capture, clipboard managers, window lists (`wlr` and `ext` protocols) | They let any app read the screen, the clipboard or the other apps |
+
+`tests/protocols_replay.py` checks activation, foreign windows, primary selection and title
+bars with real GTK 4 and Qt 6 clients.

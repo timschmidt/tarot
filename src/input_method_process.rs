@@ -163,6 +163,13 @@ pub fn exited(state: &mut Compositor, generation: u64, result: Result<ExitStatus
 
 pub fn toggle(state: &mut Compositor) {
     let visible = state.native_keyboard_visible();
+    // X11 programs have no text-input either, but they can be resized, and take
+    // every key of a desktop keyboard.
+    let x11 = state
+        .seat
+        .get_keyboard()
+        .and_then(|keyboard| keyboard.current_focus())
+        .is_some_and(|surface| state.is_x11(&surface));
     // Showing the keyboard for a focused client without any text-input
     // object makes it an overlay; see `KeyboardSurface::overlay`.
     let has_text_input = {
@@ -176,15 +183,26 @@ pub fn toggle(state: &mut Compositor) {
     };
     // The keyboard process may not have created its surface yet; keep the
     // request so the surface starts as an overlay.
-    state.keyboard_overlay_requested = !visible && !has_text_input;
+    state.keyboard_overlay_requested = !visible && !has_text_input && !x11;
     if let Some(keyboard) = &mut state.keyboard {
         keyboard.overlay = state.keyboard_overlay_requested;
+        // Left open on another card: it moves to this one.
+        if !visible
+            && keyboard.mapped
+            && let tarot_core::View::App(owner) = state.shell.view
+        {
+            keyboard.owner = Some(owner);
+        }
     }
     let Some(managed) = &mut state.input_method else {
         return;
     };
     if managed.pid.is_some() {
-        managed.control(if visible { b'H' } else { b'S' });
+        managed.control(match (visible, x11) {
+            (true, _) => b'H',
+            (false, true) => b'X',
+            (false, false) => b'S',
+        });
     } else {
         managed.generation = managed.generation.wrapping_add(1);
         managed.budget = RecoveryBudget::default();

@@ -38,6 +38,8 @@ struct Before {
     wifi: bool,
     bluetooth: bool,
     mobile: bool,
+    /// NetworkManager's own switch for mobile data, on also with the modem off.
+    data: bool,
 }
 
 /// What the services say now; None where there is no such radio.
@@ -192,6 +194,10 @@ impl Services {
         }
     }
 
+    fn mobile_data(&self) -> bool {
+        self.property(NM, NM_PATH, NM, "WwanEnabled") == Some(true)
+    }
+
     /// Ask every radio. The answers do not matter here; `radios` reads what came of it.
     fn switch(&self, off: bool, before: Before) {
         let ask = |radio: &str, result: Result<()>| {
@@ -210,12 +216,14 @@ impl Services {
                 );
             }
         }
-        if off || before.mobile {
-            // NetworkManager would switch the modem back by its own setting.
+        // NetworkManager would switch the modem back by its own setting.
+        if off || before.data {
             ask(
                 "mobile data",
                 self.set(NM, NM_PATH, NM, "WwanEnabled", !off),
             );
+        }
+        if off || before.mobile {
             for (path, on) in self.modems() {
                 if on != off {
                     continue;
@@ -300,6 +308,7 @@ impl Record {
             wifi: true,
             bluetooth: true,
             mobile: true,
+            data: true,
         }))
     }
 
@@ -329,6 +338,7 @@ fn change(record: &Record, address: Option<&str>, on: bool) -> Result<Option<Str
                 wifi: now.wifi == Some(true),
                 bluetooth: now.bluetooth == Some(true),
                 mobile: now.mobile == Some(true),
+                data: services.mobile_data(),
             })?;
         }
         services.switch(true, Before::default());
@@ -413,6 +423,7 @@ mod tests {
             wifi: true,
             bluetooth: true,
             mobile: false,
+            data: true,
         };
         assert_eq!(radios.not_back(before).unwrap(), "Wi-Fi still off");
         assert_eq!(radios.not_back(Before::default()), None);

@@ -128,7 +128,8 @@ fn open(program: &Path, display: &OsStr, uri: &str) -> bool {
     if !uri.starts_with("https://") && !uri.starts_with("http://") {
         return false;
     }
-    let Ok(mut child) = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(["open", uri])
         .env("WAYLAND_DISPLAY", display)
         .env("GDK_BACKEND", "wayland")
@@ -136,12 +137,11 @@ fn open(program: &Path, display: &OsStr, uri: &str) -> bool {
         .env("XDG_SESSION_TYPE", "wayland")
         .env("XDG_CURRENT_DESKTOP", "Tarot")
         .env("XDG_SESSION_DESKTOP", "tarot")
-        .env_remove("DISPLAY")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
+        .stderr(Stdio::null());
+    crate::xwayland::set_environment(&mut command);
+    let Ok(mut child) = command.spawn() else {
         return false;
     };
     crate::limits::application(child.id());

@@ -29,7 +29,7 @@ const PATH: &str = "/org/freedesktop/Notifications";
 
 enum Event {
     Wake,
-    Ui(UiAction),
+    Ui(UiAction, Option<String>),
     Shutdown,
 }
 
@@ -274,6 +274,12 @@ impl Api {
         id: u32,
         action_key: &str,
     ) -> zbus::Result<()>;
+    #[zbus(signal)]
+    async fn activation_token(
+        emitter: &zbus::object_server::SignalEmitter<'_>,
+        id: u32,
+        activation_token: &str,
+    ) -> zbus::Result<()>;
 }
 
 pub struct Server {
@@ -284,9 +290,10 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn action(&self, action: UiAction) -> Result<()> {
+    /// `activation` lets the app that owns the notification bring its window forward.
+    pub fn action(&self, action: UiAction, activation: Option<String>) -> Result<()> {
         self.sender
-            .try_send(Event::Ui(action))
+            .try_send(Event::Ui(action, activation))
             .map_err(|_| anyhow::anyhow!("Notification service is busy or unavailable"))
     }
 }
@@ -394,7 +401,7 @@ fn supervise(
         while !shared.stopping.load(Ordering::Acquire) && Instant::now() < retry {
             match receiver.recv_timeout(retry.saturating_duration_since(Instant::now())) {
                 Ok(Event::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
-                Ok(Event::Ui(action)) => shared.ui(action),
+                Ok(Event::Ui(action, _)) => shared.ui(action),
                 Ok(Event::Wake) | Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
         }
@@ -467,6 +474,7 @@ fn run(
                 break;
             }
             let deadline = shared.store.lock().unwrap().deadline();
+            let mut activation = None;
             let event = if let Some(deadline) = deadline {
                 match receiver.recv_timeout(deadline.saturating_sub(shared.start.elapsed())) {
                     Ok(event) => Some(event),
@@ -478,7 +486,8 @@ fn run(
             };
             match event {
                 Some(Event::Shutdown) => break,
-                Some(Event::Ui(action)) => {
+                Some(Event::Ui(action, token)) => {
+                    activation = token;
                     if let UiAction::Invoke { id, revision, .. } = &action {
                         let owner = shared
                             .store
@@ -514,13 +523,22 @@ fn run(
                         "NotificationClosed",
                         &(id, reason),
                     ),
-                    Signal::Invoked { owner, id, key } => connection.emit_signal(
-                        Some(owner.as_str()),
-                        PATH,
-                        NAME,
-                        "ActionInvoked",
-                        &(id, key),
-                    ),
+                    Signal::Invoked { owner, id, key } => activation
+                        .take()
+                        .map_or(Ok(()), |token: String| {
+                            let body = (id, token);
+                            let name = "ActivationToken";
+                            connection.emit_signal(Some(owner.as_str()), PATH, NAME, name, &body)
+                        })
+                        .and_then(|()| {
+                            connection.emit_signal(
+                                Some(owner.as_str()),
+                                PATH,
+                                NAME,
+                                "ActionInvoked",
+                                &(id, key),
+                            )
+                        }),
                 };
                 if result.is_err() {
                     tracing::debug!("Notification signal destination unavailable");
