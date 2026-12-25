@@ -112,6 +112,14 @@ class Desk:
         address = self.call('org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Bus', 'GetAddress')[0]
         self.started.append(subprocess.Popen([program('at-spi2-registryd')],
                                              env=dict(os.environ, AT_SPI_BUS_ADDRESS=address)))
+        # This bus cannot start it by itself, and a program that asks too early gives up.
+        bus = self.Gio.DBusConnection.new_for_address_sync(
+            address, self.Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+            | self.Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+        name = self.GLib.Variant('(s)', ('org.a11y.atspi.Registry',))
+        await_value(lambda: bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                                          'NameHasOwner', name, None, 0, 5000, None).unpack()[0], bool, seconds=30)
+        bus.close_sync(None)
 
     def switch(self, on):
         """What Orca does as it starts and ends."""
