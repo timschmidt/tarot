@@ -28,6 +28,9 @@ pub struct ShellFrame<'a> {
     pub physical: Size<i32, Physical>,
     pub scale: Scale,
     pub events: Vec<egui::Event>,
+    pub access: Option<&'a tarot_access::Access>,
+    /// The shell has the keys, not an app.
+    pub focused: bool,
 }
 
 pub fn dmabuf_capabilities(
@@ -114,7 +117,9 @@ impl ShellRenderer {
             fullscreen,
             physical,
             scale,
-            events,
+            mut events,
+            access,
+            focused,
         } = frame;
         self.initialize(renderer)?;
         let painter = self.painter.as_mut().expect("painter initialized");
@@ -140,6 +145,10 @@ impl ShellRenderer {
             ));
             self.extent = Some((physical, scale));
         }
+        if let Some(access) = access {
+            access.prepare(&self.context);
+            events.extend(access.request());
+        }
         tarot_ui::prepare_pointer_input(&self.context, &events);
         let mut input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -161,13 +170,16 @@ impl ShellRenderer {
         let theme = tarot_ui::theme::current().theme;
         let repaper = resized || self.painted != Some(theme);
         let mut wallpaper = None;
-        let output = self.context.run(input, |ctx| {
+        let mut output = self.context.run(input, |ctx| {
             // Asked for in here, so that a new theme's picture is uploaded with this frame.
             wallpaper = repaper.then(|| tarot_ui::wallpaper(ctx, layout));
             // Only retain the final pass. Effects are applied after Context::run.
             commands =
                 tarot_ui::show_with_native_fullscreen(ctx, model, layout, presentation, fullscreen);
         });
+        if let Some(access) = access {
+            access.publish(&mut output, focused);
+        }
         let repaint = output
             .viewport_output
             .get(&egui::ViewportId::ROOT)
@@ -243,6 +255,7 @@ impl ShellRenderer {
             self.cancelled_generation = Some(generation);
         }
     }
+    #[allow(clippy::too_many_arguments)]
     pub fn update_recovery(
         &mut self,
         renderer: &mut GlowRenderer,
@@ -251,10 +264,13 @@ impl ShellRenderer {
         generation: u64,
         events: Vec<egui::Event>,
         capture: Option<&std::path::Path>,
+        access: Option<&tarot_access::Access>,
     ) -> Result<(bool, Duration, bool)> {
         self.recovery
             .get_or_insert_with(crate::recovery::Renderer::new)
-            .update(renderer, physical, scale, generation, events, capture)
+            .update(
+                renderer, physical, scale, generation, events, capture, access,
+            )
     }
     pub fn recovery_element(&self) -> Option<PixelElement<TextureRenderElement<GlesTexture>>> {
         self.recovery.as_ref().and_then(|r| r.element())

@@ -1,4 +1,5 @@
 //! Original vector Quick Launch artwork; geometry is shared with touch routing.
+use crate::access;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use tarot_core::{
     Command, Layout, ShellModel,
@@ -403,33 +404,33 @@ pub fn editor(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &
                             format!("{}. {name}", index + 1).into(),
                             1,
                         );
-                        if ui
+                        let left = ui
                             .add_enabled(
                                 index > 0,
                                 egui::Button::new("Left").min_size(Vec2::splat(48.0)),
                             )
-                            .on_hover_text("Move favorite left")
-                            .clicked()
-                        {
+                            .on_hover_text("Move favorite left");
+                        access::name(&left, &format!("Move {name} left"));
+                        if left.clicked() {
                             commands.push(Command::Favorite(Edit::Move {
                                 from: index,
                                 to: index - 1,
                             }));
                         }
-                        if ui
+                        let right = ui
                             .add_enabled(
                                 index + 1 < model.favorites.applications.len(),
                                 egui::Button::new("Right").min_size(Vec2::splat(48.0)),
                             )
-                            .on_hover_text("Move favorite right")
-                            .clicked()
-                        {
+                            .on_hover_text("Move favorite right");
+                        access::name(&right, &format!("Move {name} right"));
+                        if right.clicked() {
                             commands.push(Command::Favorite(Edit::Move {
                                 from: index,
                                 to: index + 1,
                             }));
                         }
-                        if ui
+                        let remove = ui
                             .add_sized(
                                 Vec2::splat(48.0),
                                 crate::menu::glyph::GlyphButton::new(
@@ -437,9 +438,9 @@ pub fn editor(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &
                                     "Remove favorite",
                                 ),
                             )
-                            .on_hover_text("Remove favorite")
-                            .clicked()
-                        {
+                            .on_hover_text("Remove favorite");
+                        access::name(&remove, &format!("Remove {name}"));
+                        if remove.clicked() {
                             commands.push(Command::Favorite(Edit::Remove(index)));
                         }
                     });
@@ -480,26 +481,25 @@ pub fn editor(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &
                     continue;
                 }
                 ui.horizontal(|ui| {
-                    if ui
+                    let add = ui
                         .add_enabled(
                             model.favorites.applications.len() < quick_launch::CAPACITY
                                 && app.unavailable.is_none(),
                             egui::Button::new(&app.name)
                                 .min_size(Vec2::new((bounds.width() - 56.0).max(1.0), 48.0)),
                         )
-                        .on_hover_text("Add to favorites")
-                        .clicked()
-                    {
+                        .on_hover_text("Add to favorites");
+                    access::name(&add, &format!("Add {}", app.name));
+                    if add.clicked() {
                         commands.push(Command::Favorite(Edit::Add(app.id.clone())));
                     }
-                    if ui
-                        .add_enabled(
-                            app.unavailable.is_none(),
-                            egui::Button::new("5").min_size(Vec2::splat(48.0)),
-                        )
-                        .on_hover_text(format!("Put {} in the fifth position", app.name))
-                        .clicked()
-                    {
+                    let text = format!("Put {} in the fifth position", app.name);
+                    let fifth = ui.add_enabled(
+                        app.unavailable.is_none(),
+                        egui::Button::new("5").min_size(Vec2::splat(48.0)),
+                    );
+                    access::name(&fifth, &text);
+                    if fifth.on_hover_text(text).clicked() {
                         commands.push(Command::Favorite(Edit::Fifth(Some(app.id.clone()))));
                     }
                 });

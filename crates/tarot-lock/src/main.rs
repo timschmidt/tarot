@@ -10,6 +10,7 @@ use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
+use tarot_access::{Access, Side};
 use tarot_core::KeyboardAction as Action;
 use tarot_ui::contacts::{Contacts, Second};
 use tarot_wayland_egui::{
@@ -65,6 +66,7 @@ struct Locker {
     role: Option<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1>,
     graphics: Option<Graphics>,
     context: egui::Context,
+    access: Option<Access>,
     view: ui::View,
     entry: auth::Entry,
     attempt: Option<auth::Attempt>,
@@ -234,6 +236,10 @@ impl Locker {
             .entry(egui::ViewportId::ROOT)
             .or_default()
             .native_pixels_per_point = Some(self.scale.scale().factor() as f32);
+        if let Some(access) = &self.access {
+            access.prepare(&self.context);
+            input.events.extend(access.request());
+        }
         tarot_ui::prepare_pointer_input(&self.context, &input.events);
         let (clock, date) = clock();
         let retry_seconds = self.retry_at.map_or(0, |d| {
@@ -244,7 +250,7 @@ impl Locker {
             self.warmup = 0;
         }
         let mut actions = Vec::new();
-        let output = self.context.run(input, |ctx| {
+        let mut output = self.context.run(input, |ctx| {
             actions = self.view.show(
                 ctx,
                 ui::Frame {
@@ -258,6 +264,9 @@ impl Locker {
                 },
             );
         });
+        if let Some(access) = &self.access {
+            access.publish(&mut output, true);
+        }
         if let (Some(wish), Some(wishes)) = (self.view.call_wish.take(), &self.call_wishes) {
             let _ = wishes.send(wish);
         }
@@ -401,6 +410,7 @@ fn main() -> Result<()> {
         role: None,
         graphics: None,
         context: egui::Context::default(),
+        access: None,
         view: ui::View::default(),
         entry: auth::Entry::default(),
         attempt: None,
@@ -480,6 +490,14 @@ fn main() -> Result<()> {
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
     state.call_wishes = Some(calls::watch(move |call| {
         let _ = told.send(call);
+    }));
+    let (wake, woken) = calloop::ping::make_ping()?;
+    event_loop
+        .handle()
+        .insert_source(woken, |(), _, state: &mut Locker| state.dirty = true)
+        .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+    state.access = Some(Access::start("Lock screen", Side::Locker, move |_| {
+        wake.ping()
     }));
     state.connection.flush()?;
     while !state.closed {

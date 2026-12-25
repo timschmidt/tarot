@@ -98,6 +98,7 @@ pub fn run(
             let ctx = &creation.egui_ctx;
             let look = Look::start(ctx);
             prepare(ctx);
+            tarot_access::install(ctx, identity.name);
             let icon = glyph::rasterize(identity.icon, 96);
             let icon = ctx.load_texture(identity.id, icon, egui::TextureOptions::LINEAR);
             Ok(Box::new(Host {

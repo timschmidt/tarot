@@ -12,6 +12,7 @@ use std::{
     },
     time::Instant,
 };
+use tarot_ui::access;
 
 pub static IDENTITY: Identity = Identity {
     id: "org.tarot.Camera",
@@ -248,6 +249,7 @@ impl Camera {
             .show(ctx, |ui| {
                 let area = ui.max_rect();
                 let response = ui.interact(area, ui.id().with("photo"), Sense::click_and_drag());
+                kit::named(&response, if video { "Play the video" } else { "Photo" });
                 if video {
                     Glyph::Video.paint(ui.painter(), area.center(), 80.0, Color32::GRAY);
                     if response.clicked() {
@@ -319,6 +321,7 @@ impl Camera {
                 let controls = 120.0;
                 let view = Rect::from_min_max(area.min, pos2(area.max.x, area.max.y - controls));
                 if let Some(error) = &self.error {
+                    access::news(ui, "state", view, error);
                     ui.put(view.shrink(16.0), |ui: &mut egui::Ui| {
                         let error = egui::RichText::new(error)
                             .size(16.0)
@@ -341,6 +344,7 @@ impl Camera {
                     } else {
                         "Starting the camera…"
                     });
+                    access::news(ui, "state", view, text);
                     ui.painter().text(
                         view.center(),
                         egui::Align2::CENTER_CENTER,
@@ -462,6 +466,7 @@ impl Camera {
                 if self.rear && self.mode == Mode::Photo {
                     let flashed = ui.interact(flash, ui.id().with("flash"), Sense::click());
                     kit::named(&flashed, "Flash");
+                    access::describe(&flashed, |node| node.set_toggled(self.flash.into()));
                     Glyph::Flash.paint(
                         ui.painter(),
                         flash.center(),

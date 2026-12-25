@@ -1,5 +1,5 @@
 //! The packet's local-first search sheet. Providers run only after selection.
-use crate::{favorite_drag, launcher, theme};
+use crate::{access, favorite_drag, launcher, theme};
 use egui::{Align2, FontId, Id, Pos2, Rect, Sense, Stroke, Vec2};
 use tarot_core::{
     Command, Layout, ShellModel,
@@ -112,6 +112,7 @@ pub(crate) fn show(
             .hint_text(egui::RichText::new("Just type…").font(italic(ui.ctx(), 22.0)))
             .char_limit(search::QUERY_CHARS),
     );
+    access::name(&response, "Just type…");
     if response.changed() {
         commands.push(Command::SearchApplications(query));
     }
@@ -217,6 +218,12 @@ pub(crate) fn show(
                 let rows = applications.len().div_ceil(3);
                 let first = ((viewport.min.y - y).max(0.0) / height).floor() as usize;
                 let last = (((viewport.max.y - y).max(0.0) / height).ceil() as usize).min(rows);
+                // An assistive program must know of the results further down as well.
+                let (first, last) = if access::on(ui.ctx()) {
+                    (0, rows)
+                } else {
+                    (first, last)
+                };
                 let width = (layout.width - 48.0) / 3.0;
                 if let Some(index) = applications.iter().position(|a| {
                     model.search.selected.as_ref() == Some(&Target::Application(a.id.clone()))
@@ -263,6 +270,13 @@ pub(crate) fn show(
                                 format!("Open {}", application.name),
                             )
                         });
+                        access::detail(
+                            &response,
+                            application
+                                .unavailable
+                                .as_deref()
+                                .unwrap_or(&application.description),
+                        );
                         favorite_drag::register(
                             ui,
                             tarot_core::favorite_drag::Source::Launcher(application.id.clone()),
@@ -414,6 +428,7 @@ fn header(ui: &egui::Ui, origin: Pos2, y: f32, title: &str, width: f32) {
         origin + Vec2::new(0.0, y),
         Vec2::new(width, theme::grow(25.0)),
     );
+    access::text(ui, title, rect, title);
     if !ui.is_rect_visible(rect) {
         return;
     }
@@ -453,7 +468,7 @@ fn row(
     commands: &mut Vec<Command>,
 ) {
     selected(ui, model, &target, rect);
-    if !ui.is_rect_visible(rect) {
+    if !ui.is_rect_visible(rect) && !access::on(ui.ctx()) {
         return;
     }
     let busy = matches!(target, Target::DuckDuckGo | Target::OpenWebsite)
@@ -473,6 +488,7 @@ fn row(
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled() && !busy, title)
     });
+    access::detail(&response, detail);
     let painter = ui
         .painter()
         .with_clip_rect(rect.shrink2(Vec2::new(14.0, 0.0)));

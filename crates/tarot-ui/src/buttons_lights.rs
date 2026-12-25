@@ -30,30 +30,30 @@ fn chooser<T: Copy + PartialEq>(
                 ui.add(egui::Label::new(egui::RichText::new(name).size(16.0)).wrap())
             },
         );
-        if button(
+        let before = button(
             ui,
             Glyph::Back,
             &format!("{name}: before"),
             None,
             Vec2::splat(arrow),
-        )
-        .clicked()
-        {
+        );
+        crate::access::detail(&before, label(current));
+        if before.clicked() {
             chosen = Some(all[(at + all.len() - 1) % all.len()]);
         }
         ui.add_sized(
             [value, 44.0],
             egui::Label::new(egui::RichText::new(label(current)).size(15.0).strong()).wrap(),
         );
-        if button(
+        let next = button(
             ui,
             Glyph::Chevron,
             &format!("{name}: next"),
             None,
             Vec2::splat(arrow),
-        )
-        .clicked()
-        {
+        );
+        crate::access::detail(&next, label(current));
+        if next.clicked() {
             chosen = Some(all[(at + 1) % all.len()]);
         }
     });

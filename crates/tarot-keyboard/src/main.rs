@@ -18,6 +18,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
+use tarot_access::{Access, Side};
 use tarot_ui::contacts::{Contacts, Second};
 use tarot_ui::keyboard::Text;
 use tarot_ui::keyboard::terminal::{Controls as TerminalControls, Key as TerminalKey, Modifiers};
@@ -89,6 +90,7 @@ struct Keyboard {
     layer: Option<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1>,
     graphics: Option<graphics::Graphics>,
     context: egui::Context,
+    access: Option<Access>,
     ui: ui::KeyboardUi,
     terminal_controls: TerminalControls,
     terminal_masks: terminal::Masks,
@@ -141,6 +143,7 @@ impl Keyboard {
             layer: None,
             graphics: None,
             context: egui::Context::default(),
+            access: None,
             ui: ui::KeyboardUi::default(),
             terminal_controls: TerminalControls::default(),
             terminal_masks: terminal::Masks::default(),
@@ -277,6 +280,9 @@ impl Keyboard {
     }
     fn hide_surface(&mut self) {
         self.metadata(Stage::SurfaceHide, 0, 0);
+        if let Some(access) = &self.access {
+            access.hide();
+        }
         self.terminal_controls.reset();
         // EGL owns a wl_egl_window wrapping this surface. Destroy it first.
         self.graphics = None;
@@ -520,6 +526,10 @@ impl Keyboard {
             .entry(egui::ViewportId::ROOT)
             .or_default()
             .native_pixels_per_point = Some(self.scale.scale().factor() as f32);
+        if let Some(access) = &self.access {
+            access.prepare(&self.context);
+            input.events.extend(access.request());
+        }
         let frame_events = input.events.len();
         let numeric = matches!(self.purpose, 2 | 3 | 4 | 9);
         let secure = self.secure();
@@ -527,13 +537,16 @@ impl Keyboard {
         let mut actions = Vec::new();
         let mut terminal_keys = Vec::new();
         tarot_ui::theme::install(&self.context);
-        let output = self.context.run(input, |ctx| {
+        let mut output = self.context.run(input, |ctx| {
             if terminal {
                 (actions, terminal_keys) = self.ui.show_terminal(ctx, &mut self.terminal_controls);
             } else {
                 actions = self.ui.show(ctx, numeric, secure);
             }
         });
+        if let Some(access) = &self.access {
+            access.publish(&mut output, false);
+        }
         let mut delay = output
             .viewport_output
             .get(&egui::ViewportId::ROOT)
@@ -763,6 +776,14 @@ fn main() -> Result<()> {
             )
             .map_err(|error| anyhow::anyhow!(error.to_string()))?;
     }
+    let (wake, woken) = calloop::ping::make_ping()?;
+    event_loop
+        .handle()
+        .insert_source(woken, |(), _, state: &mut Keyboard| state.dirty = true)
+        .map_err(|error| anyhow::anyhow!(error.to_string()))?;
+    state.access = Some(Access::start("Keyboard", Side::Program, move |_| {
+        wake.ping()
+    }));
     WaylandSource::new(connection, queue)
         .insert(event_loop.handle())
         .map_err(|error| anyhow::anyhow!(error.to_string()))?;

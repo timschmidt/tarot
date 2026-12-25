@@ -90,7 +90,7 @@ impl Controls {
         let height = 44.0_f32.min((rows / 5.0).max(20.0));
         let mut keys = Vec::new();
         let button = |ui: &mut egui::Ui, label: &str, width: f32, height: f32, selected: bool| {
-            finger.struck(button(ui, label, width, height, selected))
+            finger.pressed(&button(ui, label, width, height, selected))
         };
         ui.horizontal(|ui| {
             if self.selection.more {
@@ -138,17 +138,41 @@ impl Controls {
     }
 }
 
-fn button(ui: &mut egui::Ui, label: &str, width: f32, height: f32, selected: bool) -> egui::Rect {
+fn button(
+    ui: &mut egui::Ui,
+    label: &str,
+    width: f32,
+    height: f32,
+    selected: bool,
+) -> egui::Response {
     let room = width - 2.0 * ui.spacing().button_padding.x;
     let font = egui::FontId::proportional(13.0);
     let font = crate::theme::fitting(ui.painter(), label, font, room);
-    ui.add_sized(
+    let response = ui.add_sized(
         [width, height],
         egui::Button::new(egui::RichText::new(label).font(font))
             .corner_radius(5.0)
             .selected(selected),
-    )
-    .rect
+    );
+    let name = match label {
+        "Ctrl" => "Control",
+        "Esc" => "Escape",
+        "←" => "Left",
+        "→" => "Right",
+        "↑" => "Up",
+        "↓" => "Down",
+        "More" => "More keys",
+        _ => label,
+    };
+    let lasting = matches!(label, "Ctrl" | "Alt" | "More");
+    response.widget_info(|| {
+        if lasting {
+            egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), selected, name)
+        } else {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), name)
+        }
+    });
+    response
 }
 
 #[cfg(test)]

@@ -612,7 +612,12 @@ fn bubble(ui: &mut egui::Ui, message: &Message, now: &jiff::Zoned) -> bool {
                 ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.set_width(size.x);
-                    ui.label(egui::RichText::new(&message.text).size(16.0));
+                    let text = ui.label(egui::RichText::new(&message.text).size(16.0));
+                    if outgoing {
+                        // The colour and the side say this to the eye.
+                        let said = format!("You: {}", message.text);
+                        tarot_ui::access::describe(&text, |node| node.set_value(said));
+                    }
                     ui.label(egui::RichText::new(under).size(12.0).color(color));
                 });
             });

@@ -379,6 +379,7 @@ impl Compositor {
     }
     /// Stop ordinary scene/input before forking or waiting for the trusted client.
     pub fn enter_protection(&mut self) {
+        self.access_protection();
         if let Some(feedback) = &self.feedback {
             feedback.handle.stop_test();
         }
@@ -695,6 +696,7 @@ impl SessionLockHandler for Compositor {
                 permission.allowed.store(false, Ordering::Release);
             }
         }
+        self.access_protection();
         self.idle_activity();
         self.protection.owner = None;
         self.protection.surface = None;

@@ -1,4 +1,5 @@
 //! The shared egui shell view; all platform effects are returned as commands.
+pub mod access;
 pub mod appearance;
 pub mod audio;
 pub mod authorization;
@@ -211,14 +212,14 @@ pub fn show_with_native_fullscreen(
                     _ => "Tarot",
                 };
                 let title_limit = (layout.width / 2.0 - 36.0).max(24.0);
-                let title = theme::line(
+                let line = theme::line(
                     &painter,
                     title,
                     theme::bold(ctx, 15.0),
                     theme::roles().bright,
                     title_limit - 28.0,
                 );
-                let arrow_x = title.size().x + 20.0;
+                let arrow_x = line.size().x + 20.0;
                 let activity_button =
                     Rect::from_min_size(Pos2::ZERO, Vec2::new(title_limit, Layout::STATUS));
                 if model.system_menu_open && model.menus.entry == tarot_core::SystemPage::Activity {
@@ -229,8 +230,8 @@ pub fn show_with_native_fullscreen(
                     );
                 }
                 painter.galley(
-                    Pos2::new(10.0, (Layout::STATUS - title.size().y) / 2.0),
-                    title,
+                    Pos2::new(10.0, (Layout::STATUS - line.size().y) / 2.0),
+                    line,
                     theme::roles().bright,
                 );
                 painter.text(
@@ -243,6 +244,13 @@ pub fn show_with_native_fullscreen(
                     },
                     theme::bold(ctx, 16.0),
                     theme::roles().text,
+                );
+                access::text(ui, "title", activity_button, title);
+                access::text(
+                    ui,
+                    "clock",
+                    Rect::from_center_size(status.center(), Vec2::new(64.0, Layout::STATUS)),
+                    &model.clock_label,
                 );
                 system::paint_status(&painter, model, layout.width - 8.0, Layout::STATUS / 2.0);
                 let response = ui
@@ -385,6 +393,9 @@ pub fn show_with_native_fullscreen(
             let response = ui
                 .interact(overview, ui.id().with("overview"), Sense::click())
                 .on_hover_text("Show cards");
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Show cards")
+            });
             if response.clicked() {
                 commands.push(Command::Overview);
             }
@@ -589,10 +600,21 @@ fn show_cards(
                     format!("Open {}", card.title),
                 )
             });
+            let place = members.iter().position(|id| *id == card.id).unwrap_or(0) + 1;
+            access::detail(
+                &response,
+                &match (card.closing, members.len()) {
+                    (true, _) => "Closing".to_owned(),
+                    (false, 0 | 1) => String::new(),
+                    (false, all) => format!("{place} of {all} in this stack"),
+                },
+            );
+            // An assistive program presses the card itself, at no position.
             if response.clicked()
-                && response
-                    .interact_pointer_pos()
-                    .is_some_and(|p| visual.contains(p.x, p.y))
+                && (access::pressed(&response)
+                    || response
+                        .interact_pointer_pos()
+                        .is_some_and(|p| visual.contains(p.x, p.y)))
             {
                 commands.push(Command::Activate(card.id));
             }
@@ -662,6 +684,7 @@ fn show_cards(
             FontId::proportional(13.0),
             theme::roles().hint,
         );
+        access::text(ui, "separate", rail, "Keep as a separate card");
         let accent = crate::theme::roles().focus;
         if let Some(target) = arrange.target
             && let Some(window) = presentation.window(target.anchor())

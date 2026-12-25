@@ -51,11 +51,12 @@ fn stepper(
     ui.vertical(|ui| {
         let up = kit::button_sized(ui, vec2(84.0, 40.0), Some(Glyph::Up), "", Tone::Dark);
         kit::named(&up, &format!("{name} up"));
-        ui.label(
+        let shown = ui.label(
             egui::RichText::new(format!("{value:02}"))
                 .size(52.0)
                 .color(kit::roles().text),
         );
+        kit::readout(&shown, name, true);
         let down = kit::button_sized(ui, vec2(84.0, 40.0), Some(Glyph::Down), "", Tone::Dark);
         kit::named(&down, &format!("{name} down"));
         let span = high - low + 1;
@@ -278,7 +279,7 @@ impl Alarms {
                             .size(60.0)
                             .color(kit::roles().text),
                     );
-                    kit::named(&shown, "Time left");
+                    kit::readout(&shown, "Time left", false);
                     let rounds = timer.rounds.max(1);
                     let dots: String = (0..rounds)
                         .map(|at| {

@@ -2,10 +2,15 @@
 use super::Glyph;
 use eframe::egui::{
     self, Align2, Color32, Context, CornerRadius, FontId, Galley, Id, Pos2, Rect, Response, Sense,
-    Stroke, StrokeKind, TextureId, Ui, Vec2, pos2, vec2,
+    Stroke, StrokeKind, TextureId, Ui, Vec2,
+    accesskit::{Action, ActionData, Live, Role, Toggled},
+    pos2, vec2,
 };
 use std::{sync::Arc, time::Duration};
-use tarot_ui::theme::{self, roles};
+use tarot_ui::{
+    access,
+    theme::{self, roles},
+};
 
 const HEADER: f32 = 48.0;
 const FOOTER: f32 = 56.0;
@@ -142,7 +147,9 @@ pub fn header(ctx: &Context, icon: TextureId, header: &Header) -> HeaderTouch {
                 right - left,
             );
             let at = pos2(left, rect.center().y - title.size().y / 2.0);
+            let area = Rect::from_min_size(at, title.size());
             ui.painter().galley(at, title, roles().page_text);
+            access::text(ui, "title", area, header.title);
         });
     touch
 }
@@ -153,6 +160,15 @@ pub fn named(response: &Response, name: &str) {
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, response.enabled(), name)
     });
+}
+
+/// Text that shows a state. The tests know it by `name`, a person by what it says. `aloud` is
+/// for what they wait for, or have just changed.
+pub fn readout(shown: &Response, name: &str, aloud: bool) {
+    super::report::control(shown, name);
+    if aloud {
+        access::describe(shown, |node| node.set_live(Live::Polite));
+    }
 }
 
 /// One command in the footer's pill: its glyph, its name and whether it is on.
@@ -230,6 +246,9 @@ fn pill(ui: &mut Ui, center: Pos2, room: f32, commands: &[Command]) -> Option<us
         let area = cell.expand2(vec2(0.0, (FOOTER - 40.0) / 2.0));
         let response = ui.interact(area, ui.id().with(("command", index)), sense);
         named(&response, command.name);
+        if command.lit {
+            access::describe(&response, |node| node.set_toggled(Toggled::True));
+        }
         if response.is_pointer_button_down_on() {
             ui.painter()
                 .rect_filled(cell.shrink(2.0), 16.0, roles().pill_pressed);
@@ -277,6 +296,10 @@ pub fn tabs_inline<T: Copy + PartialEq>(ui: &mut Ui, choices: &[(T, &str)], chos
         let response = ui.interact(cell, ui.id().with(("tab", index)), Sense::click());
         named(&response, label);
         let selected = *chosen == *value;
+        access::describe(&response, |node| {
+            node.set_role(Role::Tab);
+            node.set_selected(selected);
+        });
         if selected {
             ui.painter().rect_filled(cell, 0.0, roles().page);
         } else if response.is_pointer_button_down_on() {
@@ -339,6 +362,7 @@ pub fn section(ui: &mut Ui, title: &str) {
         Sense::hover(),
     );
     ui.painter().rect_filled(rect, 0.0, roles().section);
+    access::text(ui, title, rect, title);
     let font = theme::bold(ui.ctx(), 12.0);
     let text = line(
         ui,
@@ -431,13 +455,22 @@ impl<'a> Row<'a> {
         }
         let response = ui.interact(body, id, Sense::click());
         named(&response, self.title);
+        if access::on(ui.ctx()) {
+            let new = self.marked.then_some("New");
+            let more: Vec<&str> = [new, self.subtitle, self.detail]
+                .into_iter()
+                .flatten()
+                .collect();
+            access::detail(&response, &more.join(", "));
+        }
         let mut touch = RowTouch {
             opened: response.clicked(),
             held: response.long_touched() || response.secondary_clicked(),
             command: false,
             response,
         };
-        if !ui.is_rect_visible(rect) {
+        // An assistive program must know of the commands further down as well.
+        if !ui.is_rect_visible(rect) && !access::on(ui.ctx()) {
             return touch;
         }
         let ctx = ui.ctx().clone();
@@ -536,6 +569,7 @@ impl<'a> Row<'a> {
             let area = Rect::from_min_max(pos2(body.right(), rect.top()), rect.max);
             let response = ui.interact(area, id.with("command"), Sense::click());
             named(&response, name);
+            access::name(&response, &format!("{name}: {}", self.title));
             let down = response.is_pointer_button_down_on();
             let color = if down {
                 roles().link
@@ -687,6 +721,7 @@ fn text_field(
         let area = Rect::from_min_max(pos2(rect.right() - 40.0, rect.top()), rect.max);
         let clear = ui.interact(area, ui.id().with((hint, "clear")), Sense::click());
         named(&clear, "Clear");
+        access::name(&clear, &format!("Clear {hint}"));
         Glyph::Close.paint(ui.painter(), area.center(), 16.0, roles().page_muted);
         inner.max.x = area.left();
         if clear.clicked() {
@@ -702,7 +737,8 @@ fn text_field(
         .margin(egui::Margin::ZERO)
         .password(secret);
     let response = ui.put(inner, edit);
-    named(&response, hint);
+    super::report::control(&response, hint);
+    access::name(&response, hint);
     // Tells the keyboard not to learn from it, and Tarot not to take pictures of it.
     if secret && (response.gained_focus() || response.lost_focus()) {
         let purpose = if response.gained_focus() {
@@ -744,7 +780,20 @@ pub fn track(ui: &mut Ui, id: impl std::hash::Hash, at: f32, dark: bool) -> (f32
     let touched = response
         .interact_pointer_pos()
         .map(|pos| ((pos.x - bar.left()) / bar.width()).clamp(0.0, 1.0));
-    let shown = touched.unwrap_or(at.clamp(0.0, 1.0));
+    let asked = asked_position(&response, at);
+    let shown = touched.or(asked).unwrap_or(at.clamp(0.0, 1.0));
+    access::describe(&response, |node| {
+        node.set_role(Role::Slider);
+        node.set_label("Position");
+        node.set_numeric_value(f64::from((shown * 100.0).round()));
+        node.set_min_numeric_value(0.0);
+        node.set_max_numeric_value(100.0);
+        node.set_numeric_value_step(5.0);
+        node.remove_action(Action::Click);
+        node.add_action(Action::SetValue);
+        node.add_action(Action::Increment);
+        node.add_action(Action::Decrement);
+    });
     let knob = pos2(bar.left() + bar.width() * shown, bar.center().y);
     let rest = if dark {
         roles().dark_track
@@ -764,7 +813,25 @@ pub fn track(ui: &mut Ui, id: impl std::hash::Hash, at: f32, dark: bool) -> (f32
         Stroke::new(1.0_f32, roles().page_muted),
     );
     let released = response.clicked() || response.drag_stopped();
-    (shown, touched.filter(|_| released))
+    (shown, touched.filter(|_| released).or(asked))
+}
+
+/// Where an assistive program moved the track to. It counts in hundredths.
+fn asked_position(track: &Response, at: f32) -> Option<f32> {
+    let asked = |action| {
+        let requests = |input: &egui::InputState| {
+            let mut requests = input.accesskit_action_requests(track.id, action);
+            requests.next().map(|request| request.data.clone())
+        };
+        track.ctx.input(requests)
+    };
+    let to = match asked(Action::SetValue) {
+        Some(Some(ActionData::NumericValue(value))) => value as f32 / 100.0,
+        _ if asked(Action::Increment).is_some() => at + 0.05,
+        _ if asked(Action::Decrement).is_some() => at - 0.05,
+        _ => return None,
+    };
+    to.is_finite().then(|| to.clamp(0.0, 1.0))
 }
 
 /// Ask before something that cannot be undone. `Some(true)` is yes.
@@ -824,7 +891,8 @@ pub(crate) fn show_notice(ctx: &Context) {
                 .inner_margin(egui::Margin::symmetric(14, 10))
                 .show(ui, |ui| {
                     ui.set_max_width(ctx.content_rect().width() - 60.0);
-                    ui.label(egui::RichText::new(text).size(14.5).color(roles().text));
+                    let said = ui.label(egui::RichText::new(text).size(14.5).color(roles().text));
+                    access::describe(&said, |node| node.set_live(Live::Polite));
                 });
         });
 }
@@ -890,5 +958,75 @@ mod tests {
         assert_eq!(shown("2026-12-01T23:00:00Z"), "Tuesday");
         assert_eq!(shown("2026-11-01T23:00:00Z"), "Nov 1");
         assert_eq!(shown("2025-11-01T23:00:00Z"), "Nov 1, 2025");
+    }
+
+    /// One frame of a page, as it is described, with something asked of it.
+    fn described(
+        ctx: &Context,
+        asked: Option<(egui::accesskit::NodeId, Action, Option<ActionData>)>,
+        mut add: impl FnMut(&mut Ui),
+    ) -> Vec<(egui::accesskit::NodeId, egui::accesskit::Node)> {
+        ctx.enable_accesskit();
+        let events = asked.map(|(target, action, data)| {
+            egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action,
+                target,
+                data,
+            })
+        });
+        let input = egui::RawInput {
+            events: events.into_iter().collect(),
+            ..Default::default()
+        };
+        let output = ctx.run(input, |ctx| page(ctx, &mut add));
+        output.platform_output.accesskit_update.unwrap().nodes
+    }
+
+    #[test]
+    fn a_password_is_described_as_dots() {
+        let mut secret = "hunter2".to_owned();
+        let nodes = described(&Context::default(), None, |ui| {
+            secret_field(ui, &mut secret, "Password");
+        });
+        assert!(!format!("{nodes:?}").contains("hunter2"));
+        let mut fields = nodes.iter().map(|(_, node)| node);
+        let field = fields.find(|node| node.role() == Role::PasswordInput);
+        assert_eq!(field.unwrap().label(), Some("Password"));
+    }
+
+    #[test]
+    fn a_track_can_be_set_without_a_finger() {
+        let ctx = Context::default();
+        let mut moved = None;
+        let mut frame = |asked| {
+            let nodes = described(&ctx, asked, |ui| {
+                moved = track(ui, "position", 0.25, true).1;
+            });
+            let mut nodes = nodes.into_iter();
+            let slider = nodes.find(|(_, node)| node.role() == Role::Slider).unwrap();
+            assert_eq!(slider.1.label(), Some("Position"));
+            (slider.0, slider.1.numeric_value(), moved)
+        };
+        let (id, value, still) = frame(None);
+        assert_eq!((value, still), (Some(25.0), None));
+        let set = ActionData::NumericValue(80.0);
+        assert_eq!(frame(Some((id, Action::SetValue, Some(set)))).2, Some(0.8));
+        assert_eq!(frame(Some((id, Action::Increment, None))).2, Some(0.3));
+    }
+
+    #[test]
+    fn a_row_says_all_that_it_shows() {
+        let nodes = described(&Context::default(), None, |ui| {
+            Row::new("Mara")
+                .subtitle("Tea at five?")
+                .detail("7:04")
+                .marked(true)
+                .command(Glyph::Phone, "Call")
+                .show(ui, 1);
+        });
+        let named = |name| nodes.iter().find(|(_, node)| node.label() == Some(name));
+        let row = &named("Mara").unwrap().1;
+        assert_eq!(row.description(), Some("New, Tea at five?, 7:04"));
+        assert!(named("Call: Mara").is_some());
     }
 }

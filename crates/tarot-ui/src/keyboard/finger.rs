@@ -46,6 +46,11 @@ impl Finger {
         }
     }
 
+    /// A touch struck this key, or an assistive program pressed it.
+    pub fn pressed(&self, key: &egui::Response) -> bool {
+        self.struck(key.rect) || crate::access::pressed(key)
+    }
+
     pub fn struck(&self, key: Rect) -> bool {
         self.ended.is_some_and(|(landed, lifted)| {
             key.contains(landed) && key.expand(SLIP).contains(lifted)
