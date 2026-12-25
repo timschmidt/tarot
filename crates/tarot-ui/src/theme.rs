@@ -132,7 +132,6 @@ pub fn install(ctx: &egui::Context) {
 
 #[derive(Clone)]
 struct Art {
-    wallpaper: TextureHandle,
     tray: TextureHandle,
     icons: BTreeMap<&'static str, TextureHandle>,
 }
@@ -161,11 +160,8 @@ pub fn prepare_art(ctx: &egui::Context) {
     if ctx.data_mut(|d| d.get_temp::<Art>(key)).is_some() {
         return;
     }
-    let wallpaper = ctx.load_texture(
-        "Nocturne",
-        decode(include_bytes!("../assets/nocturne.png")),
-        egui::TextureOptions::LINEAR,
-    );
+    // The compositor draws the wallpaper after it took this frame's textures.
+    nocturne(ctx);
     let tray = ctx.load_texture(
         "Nocturne Quick Launch tray",
         decode(include_bytes!("../assets/tray.png")),
@@ -203,29 +199,34 @@ pub fn prepare_art(ctx: &egui::Context) {
     icon!("settings");
     icon!("files");
     icon!("terminal");
-    ctx.data_mut(|d| {
-        d.insert_temp(
-            key,
-            Art {
-                wallpaper,
-                tray,
-                icons,
-            },
-        )
-    });
+    ctx.data_mut(|d| d.insert_temp(key, Art { tray, icons }));
 }
 
 pub fn wallpaper(ctx: &egui::Context, layout: tarot_core::Layout) -> egui::Shape {
     prepare_art(ctx);
-    let id = ctx
-        .data_mut(|d| d.get_temp::<Art>(egui::Id::new("tarot_original_nocturne_art")))
-        .unwrap()
-        .wallpaper
-        .id();
-    let mut mesh = egui::Mesh::with_texture(id);
-    let extent = Vec2::new(layout.width, layout.height);
+    backdrop(ctx, Vec2::new(layout.width, layout.height))
+}
+
+fn nocturne(ctx: &egui::Context) -> egui::TextureId {
+    let key = egui::Id::new("tarot_original_nocturne_wallpaper");
+    let texture = ctx.data_mut(|d| d.get_temp::<TextureHandle>(key));
+    let texture = texture.unwrap_or_else(|| {
+        let texture = ctx.load_texture(
+            "Nocturne",
+            decode(include_bytes!("../assets/nocturne.png")),
+            egui::TextureOptions::LINEAR,
+        );
+        ctx.data_mut(|d| d.insert_temp(key, texture.clone()));
+        texture
+    });
+    texture.id()
+}
+
+/// The wallpaper alone, for screens that need none of the other artwork.
+pub fn backdrop(ctx: &egui::Context, size: Vec2) -> egui::Shape {
+    let mut mesh = egui::Mesh::with_texture(nocturne(ctx));
     // Cover without distorting the original portrait artwork in landscape.
-    let aspect = layout.width / layout.height.max(1.0);
+    let aspect = size.x / size.y.max(1.0);
     let uv = if aspect > 0.5 {
         let height = 0.5 / aspect;
         egui::Rect::from_min_max(
@@ -240,7 +241,7 @@ pub fn wallpaper(ctx: &egui::Context, layout: tarot_core::Layout) -> egui::Shape
         )
     };
     mesh.add_rect_with_uv(
-        egui::Rect::from_min_size(egui::Pos2::ZERO, extent),
+        egui::Rect::from_min_size(egui::Pos2::ZERO, size),
         uv,
         Color32::WHITE,
     );

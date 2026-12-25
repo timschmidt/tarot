@@ -313,6 +313,7 @@ impl Attempt {
             command
                 .arg("--pam-worker")
                 .env_remove("WAYLAND_SOCKET")
+                .env_remove(crate::count::VARIABLE)
                 .env_remove("WAYLAND_DISPLAY")
                 .env_remove("DISPLAY")
                 .stdin(Stdio::piped())

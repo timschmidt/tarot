@@ -452,7 +452,11 @@ fn grid(
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .scroll_source(egui::scroll_area::ScrollSource{drag:drag.is_none(),..Default::default()})
         .max_height(bounds.height()).show_rows(&mut child,row_height,apps.len().div_ceil(3).max(1),|ui,rows| {
-            if apps.is_empty() {ui.add_space(12.0);ui.label(if search {"No matching applications"}else{"No applications on this page"});}
+            if apps.is_empty() {
+                let text=if search {"No matching applications"}else{"No applications on this page"};
+                ui.add_space(12.0);
+                ui.vertical_centered(|ui|ui.label(egui::RichText::new(text).color(crate::theme::SECONDARY)));
+            }
             let width=(bounds.width()-16.0)/3.0;
             egui::Grid::new(("launcher_grid",page.0,search)).num_columns(3).spacing(Vec2::new(8.0,8.0)).show(ui,|ui| {
                 for (index,app) in apps.iter().enumerate().skip(rows.start*3).take(rows.len()*3) {

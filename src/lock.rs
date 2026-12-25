@@ -55,6 +55,8 @@ pub struct Protection {
     pub recovery_capture_error: Option<String>,
     pub startup_reserved: bool,
     pub orphaned_presentations: u64,
+    /// The lock screen was on the panel once, so Tarot's start-up picture has done its work.
+    pub started: bool,
     pub first_presented_protected: Option<bool>,
     pub unprotected_presentations: u64,
     pub gate: LockGate,
@@ -88,6 +90,8 @@ pub struct ManagedLocker {
     client: Option<Client>,
     pub permission: Option<Arc<Permission>>,
     pub error: Option<String>,
+    /// Tells the locker how many notifications wait, and the last number told.
+    count: Option<(std::io::PipeWriter, Option<u32>)>,
 }
 impl Drop for ManagedLocker {
     fn drop(&mut self) {
@@ -128,6 +132,7 @@ pub fn start(
         client: None,
         permission: None,
         error: None,
+        count: None,
     });
     if !probe_mode {
         if !state.protected() {
@@ -178,18 +183,23 @@ fn spawn(state: &mut Compositor) -> Result<()> {
                 ..Default::default()
             }),
         )?;
+        let (counts, count) = std::io::pipe()?;
+        rustix::io::ioctl_fionbio(&count, true)?;
+        managed.count = Some((count, None));
         let mut command = Command::new(&managed.program);
         command
             .args(&managed.args)
             .env("WAYLAND_SOCKET", stream.as_raw_fd().to_string())
+            .env("TAROT_LOCK_COUNT_FD", counts.as_raw_fd().to_string())
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("DISPLAY")
             .stdin(std::process::Stdio::null());
-        // SAFETY: the fork child only clears CLOEXEC on its owned private socket.
+        // SAFETY: the fork child only clears CLOEXEC on its owned private socket and pipe.
         // No other connection acquires the locker permission through this path.
         unsafe {
             command.pre_exec(move || {
                 rustix::io::fcntl_setfd(&stream, rustix::io::FdFlags::empty())?;
+                rustix::io::fcntl_setfd(&counts, rustix::io::FdFlags::empty())?;
                 Ok(())
             });
         }
@@ -235,6 +245,7 @@ fn spawn(state: &mut Compositor) -> Result<()> {
         managed.error = Some("Locker could not be started".into());
     }
     state.locker = Some(managed);
+    state.tell_locker();
     result
 }
 fn retire(state: &mut Compositor) {
@@ -245,6 +256,7 @@ fn retire(state: &mut Compositor) {
         permission.allowed.store(false, Ordering::Release);
         permission.connected.store(false, Ordering::Release);
     }
+    managed.count = None;
     if let Some(client) = managed.client.take() {
         state
             .display_handle
@@ -480,6 +492,43 @@ impl Compositor {
             self.protection.unprotected_presentations += 1;
         }
     }
+    /// The lock screen gets the number of notifications, and nothing else of them.
+    pub fn tell_locker(&mut self) {
+        let count = self.shell.notifications.items.len() as u32;
+        if let Some((pipe, told)) = self.locker.as_mut().and_then(|m| m.count.as_mut())
+            && *told != Some(count)
+        {
+            use std::io::Write;
+            // A locker that never reads is about to be replaced; do not wait for it.
+            if pipe.write_all(&count.to_le_bytes()).is_ok() {
+                *told = Some(count);
+            }
+        }
+    }
+    /// Tarot's own picture stands in from the first frame until the lock screen is there.
+    /// Nothing of a client is in it.
+    pub fn startup_visible(&self) -> bool {
+        self.protection.startup_reserved
+            && !self.protection.started
+            && self.protected()
+            && !self.recovery_visible()
+            && self.active_lock_surface().is_none()
+    }
+    /// What it says when it takes long, or how long until it has something to say.
+    pub fn startup_message(&self) -> std::result::Result<&'static str, Duration> {
+        // A lock screen that is not there after five seconds is replaced.
+        const PATIENCE: Duration = Duration::from_millis(2500);
+        let Some(managed) = &self.locker else {
+            return Err(PATIENCE);
+        };
+        if managed.recoveries > 0 || managed.restart_pending {
+            return Ok("Starting the lock screen again…");
+        }
+        match PATIENCE.checked_sub(managed.started.elapsed()) {
+            Some(left) if !left.is_zero() => Err(left),
+            _ => Ok("Starting the lock screen…"),
+        }
+    }
     pub fn recovery_visible(&self) -> bool {
         self.protection.gate.phase == LockPhase::Orphaned
             && self
@@ -499,7 +548,7 @@ impl Compositor {
         }
     }
     pub fn lock_status(&self) -> serde_json::Value {
-        serde_json::json!({"output":self.output_geometry,"idle":self.idle.status(!self.protected()),"sleep":self.sleep.status(),"session_idle":self.session_idle,"recovery_visible":self.recovery_visible(),"recovery_ready":self.recovery_ready(),"last_presented_recovery":self.protection.last_presented_recovery,"recovery_verified":self.protection.recovery_verified,"recovery_capture_error":self.protection.recovery_capture_error,"orphaned_presentations":self.protection.orphaned_presentations,"startup_reserved":self.protection.startup_reserved,"first_presented_protected":self.protection.first_presented_protected,"unprotected_presentations":self.protection.unprotected_presentations,"phase":self.protection.gate.phase,"generation":self.protection.gate.generation,"blank_verified":self.protection.blank_verified,"blank_verified_generation":self.protection.blank_verified_generation,"surface_verified":self.protection.surface_verified,"fallback_verified":self.protection.fallback_verified,"last_presented_surface":self.protection.last_presented_surface,"last_presented_generation":self.protection.last_presented_generation,"presented_frames":self.protection.presented_frames,"locker":self.locker.as_ref().map(|l|serde_json::json!({"pid":l.pid,"generation":l.generation,"error":l.error,"restart_pending":l.restart_pending,"consecutive_failures":l.budget.failures,"recoveries":l.recoveries}))})
+        serde_json::json!({"output":self.output_geometry,"idle":self.idle.status(!self.protected()),"sleep":self.sleep.status(),"session_idle":self.session_idle,"recovery_visible":self.recovery_visible(),"recovery_ready":self.recovery_ready(),"last_presented_recovery":self.protection.last_presented_recovery,"recovery_verified":self.protection.recovery_verified,"recovery_capture_error":self.protection.recovery_capture_error,"orphaned_presentations":self.protection.orphaned_presentations,"startup_reserved":self.protection.startup_reserved,"startup_visible":self.startup_visible(),"first_presented_protected":self.protection.first_presented_protected,"unprotected_presentations":self.protection.unprotected_presentations,"phase":self.protection.gate.phase,"generation":self.protection.gate.generation,"blank_verified":self.protection.blank_verified,"blank_verified_generation":self.protection.blank_verified_generation,"surface_verified":self.protection.surface_verified,"fallback_verified":self.protection.fallback_verified,"last_presented_surface":self.protection.last_presented_surface,"last_presented_generation":self.protection.last_presented_generation,"presented_frames":self.protection.presented_frames,"locker":self.locker.as_ref().map(|l|serde_json::json!({"pid":l.pid,"generation":l.generation,"error":l.error,"restart_pending":l.restart_pending,"consecutive_failures":l.budget.failures,"recoveries":l.recoveries}))})
     }
     pub fn clear_protected_focus(&mut self) {
         self.sync_app_menu();
@@ -619,6 +668,7 @@ impl Compositor {
             }
             self.protection.last_presented_generation = Some(generation);
             self.protection.last_presented_surface = Some(surface);
+            self.protection.started |= surface;
             self.protection.last_presented_recovery = recovery;
             if recovery
                 && self.recovery_visible()

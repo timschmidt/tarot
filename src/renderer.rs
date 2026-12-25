@@ -246,13 +246,27 @@ impl ShellRenderer {
         renderer: &mut GlowRenderer,
         physical: Size<i32, Physical>,
         scale: Scale,
+        view: crate::recovery::View,
+        verify: bool,
         generation: u64,
         events: Vec<egui::Event>,
         capture: Option<&std::path::Path>,
     ) -> Result<(bool, Duration, bool)> {
         self.recovery
             .get_or_insert_with(crate::recovery::Renderer::new)
-            .update(renderer, physical, scale, generation, events, capture)
+            .update(
+                renderer, physical, scale, view, verify, generation, events, capture,
+            )
+    }
+    /// The pixels of the start-up picture, sorted; only while frames are verified.
+    pub fn startup_pixels(&self) -> Option<&[[u8; 4]]> {
+        self.recovery.as_ref()?.pixels.as_deref()
+    }
+    /// Its wallpaper and fonts are not needed again until something fails.
+    pub fn release_recovery(&mut self, renderer: &mut GlowRenderer) {
+        if let Some(mut recovery) = self.recovery.take() {
+            recovery.destroy(renderer);
+        }
     }
     pub fn recovery_element(&self) -> Option<PixelElement<TextureRenderElement<GlesTexture>>> {
         self.recovery.as_ref().and_then(|r| r.element())

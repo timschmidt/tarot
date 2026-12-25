@@ -40,16 +40,16 @@ The update also fixes diagnostic preference isolation: native DRM diagnostic ses
 | 08 Device menu | Revision-42 anchored root/details, proposed presented-frame motion, vector glyphs and separated rail pass scoped native touch/rotation/PAM, both held-key directions and exact brightness/volume restoration | Enlarged text and physical/timing packet-G calibration; Bluetooth and remaining permissions/submenu work |
 | 09 App menu | Revision-42 distinct activity/card controls and page hierarchy, vector selection mark/pinned headings and proposed motion; native accepting/refusing close, owner death, both held-key directions and saved page restart pass | Physical/timing comparison, enlarged text, actual exported actions and cooperating Rust-app spike |
 | 10 Just Type | Revision-38 Card/Home/attached-keyboard entry, actual application/settings/retained-notification results, aliases and explicit HTTP(S)/provider actions; rendered and native reselection/URI/orientation/PAM/restart gates pass, with qualitative owner usability | Contacts/messages/documents, creation actions, provider configuration, matching/locales, keyboard/accessibility/performance and reference comparison |
-| 11 Lock | Real protected compositor boundary and PAM locker | Packet lock composition, drag-to-authentication affordance, counts-only privacy and notifications |
-| 12 PIN/authentication | Private masked touch/physical password entry through PAM | Explicit credential policy and packet layout; do not assume the account uses a numeric PIN |
+| 11 Lock | Real protected compositor boundary and PAM locker in the packet's composition, see [lock screen](LOCK_SCREEN.md): clock, number of notifications, puck to drag up | Status bar on the lock screen; the packet's row for each application, which would show a name that the application chose |
+| 12 PIN/authentication | Private masked touch/physical password entry through PAM; the packet's number pad on request | Emergency call, which needs its own policy and checks |
 | 13 Incoming call | Not implemented | ModemManager state machine, service failure, urgent presentation, routes and authorized carrier/device tests |
 | 14 Active call | Not implemented | Rust call UI, route readiness independent of connection, proximity/inhibitors, hang-up/error handling |
 | 15 Settings | Functional shell control pages and versioned atomic preferences | Reusable dimensional light chrome, full Settings app, accessible rows and asynchronous state variants |
-| 16 Empty Card view | Live original wallpaper, status, tray and Just type affordance | Final empty-state spacing and reference comparison |
+| 16 Empty Card view | Live original wallpaper, status, tray and Just type affordance; checked by `tests/empty_states_replay.py` | Reference comparison |
 | 17 Heritage | Original assets retained in packet | Theme selection after Nocturne acceptance; identical geometry and semantic action colors |
 | 18 Vellum | Original assets retained in packet | Same theme gate; contrast and readability on actual panel |
 | 19 Messaging | Not implemented | Rust conversations/editor and ModemManager SMS; contacts, storage, failure/retry and privacy |
-| 20 Boot | Secure existing session startup | Original identity mark/wordmark and bounded truthful startup/readiness feedback |
+| 20 Boot | The packet's mark and name from the first frame until the lock screen is there, with a word when it takes long | A session without a locker starts straight at Home |
 | 21 Calendar | Native app compatibility; illustrative supplied icon | Live local icon date verified on the phone; cooperative Rust calendar and data integration remain |
 | 22 Notification rail | Reserved source rail, bounded overflow and notification button/count; revision-44 native notification component passes | Broader compatibility, verified artwork, text enlargement and physical/reference calibration |
 | 23 Launch pending | The packet's card on Home, see [starting an application](#starting-an-application) | Motion from the icon to the card and to the window |

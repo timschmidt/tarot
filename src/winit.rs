@@ -337,6 +337,8 @@ fn uncovered_scene(
                 renderer,
                 canvas,
                 state.scale,
+                crate::recovery::View::Recovery,
+                false,
                 state.protection.gate.generation,
                 std::mem::take(&mut state.protection.recovery_events),
                 capture.as_deref(),
@@ -366,6 +368,34 @@ fn uncovered_scene(
             };
             return Ok((scene, commands));
         }
+        if state.startup_visible() {
+            let message = state.startup_message();
+            let (_, repaint, _) = shell.update_recovery(
+                renderer,
+                canvas,
+                state.scale,
+                crate::recovery::View::Startup(message.ok()),
+                state.protection.verify_blank,
+                // One picture for the whole start, whatever the lock's steps are.
+                u64::MAX,
+                Vec::new(),
+                None,
+            )?;
+            let repaint = message.err().map_or(repaint, |left| repaint.min(left));
+            if repaint < Duration::from_secs(60)
+                && let Some(deadline) = std::time::Instant::now().checked_add(repaint)
+            {
+                state.repaint_at = Some(state.repaint_at.map_or(deadline, |old| old.min(deadline)));
+            }
+            let scene = shell
+                .recovery_element()
+                .into_iter()
+                .map(RecoveryElement::Texture)
+                .map(SceneElement::Recovery)
+                .collect();
+            return Ok((scene, commands));
+        }
+        shell.release_recovery(renderer);
         let scene = state
             .active_lock_surface()
             .map(|surface| {
@@ -695,6 +725,13 @@ pub fn complete_frame(state: &mut Compositor, output: &Output, commands: Vec<tar
     }
 }
 
+/// Whether a frame has no pixel that the picture does not have. Both are sorted. At a scale
+/// such as 1.5 the picture is a line larger than the panel, so some may be left over.
+fn taken_from(frame: &[[u8; 4]], picture: &[[u8; 4]], spare: usize) -> bool {
+    let mut left = picture.iter();
+    picture.len() <= frame.len() + spare && frame.iter().all(|pixel| left.any(|own| own == pixel))
+}
+
 pub fn audit_lock_blank(
     state: &mut Compositor,
     shell: &ShellRenderer,
@@ -718,6 +755,25 @@ pub fn audit_lock_blank(
             let valid = opaque && text;
             state.protection.recovery_verified = Some(valid);
             anyhow::ensure!(valid, "Protected recovery frame audit failed");
+            return Ok(());
+        }
+        if state.startup_visible() {
+            // The frame must be Tarot's own picture and nothing else. Sorted, because the
+            // panel may be turned.
+            let pixels = shell.capture_current_framebuffer(size)?;
+            let mut pixels = pixels.as_chunks::<4>().0.to_vec();
+            pixels.sort_unstable();
+            let valid = pixels.iter().all(|p| p[3] == 255)
+                && shell
+                    .startup_pixels()
+                    .is_some_and(|own| taken_from(&pixels, own, (size.w + size.h) as usize));
+            if preparing {
+                state.protection.blank_verified = Some(valid);
+                state.protection.blank_verified_generation = Some(state.protection.gate.generation);
+            } else {
+                state.protection.fallback_verified = Some(valid);
+            }
+            anyhow::ensure!(valid, "Start-up frame audit failed");
             return Ok(());
         }
         let expected = if surface {
@@ -794,4 +850,22 @@ fn write_capture(
     encoder.write_header()?.write_image_data(&rgba)?;
     tracing::info!(path = %path.display(), "captured Tarot framebuffer");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::taken_from;
+    #[test]
+    fn a_foreign_pixel_in_the_start_up_frame_is_found() {
+        let [a, b, c] = [[1, 1, 1, 255], [2, 2, 2, 255], [3, 3, 3, 255]];
+        assert!(taken_from(&[a, b, b], &[a, b, b], 0));
+        assert!(taken_from(&[a, b], &[a, b, b], 1));
+        assert!(!taken_from(&[a, b], &[a, b, b], 0), "a part of the picture");
+        assert!(!taken_from(&[a, b, c], &[a, b, b], 1));
+        assert!(
+            !taken_from(&[a, a, b], &[a, b, b], 1),
+            "one more than there are"
+        );
+        assert!(!taken_from(&[a], &[], 9));
+    }
 }

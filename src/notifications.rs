@@ -320,6 +320,7 @@ pub fn start(
                 && snapshot.generation >= data.state.shell.notifications.generation
             {
                 data.state.shell.notifications = snapshot;
+                data.state.tell_locker();
                 data.state.refresh_preferences_status();
                 data.state.ui_dirty = true;
                 data.state.redraw = true;
