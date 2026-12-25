@@ -2,7 +2,7 @@
 //! and many are not quite right, so anything readable is taken.
 use anyhow::{Result, ensure};
 use quick_xml::{
-    Reader,
+    Reader, XmlVersion,
     escape::resolve_html5_entity,
     events::{BytesStart, Event},
 };
@@ -115,7 +115,7 @@ fn attribute(start: &BytesStart, wanted: &str) -> Option<String> {
             .as_ref()
             .eq_ignore_ascii_case(wanted.as_bytes())
     })?;
-    let value = attribute.unescape_value();
+    let value = attribute.normalized_value_with(XmlVersion::Implicit1_0, 1, resolve_html5_entity);
     let value = value.map_or_else(
         |_| String::from_utf8_lossy(&attribute.value).into_owned(),
         |value| value.into_owned(),

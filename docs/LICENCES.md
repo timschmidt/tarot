@@ -36,8 +36,8 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | CC0-1.0 | 1 |
 | CDLA-Permissive-2.0 | 1 |
 | ISC | 3 |
-| MIT | 69 |
-| MIT OR Apache-2.0 | 156 |
+| MIT | 68 |
+| MIT OR Apache-2.0 | 157 |
 | MIT OR Apache-2.0 OR Zlib | 6 |
 | MIT OR Zlib OR Apache-2.0 | 2 |
 | MPL-2.0 | 1 |
@@ -48,7 +48,7 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 
 | Package | Version | Licence |
 | --- | --- | --- |
-| [ab_glyph](https://crates.io/crates/ab_glyph) | 0.2.32 | Apache-2.0 |
+| [ab_glyph](https://crates.io/crates/ab_glyph) | 0.2.33 | Apache-2.0 |
 | [ab_glyph_rasterizer](https://crates.io/crates/ab_glyph_rasterizer) | 0.1.10 | Apache-2.0 |
 | [adler2](https://crates.io/crates/adler2) | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
 | [ahash](https://crates.io/crates/ahash) | 0.8.12 | MIT OR Apache-2.0 |
@@ -66,7 +66,7 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [as-raw-xcb-connection](https://crates.io/crates/as-raw-xcb-connection) | 1.0.1 | MIT OR Apache-2.0 |
 | [async-broadcast](https://crates.io/crates/async-broadcast) | 0.7.2 | MIT OR Apache-2.0 |
 | [async-channel](https://crates.io/crates/async-channel) | 2.5.0 | Apache-2.0 OR MIT |
-| [async-executor](https://crates.io/crates/async-executor) | 1.14.0 | Apache-2.0 OR MIT |
+| [async-executor](https://crates.io/crates/async-executor) | 1.14.1 | Apache-2.0 OR MIT |
 | [async-io](https://crates.io/crates/async-io) | 2.6.0 | Apache-2.0 OR MIT |
 | [async-lock](https://crates.io/crates/async-lock) | 3.4.2 | Apache-2.0 OR MIT |
 | [async-process](https://crates.io/crates/async-process) | 2.5.0 | Apache-2.0 OR MIT |
@@ -136,12 +136,12 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [fastrand](https://crates.io/crates/fastrand) | 2.5.0 | Apache-2.0 OR MIT |
 | [fax](https://crates.io/crates/fax) | 0.2.7 | MIT |
 | [fdeflate](https://crates.io/crates/fdeflate) | 0.3.7 | MIT OR Apache-2.0 |
-| [flate2](https://crates.io/crates/flate2) | 1.1.10 | MIT OR Apache-2.0 |
+| [flate2](https://crates.io/crates/flate2) | 1.1.11 | MIT OR Apache-2.0 |
 | [float-cmp](https://crates.io/crates/float-cmp) | 0.9.0 | MIT |
 | [foldhash](https://crates.io/crates/foldhash) | 0.2.0 | Zlib |
 | [font-types](https://crates.io/crates/font-types) | 0.12.7 | MIT OR Apache-2.0 |
 | [fontdb](https://crates.io/crates/fontdb) | 0.24.0 | MIT |
-| [form_urlencoded](https://crates.io/crates/form_urlencoded) | 1.2.2 | MIT OR Apache-2.0 |
+| [form_urlencoded](https://crates.io/crates/form_urlencoded) | 1.2.3 | MIT OR Apache-2.0 |
 | [freedesktop-desktop-entry](https://crates.io/crates/freedesktop-desktop-entry) | 0.8.4 | MPL-2.0 |
 | [futures-core](https://crates.io/crates/futures-core) | 0.3.34 | MIT OR Apache-2.0 |
 | [futures-io](https://crates.io/crates/futures-io) | 0.3.34 | MIT OR Apache-2.0 |
@@ -195,7 +195,7 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [lock_api](https://crates.io/crates/lock_api) | 0.4.14 | MIT OR Apache-2.0 |
 | [lofty](https://crates.io/crates/lofty) | 0.22.4 | MIT OR Apache-2.0 |
 | [lofty_attr](https://crates.io/crates/lofty_attr) | 0.11.1 | MIT OR Apache-2.0 |
-| [log](https://crates.io/crates/log) | 0.4.34 | MIT OR Apache-2.0 |
+| [log](https://crates.io/crates/log) | 0.4.35 | MIT OR Apache-2.0 |
 | [matchers](https://crates.io/crates/matchers) | 0.2.0 | MIT |
 | [memchr](https://crates.io/crates/memchr) | 2.8.3 | Unlicense OR MIT |
 | [memmap2](https://crates.io/crates/memmap2) | 0.9.12 | MIT OR Apache-2.0 |
@@ -211,14 +211,14 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [ogg_pager](https://crates.io/crates/ogg_pager) | 0.7.2 | MIT OR Apache-2.0 |
 | [once_cell](https://crates.io/crates/once_cell) | 1.21.4 | MIT OR Apache-2.0 |
 | [ordered-stream](https://crates.io/crates/ordered-stream) | 0.2.0 | MIT OR Apache-2.0 |
-| [owned_ttf_parser](https://crates.io/crates/owned_ttf_parser) | 0.25.1 | Apache-2.0 |
+| [owned_ttf_parser](https://crates.io/crates/owned_ttf_parser) | 0.25.3 | Apache-2.0 |
 | [parking](https://crates.io/crates/parking) | 2.2.1 | Apache-2.0 OR MIT |
 | [parking_lot](https://crates.io/crates/parking_lot) | 0.12.5 | MIT OR Apache-2.0 |
 | [parking_lot_core](https://crates.io/crates/parking_lot_core) | 0.9.12 | MIT OR Apache-2.0 |
 | [paste](https://crates.io/crates/paste) | 1.0.15 | MIT OR Apache-2.0 |
 | [percent-encoding](https://crates.io/crates/percent-encoding) | 2.3.2 | MIT OR Apache-2.0 |
 | [pico-args](https://crates.io/crates/pico-args) | 0.5.0 | MIT |
-| [pin-project-lite](https://crates.io/crates/pin-project-lite) | 0.2.17 | Apache-2.0 OR MIT |
+| [pin-project-lite](https://crates.io/crates/pin-project-lite) | 0.2.19 | Apache-2.0 OR MIT |
 | [piper](https://crates.io/crates/piper) | 0.2.5 | MIT OR Apache-2.0 |
 | [png](https://crates.io/crates/png) | 0.18.1 | MIT OR Apache-2.0 |
 | [polling](https://crates.io/crates/polling) | 3.11.0 | Apache-2.0 OR MIT |
@@ -231,7 +231,6 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [profiling-procmacros](https://crates.io/crates/profiling-procmacros) | 1.0.18 | MIT OR Apache-2.0 |
 | [pxfm](https://crates.io/crates/pxfm) | 0.1.30 | BSD-3-Clause OR Apache-2.0 |
 | [quick-error](https://crates.io/crates/quick-error) | 2.0.1 | MIT/Apache-2.0 |
-| [quick-xml](https://crates.io/crates/quick-xml) | 0.38.4 | MIT |
 | [quick-xml](https://crates.io/crates/quick-xml) | 0.41.0 | MIT |
 | [quote](https://crates.io/crates/quote) | 1.0.47 | MIT OR Apache-2.0 |
 | [rand](https://crates.io/crates/rand) | 0.9.5 | MIT OR Apache-2.0 |
@@ -255,10 +254,10 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [rustls-webpki](https://crates.io/crates/rustls-webpki) | 0.103.17 | ISC |
 | [scoped-tls](https://crates.io/crates/scoped-tls) | 1.0.1 | MIT/Apache-2.0 |
 | [scopeguard](https://crates.io/crates/scopeguard) | 1.2.0 | MIT OR Apache-2.0 |
-| [serde](https://crates.io/crates/serde) | 1.0.229 | MIT OR Apache-2.0 |
-| [serde_core](https://crates.io/crates/serde_core) | 1.0.229 | MIT OR Apache-2.0 |
-| [serde_derive](https://crates.io/crates/serde_derive) | 1.0.229 | MIT OR Apache-2.0 |
-| [serde_json](https://crates.io/crates/serde_json) | 1.0.154 | MIT OR Apache-2.0 |
+| [serde](https://crates.io/crates/serde) | 1.0.230 | MIT OR Apache-2.0 |
+| [serde_core](https://crates.io/crates/serde_core) | 1.0.230 | MIT OR Apache-2.0 |
+| [serde_derive](https://crates.io/crates/serde_derive) | 1.0.230 | MIT OR Apache-2.0 |
+| [serde_json](https://crates.io/crates/serde_json) | 1.0.157 | MIT OR Apache-2.0 |
 | [serde_repr](https://crates.io/crates/serde_repr) | 0.1.21 | MIT OR Apache-2.0 |
 | [serde_spanned](https://crates.io/crates/serde_spanned) | 1.1.2 | MIT OR Apache-2.0 |
 | [sha2](https://crates.io/crates/sha2) | 0.10.9 | MIT OR Apache-2.0 |
@@ -308,6 +307,7 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [tracing-subscriber](https://crates.io/crates/tracing-subscriber) | 0.3.23 | MIT |
 | [ttf-parser](https://crates.io/crates/ttf-parser) | 0.25.1 | MIT OR Apache-2.0 |
 | [type-map](https://crates.io/crates/type-map) | 0.5.1 | MIT/Apache-2.0 |
+| [typed-path](https://crates.io/crates/typed-path) | 0.13.0 | MIT OR Apache-2.0 |
 | [typenum](https://crates.io/crates/typenum) | 1.20.1 | MIT OR Apache-2.0 |
 | [unicase](https://crates.io/crates/unicase) | 2.10.0 | MIT OR Apache-2.0 |
 | [unicode-bidi](https://crates.io/crates/unicode-bidi) | 0.3.18 | MIT OR Apache-2.0 |
@@ -319,7 +319,7 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [untrusted](https://crates.io/crates/untrusted) | 0.9.0 | ISC |
 | [ureq](https://crates.io/crates/ureq) | 3.5.2 | MIT OR Apache-2.0 |
 | [ureq-proto](https://crates.io/crates/ureq-proto) | 0.7.1 | MIT OR Apache-2.0 |
-| [url](https://crates.io/crates/url) | 2.5.8 | MIT OR Apache-2.0 |
+| [url](https://crates.io/crates/url) | 2.5.9 | MIT OR Apache-2.0 |
 | [usvg](https://crates.io/crates/usvg) | 0.48.1 | Apache-2.0 OR MIT |
 | [utf8-zero](https://crates.io/crates/utf8-zero) | 0.8.1 | MIT OR Apache-2.0 |
 | [utf8_iter](https://crates.io/crates/utf8_iter) | 1.0.4 | Apache-2.0 OR MIT |
@@ -373,7 +373,7 @@ The package installs the texts in `/usr/share/licenses/tarot`.
 | [zerotrie](https://crates.io/crates/zerotrie) | 0.2.5 | Unicode-3.0 |
 | [zerovec](https://crates.io/crates/zerovec) | 0.11.9 | Unicode-3.0 |
 | [zerovec-derive](https://crates.io/crates/zerovec-derive) | 0.11.7 | Unicode-3.0 |
-| [zip](https://crates.io/crates/zip) | 2.6.1 | MIT |
+| [zip](https://crates.io/crates/zip) | 9.4.1 | MIT |
 | [zlib-rs](https://crates.io/crates/zlib-rs) | 0.6.8 | Zlib |
 | [zmij](https://crates.io/crates/zmij) | 1.0.23 | MIT |
 | [zopfli](https://crates.io/crates/zopfli) | 0.8.4 | Apache-2.0 |

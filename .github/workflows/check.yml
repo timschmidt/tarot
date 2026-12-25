@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Faults are found in crates that did not change.
+  schedule:
+    - cron: '17 4 * * 1'
 
 permissions:
   contents: read
@@ -50,6 +53,15 @@ jobs:
       # As rust-version in Cargo.toml.
       - run: rustup toolchain install 1.89 --profile minimal
       - run: cargo +1.89 check --locked --workspace --features drm
+
+  known-faults:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories bans sources
+          arguments: --workspace
 
   sessions:
     runs-on: ubuntu-24.04
