@@ -193,6 +193,7 @@ impl Watch {
                         })?;
                     let result = (|| -> anyhow::Result<()> {
                         let ordered = state.clone();
+                        let settle = export.settle();
                         let binding = Binding::new(connection.clone(), export, peer, lease)?
                             .with_barrier(Arc::new(move |position| {
                                 let last = ordered.processed.lock().unwrap();
@@ -254,7 +255,19 @@ impl Watch {
                             load = false;
                             match receive.recv() {
                                 Ok(Command::Stop) | Err(_) => break,
-                                Ok(Command::Dirty) => load = true,
+                                Ok(Command::Dirty) => {
+                                    load = true;
+                                    // A choice made meanwhile is stale already.
+                                    if let Some(settle) = settle
+                                        && matches!(
+                                            receive.recv_timeout(settle),
+                                            Ok(Command::Stop)
+                                                | Err(mpsc::RecvTimeoutError::Disconnected)
+                                        )
+                                    {
+                                        break;
+                                    }
+                                }
                                 Ok(Command::Activate { revision, id }) => {
                                     if revision != state.revision.load(Ordering::Acquire) {
                                         continue;
@@ -264,7 +277,7 @@ impl Watch {
                                         && guard.is_active()
                                     {
                                         match binding.activate_guarded(snapshot, path, guard) {
-                                            Ok(Dispatch::Replied) => {}
+                                            Ok(Dispatch::Replied | Dispatch::Sent) => {}
                                             Ok(Dispatch::Uncertain) => {
                                                 state.authority.lock().unwrap().take();
                                                 state.publish(Update {
@@ -288,7 +301,10 @@ impl Watch {
                     let _ = watcher.join();
                     result
                 })();
-                if result.is_err() && !state.stop.load(Ordering::Acquire) {
+                if let Err(error) = result
+                    && !state.stop.load(Ordering::Acquire)
+                {
+                    tracing::debug!(%error, "application menu unavailable");
                     state.authority.lock().unwrap().take();
                     let revision = state.revision.fetch_add(1, Ordering::AcqRel) + 1;
                     state.publish(Update {

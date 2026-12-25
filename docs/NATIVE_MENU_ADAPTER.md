@@ -147,6 +147,36 @@ hosts without pidfs support. Protection continues to redact that metadata.
 The mapped GTK development checkpoint supplies surface claims, combined modal
 hints, the owned signal worker and presentation models. Cooperating egui exports
 now have host and native phone evidence. Next finish broader compatibility and adversarial claim/protection
-and recovery checks, and implement KDE's distinct adapter. Preserve card
+and recovery checks. KDE's adapter is described below. Preserve card
 controls while capabilities are absent.
 [Complete delivery plan](MENUS_PLAN.md#next-delivery).
+
+## Qt and KDE applications
+
+KDE's `org_kde_kwin_appmenu` protocol lets a window name a D-Bus object that speaks
+`com.canonical.dbusmenu`. `src/kde_app_menus.rs` takes the address;
+`src/native_menu/transport/dbusmenu.rs` reads the menus. Everything else is shared with GTK:
+the claim and its leases, the worker, the ordering of signals and replies, and the check that
+the bus peer and the window are the same live process. A service name other than a unique bus
+name (`:1.23`) is refused, as it cannot be checked. When a window offers both kinds, GTK's
+is used.
+
+Each menu is asked for on its own (`GetLayout` with depth 1), after `AboutToShow` once for each
+menu, because many applications fill a menu only then. Limits: 64 KiB for one reply, 1 MiB for
+all of them (Qt sends its icons even when they are not asked for), 128 menus, 1,024 rows, four
+menus inside each other, 512 bytes for a label, two seconds in all. Beyond the fourth level a
+menu is shown but does not open; beyond the other limits the menu says "App commands
+unavailable". Hidden rows are left out, separators become groups, and a shortcut after a tab in
+a label is cut off. A choice is sent as a `clicked` event without waiting for an answer: Qt never
+gives one, and an application may show a dialog before it returns. The menu is read again just
+before a choice is sent, and the choice is dropped if anything in it changed. After a change
+signal the worker waits 300 ms, since Qt reports each changed item on its own.
+
+Qt takes the menu bar out of the window only when the name `com.canonical.AppMenu.Registrar`
+is on the session bus. `tarot --qt-menus` provides it (`src/menu_registrar.rs`). It is off by
+default: with it a Qt application whose menu Tarot cannot read has no menu at all. Without it
+Qt applications keep their menu bar.
+
+`tests/qt_menu_replay.py` runs a real Qt application (PyQt6) with a filled-on-demand menu, check
+marks, live changes, a dialog inside a choice, a menu that is too large, and a bus connection
+that belongs to another process.

@@ -24,9 +24,11 @@ mod icons;
 mod idle;
 mod input;
 mod input_method_process;
+mod kde_app_menus;
 mod keyboard;
 mod lock;
 mod media;
+mod menu_registrar;
 mod metrics;
 mod network;
 mod notifications;
@@ -133,6 +135,9 @@ pub struct Options {
     /// Own the notification service on this launcher's explicitly private session bus.
     #[arg(long, requires = "publish_session_environment")]
     notifications: bool,
+    /// Let Qt and KDE applications move their menu bar into Tarot's application menu.
+    #[arg(long, requires = "publish_session_environment")]
+    qt_menus: bool,
     /// Override the versioned shell settings file (defaults to XDG_CONFIG_HOME).
     #[arg(long)]
     config_file: Option<std::path::PathBuf>,
@@ -368,6 +373,10 @@ fn main() -> Result<()> {
     if options.publish_session_environment && !options.notifications {
         apps::publish_activation_environment(&data.state.socket_name)?;
     }
+    let _menu_registrar = options.qt_menus.then(|| {
+        menu_registrar::start()
+            .inspect_err(|error| tracing::warn!(%error, "Qt menus stay in their windows"))
+    });
     apps::init(event_loop.handle(), &mut data.state)?;
     // Android is managed only by a session with the real system services;
     // diagnostic fixtures on a private platform bus never start it.

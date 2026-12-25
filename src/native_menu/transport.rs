@@ -17,6 +17,8 @@ use zbus::{
     zvariant::{Fd, OwnedObjectPath, OwnedValue, Signature, Structure, Value},
 };
 
+mod dbusmenu;
+
 const MAX_BODY: usize = 64 * 1024;
 const MAX_TOTAL_BODY: usize = 256 * 1024;
 const MAX_GROUPS: usize = 16;
@@ -73,10 +75,17 @@ pub struct Export {
     menu: OwnedObjectPath,
     application: Option<OwnedObjectPath>,
     window: Option<OwnedObjectPath>,
+    /// KDE's menus rather than GTK's.
+    dbusmenu: bool,
 }
 impl Export {
     pub fn owner(&self) -> &str {
         self.owner.as_str()
+    }
+    /// How long to let changes settle before the menu is read again. Qt reports every item
+    /// that changes on its own, such as Undo and Copy while a person types.
+    pub(super) fn settle(&self) -> Option<Duration> {
+        self.dbusmenu.then_some(Duration::from_millis(300))
     }
     pub(super) fn signal_rules(&self) -> Result<Vec<String>> {
         use zbus::{MatchRule, message::Type};
@@ -91,6 +100,10 @@ impl Export {
                 .build()
                 .to_string(),
         ];
+        if self.dbusmenu {
+            rules.extend(self.dbusmenu_rules()?);
+            return Ok(rules);
+        }
         for (interface, path) in [
             ("org.gtk.Menus", Some(&self.menu)),
             ("org.gtk.Actions", self.application.as_ref()),
@@ -117,8 +130,13 @@ impl Export {
         if !h
             .sender()
             .is_some_and(|s| s.as_str() == self.owner.as_str())
-            || h.member().map(|s| s.as_str()) != Some("Changed")
         {
+            return false;
+        }
+        if self.dbusmenu {
+            return self.dbusmenu_signal(&h);
+        }
+        if h.member().map(|s| s.as_str()) != Some("Changed") {
             return false;
         }
         match (
@@ -152,6 +170,7 @@ impl Export {
             menu: path(menu)?,
             application: application.map(path).transpose()?,
             window: window.map(path).transpose()?,
+            dbusmenu: false,
         })
     }
 }
@@ -240,6 +259,8 @@ pub struct Snapshot {
 pub enum Dispatch {
     /// A method reply arrived. This does not confirm document-operation completion.
     Replied,
+    /// Sent by a method that has no reply.
+    Sent,
     /// Dispatch was attempted but its result is unknown. Never retry automatically.
     Uncertain,
 }
@@ -370,6 +391,9 @@ impl Binding {
     }
 
     fn snapshot_mode(&self, retain: bool) -> Result<Snapshot> {
+        if self.export.dbusmenu {
+            return self.dbusmenu_snapshot(retain);
+        }
         let mut baseline = self.subscriptions.lock().unwrap();
         let deadline = Instant::now() + Duration::from_secs(2);
         self.valid()?;
@@ -560,6 +584,11 @@ impl Binding {
         );
         let action = choice(&snapshot.items, path)?;
         ensure!(action.enabled && action.supported, "action unavailable");
+        if self.export.dbusmenu {
+            self.valid()?;
+            ensure!(guard.is_none_or(Lease::is_active), "retired presented menu");
+            return self.dbusmenu_activate(action);
+        }
         let (prefix, name) = action
             .name
             .split_once('.')

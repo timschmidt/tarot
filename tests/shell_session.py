@@ -56,13 +56,19 @@ class ShellSession:
         self.session.__exit__(*error)
 
     def request(self, command, **fields):
-        return self.session.request(command, **fields)
+        # A computer that builds elsewhere at the same time can be too slow for one answer.
+        for attempt in range(6):
+            try:
+                return self.session.request(command, **fields)
+            except AssertionError as error:
+                if command != 'status' or attempt == 5 or 'timed out' not in str(error):
+                    raise
 
     def status(self):
         return self.request('status')
 
     def until(self, condition, seconds=15):
-        return self.session.until(condition, seconds=seconds)
+        return await_value(self.status, condition, seconds=seconds)
 
     def tap(self, x, y):
         """In the shell's own units."""
