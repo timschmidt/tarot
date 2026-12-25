@@ -268,7 +268,7 @@ impl Swipe {
                     Stroke::new(1.0_f32, crate::theme::roles().key_edge),
                 );
             }
-            if finger.struck(cell) {
+            if finger.pressed(&response) {
                 chosen = Some(index);
             }
         }

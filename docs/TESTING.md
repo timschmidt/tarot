@@ -41,6 +41,9 @@ Replays that take `--xvfb` start their own X server. Run the others through
   crash, the lock and stopping when unused. See [X11 programs](X11_APPS.md).
 - `device_geometry_replay.py`: the locker in every orientation and the shell's
   views at each supported phone's panel size and scale.
+- `accessibility_replay.py`: the session used through AT-SPI alone, and what a locked
+  one keeps to itself; see [Accessibility](ACCESSIBILITY.md). It needs `at-spi2-core`,
+  its Python bindings and `gcc`.
 - `swipe_replay.py`: [gesture typing](GESTURE_TYPING.md) into a real client.
 - `drag_replay.py`: [drag and drop](DRAG_AND_DROP.md) within and between real GTK 4
   windows, by touch and mouse, and every way to end it.
@@ -52,6 +55,8 @@ Replays that take `--xvfb` start their own X server. Run the others through
   and Qt's title bars. It needs GTK 4 and Qt 6 for Python.
 - `firefox_keys_replay.py`: Firefox gets [every key](KEYBOARD_CONTEXT.md#enabled-again-under-a-held-key)
   that is pressed while it enables its field again. It uses a new profile and no network.
+- `two_sessions_replay.py`: two sessions of one user on one message bus. The second waits,
+  asleep, for the notifications, and one session's lock and end do not touch the other.
 - `client_churn_replay.py`: the compositor's memory and descriptors stay level
   while 160 windows, each with a keyboard, come and go.
 - `supervision_replay.py`, `performance_replay.py`, `endurance_replay.py`: crashing

@@ -1,6 +1,6 @@
 # Dependencies
 
-Tarot's programs are made of 334 packages from crates.io. Their licences are in
+Tarot's programs are made of about 350 packages from crates.io. Their licences are in
 [LICENCES.md](LICENCES.md). This page is about their faults, doubles and size.
 
 ```sh

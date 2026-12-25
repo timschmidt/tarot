@@ -148,7 +148,7 @@ impl KeyboardUi {
         key_style(ui);
         let finger = self.state.finger;
         let key = |ui: &mut egui::Ui, label: &str, width: f32, height: f32| {
-            finger.struck(key(ui, label, width, height))
+            finger.pressed(&key(ui, label, width, height))
         };
         if words != Words::Never {
             self.state.swipe.bar(ui, label, &finger, &mut actions);
@@ -244,9 +244,9 @@ impl KeyboardUi {
                 .chars()
                 {
                     let text = self.character(ch);
-                    let rect = plain_key(ui, &text, letter, row_height);
-                    letters.push((ch, rect));
-                    if finger.struck(rect) {
+                    let key = plain_key(ui, &text, letter, row_height);
+                    letters.push((ch, key.rect));
+                    if finger.pressed(&key) {
                         typed.push(Action::Text(text));
                         self.state.shift = false;
                     }
@@ -338,9 +338,9 @@ impl KeyboardUi {
             let width = (ui.available_width() - 4.0 * (count - 1.0)) / count;
             for ch in row.chars() {
                 let text = self.character(ch);
-                let rect = plain_key(ui, &text, width, height);
-                letters.push((ch, rect));
-                if self.state.finger.struck(rect) {
+                let key = plain_key(ui, &text, width, height);
+                letters.push((ch, key.rect));
+                if self.state.finger.pressed(&key) {
                     actions.push(Action::Text(text));
                     self.state.shift = false;
                 }
@@ -370,7 +370,7 @@ fn paint_keys(ui: &mut egui::Ui, rest: egui::Color32, pressed: egui::Color32, te
 }
 
 /// Draws a key. `Finger` decides whether it was struck.
-fn key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> Rect {
+fn key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui::Response {
     let label = if label == "🙂" { ":)" } else { label };
     if matches!(label, "Shift" | "SHIFT" | "Bksp" | "Enter") {
         return ui
@@ -395,15 +395,16 @@ fn key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> Rect {
 
 /// Packet 10 draws Shift and Backspace as glyphs; Lato has neither, so they
 /// are vector shapes. The accessible names stay "Shift" and "Backspace".
-fn glyph_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> Rect {
+fn glyph_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui::Response {
     let response = ui.add_sized([width, height], egui::Button::new("").corner_radius(5.0));
-    let name = match label {
-        "Bksp" => "Backspace",
-        "SHIFT" => "Shift (on)",
-        _ => "Shift",
-    };
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), name));
+    response.widget_info(|| {
+        if label == "Bksp" {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), "Backspace")
+        } else {
+            let on = label == "SHIFT";
+            egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), on, "Shift")
+        }
+    });
     let color = ui.style().interact(&response).fg_stroke.color;
     let stroke = egui::Stroke::new(1.6_f32, color);
     let c = response.rect.center();
@@ -448,10 +449,20 @@ fn glyph_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> Rect {
             painter.add(egui::Shape::closed_line(arrow, stroke));
         }
     }
-    response.rect
+    response
 }
 
-fn plain_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> Rect {
+fn plain_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui::Response {
+    let name = match label {
+        "🙂" | ":)" => "Smile",
+        "space" => "Space",
+        "Hide" => "Hide keyboard",
+        "?123" => "Numbers and symbols",
+        "#+=" => "More symbols",
+        "123" => "Numbers",
+        "ABC" => "Letters",
+        _ => label,
+    };
     let label = if label == "🙂" { ":)" } else { label };
     let size: f32 = if label.chars().count() > 2 {
         14.0
@@ -461,8 +472,10 @@ fn plain_key(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> Rect {
     // A button grows to fit its text, which would push the last row off a
     // landscape keyboard.
     let text = egui::RichText::new(label).size(size.min(height * 0.7));
-    ui.add_sized([width, height], egui::Button::new(text).corner_radius(5.0))
-        .rect
+    let response = ui.add_sized([width, height], egui::Button::new(text).corner_radius(5.0));
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), name));
+    response
 }
 
 #[cfg(test)]

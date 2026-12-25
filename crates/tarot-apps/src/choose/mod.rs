@@ -17,6 +17,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tarot_core::portal::{FileAnswer, FileRequest, Purpose};
+use tarot_ui::access;
 
 const IDENTITY: Identity = Identity {
     id: tarot_core::portal::DIALOG,
@@ -393,39 +394,54 @@ impl Chooser {
 
     fn list(&mut self, ui: &mut Ui) -> Option<usize> {
         let mut touched = None;
-        egui::ScrollArea::vertical()
+        let count = self.shown.len();
+        let area = egui::ScrollArea::vertical()
             .id_salt(&self.path)
-            .auto_shrink(false)
-            .show_rows(ui, ROW, self.shown.len(), |ui, rows| {
-                for index in rows {
-                    let entry = &self.shown[index];
-                    let path = self.path.join(&entry.name);
-                    let name = entry.name.to_string_lossy();
-                    let changed = entry.changed.map(|at| kit::when(at, &self.now));
-                    let changed = changed.unwrap_or_default();
-                    let about = if entry.folder {
-                        changed
-                    } else {
-                        format!("{} · {changed}", folder::size(entry.size))
-                    };
-                    let row = Row::new(&name).subtitle(&about);
-                    let row = if entry.folder {
-                        row.glyph(Glyph::Folder)
-                    } else if self.chosen.contains(&path) {
-                        row.picture(None, Glyph::Check).strong(true)
-                    } else if let Some(glyph) = seen(&entry.name) {
-                        let key = path.to_string_lossy();
-                        let file = path.clone();
-                        let picture = self.pictures.get(ui.ctx(), &key, move || contents(&file));
-                        row.picture(picture, glyph)
-                    } else {
-                        row.glyph(Glyph::Document)
-                    };
-                    if row.show(ui, &entry.name).opened {
-                        touched = Some(index);
-                    }
+            .auto_shrink(false);
+        // An assistive program must know of the files further down as well.
+        let described = access::on(ui.ctx());
+        let mut contents = |ui: &mut Ui, rows: std::ops::Range<usize>| {
+            for index in rows {
+                let seen_now = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(1.0, ROW));
+                let in_sight = ui.is_rect_visible(seen_now);
+                let entry = &self.shown[index];
+                let path = self.path.join(&entry.name);
+                let name = entry.name.to_string_lossy();
+                let changed = entry.changed.map(|at| kit::when(at, &self.now));
+                let changed = changed.unwrap_or_default();
+                let about = if entry.folder {
+                    changed
+                } else {
+                    format!("{} · {changed}", folder::size(entry.size))
+                };
+                let row = Row::new(&name).subtitle(&about);
+                let row = if entry.folder {
+                    row.glyph(Glyph::Folder)
+                } else if self.chosen.contains(&path) {
+                    row.picture(None, Glyph::Check).strong(true)
+                } else if let Some(glyph) = seen(&entry.name).filter(|_| in_sight) {
+                    let key = path.to_string_lossy();
+                    let file = path.clone();
+                    let picture = self.pictures.get(ui.ctx(), &key, move || contents(&file));
+                    row.picture(picture, glyph)
+                } else {
+                    row.glyph(Glyph::Document)
+                };
+                let touch = row.show(ui, &entry.name);
+                if !entry.folder && !self.direct() {
+                    let chosen = self.chosen.contains(&path);
+                    access::describe(&touch.response, |node| node.set_selected(chosen));
                 }
-            });
+                if touch.opened {
+                    touched = Some(index);
+                }
+            }
+        };
+        if described {
+            area.show(ui, |ui| contents(ui, 0..count));
+        } else {
+            area.show_rows(ui, ROW, count, contents);
+        }
         touched
     }
 
@@ -435,7 +451,9 @@ impl Chooser {
             for (index, name) in names.iter().enumerate() {
                 let row = Row::new(name).strong(index == at);
                 let row = if index == at { row.detail("✓") } else { row };
-                if row.show(ui, index).opened {
+                let touch = row.show(ui, index);
+                access::describe(&touch.response, |node| node.set_selected(index == at));
+                if touch.opened {
                     chosen = Some(index);
                 }
             }
@@ -608,5 +626,76 @@ impl kit::App for Chooser {
             self.accept(ctx);
         }
         self.ask(ctx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::accesskit::{Action, ActionRequest, Node, NodeId};
+
+    /// However long the folder, an assistive program can choose the last file and hears that
+    /// it is chosen.
+    #[test]
+    fn a_file_out_of_sight_can_be_chosen_without_a_finger() {
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let request = FileRequest {
+            purpose: Purpose::Open,
+            app: String::new(),
+            title: String::new(),
+            accept: String::new(),
+            multiple: true,
+            filters: vec![],
+            filter: 0,
+            extras: vec![],
+            folder: Some(b"/".to_vec()),
+            name: String::new(),
+        };
+        let mut chooser = Chooser::new(&ctx, request, Answer::default());
+        chooser.shown = (0..200)
+            .map(|index| Entry {
+                name: format!("{index}.txt").into(),
+                folder: false,
+                size: 1,
+                changed: None,
+            })
+            .collect();
+        let mut frame = |asked: Option<NodeId>| -> Vec<(NodeId, Node)> {
+            let press = |target| {
+                egui::Event::AccessKitActionRequest(ActionRequest {
+                    action: Action::Click,
+                    target,
+                    data: None,
+                })
+            };
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(320.0, 569.0),
+                )),
+                events: asked.map(press).into_iter().collect(),
+                ..Default::default()
+            };
+            let output = ctx.run(input, |ctx| {
+                kit::page(ctx, |ui| {
+                    if let Some(index) = chooser.list(ui) {
+                        chooser
+                            .chosen
+                            .insert(chooser.path.join(format!("{index}.txt")));
+                    }
+                });
+            });
+            output.platform_output.accesskit_update.unwrap().nodes
+        };
+        let last = |nodes: Vec<(NodeId, Node)>| {
+            let mut nodes = nodes.into_iter();
+            let found = nodes.find(|(_, node)| node.label() == Some("199.txt"));
+            found.expect("the last file is described")
+        };
+        let (id, node) = last(frame(None));
+        assert_eq!(node.is_selected(), Some(false));
+        frame(Some(id));
+        assert_eq!(last(frame(None)).1.is_selected(), Some(true));
     }
 }

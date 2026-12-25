@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 anyhow = "1"
 egui.workspace = true
+tarot-access = { path = "../tarot-access" }
 tarot-ui = { path = "../tarot-ui" }
 wayland-client = { version = "=0.31.15", features = ["system"] }
 wayland-protocols-wlr = { version = "=0.3.12", features = ["client"] }
