@@ -91,9 +91,9 @@ def run_case(args, case):
             result['replay_exit'] = replay.returncode
             assert replay.returncode == 0
         elif case == 'collision':
-            result['unavailable'] = status(lambda s: not s['notifications']['available'] and 'claiming' in (s['notifications']['error'] or ''))
+            result['unavailable'] = status(lambda s: not s['notifications']['available'] and 'another program' in (s['notifications']['error'] or ''))
             result['owner_after'] = name_owner()
-            time.sleep(.8)  # Retries must still leave the existing owner intact.
+            time.sleep(.8)  # Tarot waits and leaves the existing owner alone.
             assert name_owner() == result['owner_after'] == result['owner_before'] and holder.poll() is None
             request(control, 'notifications', open=True)
             assert request(control, 'status')['notifications']['dashboard_open']
@@ -154,7 +154,9 @@ def run_case(args, case):
             status()
             assert not config.exists()
             result['saved'] = settings(True, True)
-            assert tomllib.loads(config.read_text()) == {'version': 7, 'notifications': {'dnd': True, 'hide_previews': True}, 'display': {'rotation_locked': False, 'locked_orientation': 'normal', 'idle': {'lock_after_seconds': 120, 'screen_off_enabled': True, 'off_after_seconds': 180}, 'sleep': {'automatic': False, 'after_off_seconds': 60, 'on_external_power': False}}, 'feedback': {'notifications': True}, 'android': {'keep_ready': False}}
+            saved = tomllib.loads(config.read_text())
+            del saved['buttons_lights']  # Has its own tests.
+            assert saved == {'version': 7, 'notifications': {'dnd': True, 'hide_previews': True}, 'display': {'rotation_locked': False, 'locked_orientation': 'normal', 'idle': {'lock_after_seconds': 120, 'screen_off_enabled': True, 'off_after_seconds': 180}, 'sleep': {'automatic': False, 'after_off_seconds': 60, 'on_external_power': False}}, 'feedback': {'notifications': True}, 'android': {'keep_ready': False}}
             assert config.stat().st_mode & 0o777 == 0o600
             result['first_compositor_exit'] = stop()
             assert not control.exists()

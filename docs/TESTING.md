@@ -53,6 +53,8 @@ Replays that take `--xvfb` start their own X server. Run the others through
   and Qt's title bars. It needs GTK 4 and Qt 6 for Python.
 - `firefox_keys_replay.py`: Firefox gets [every key](KEYBOARD_CONTEXT.md#enabled-again-under-a-held-key)
   that is pressed while it enables its field again. It uses a new profile and no network.
+- `two_sessions_replay.py`: two sessions of one user on one message bus. The second waits,
+  asleep, for the notifications, and one session's lock and end do not touch the other.
 - `client_churn_replay.py`: the compositor's memory and descriptors stay level
   while 160 windows, each with a keyboard, come and go.
 

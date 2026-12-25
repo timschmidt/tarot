@@ -449,7 +449,7 @@ The keyboard is an initial implementation. Candidate popups, non-text client fal
 
 ## Native notifications
 
-`run-nested.sh` and `phone-drm-smoke.sh` now pass `--notifications` on their private D-Bus sessions. Bare launches leave the service disabled. Enabling it requires `--publish-session-environment`; use a deliberately private bus. Existing notification-name owners are never replaced or queued behind. The Alerts strip button opens the dashboard; Escape or Alerts closes it.
+`run-nested.sh` and `phone-drm-smoke.sh` now pass `--notifications` on their private D-Bus sessions. Bare launches leave the service disabled. Enabling it requires `--publish-session-environment`; use a deliberately private bus. Existing notification-name owners are never replaced or queued behind: Tarot sleeps until the name is free, and until then leaves the bus's activation environment alone. The Alerts strip button opens the dashboard; Escape or Alerts closes it.
 
 Build and run the real desktop protocol/failure tests from a graphical session:
 
