@@ -29,12 +29,14 @@ pub fn key(model: &ShellModel, action: KeyboardAction, commands: &mut Vec<Comman
     };
     send(commands, action);
 }
-fn button(ui: &mut egui::Ui, text: &str) -> bool {
+fn wide(ui: &mut egui::Ui, text: &str) -> egui::Response {
     ui.add_sized(
         Vec2::new(ui.available_width(), 48.0),
         egui::Button::new(text),
     )
-    .clicked()
+}
+fn button(ui: &mut egui::Ui, text: &str) -> bool {
+    wide(ui, text).clicked()
 }
 pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) {
     let state = &model.authorization;
@@ -100,7 +102,15 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
                             } else {
                                 "•".repeat(state.input.expose().chars().count().min(24))
                             };
-                            if button(ui, &text) {
+                            let field = wide(ui, &text);
+                            if question.echo {
+                                crate::access::name(&field, &question.prompt);
+                                crate::access::detail(&field, state.input.expose());
+                            } else {
+                                let typed = state.input.expose().chars().count();
+                                crate::access::secret(&field, &question.prompt, typed);
+                            }
+                            if field.clicked() {
                                 send(commands, Action::Keyboard(true));
                             }
                             if state.input_error {

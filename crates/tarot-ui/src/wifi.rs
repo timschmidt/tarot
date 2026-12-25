@@ -1,3 +1,4 @@
+use crate::access;
 use egui::{Color32, Vec2};
 use tarot_core::{
     Command, Layout, ShellModel,
@@ -114,23 +115,18 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, _layout: Layout, commands: &m
                             ));
                             if row.profiles.is_empty() {
                                 if row.password_kind.is_some() {
-                                    if ui
-                                        .add_enabled(
-                                            network.available
-                                                && network.radio
-                                                && network.hardware
-                                                && !network.busy
-                                                && network
-                                                    .create_permission
-                                                    .can_request(can_prompt)
-                                                && network
-                                                    .control_permission
-                                                    .can_request(can_prompt),
-                                            egui::Button::new("Connect to network…")
-                                                .min_size(Vec2::new(ui.available_width(), 48.0)),
-                                        )
-                                        .clicked()
-                                    {
+                                    let connect = ui.add_enabled(
+                                        network.available
+                                            && network.radio
+                                            && network.hardware
+                                            && !network.busy
+                                            && network.create_permission.can_request(can_prompt)
+                                            && network.control_permission.can_request(can_prompt),
+                                        egui::Button::new("Connect to network…")
+                                            .min_size(Vec2::new(ui.available_width(), 48.0)),
+                                    );
+                                    access::name(&connect, &format!("Connect to {}…", row.label));
+                                    if connect.clicked() {
                                         commands.push(Command::NetworkSetup(row.id));
                                     }
                                 } else {
@@ -143,18 +139,21 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, _layout: Layout, commands: &m
                                 } else {
                                     format!("Connect: {}", profile.label)
                                 };
-                                if ui
-                                    .add_enabled(
-                                        network.available
-                                            && network.radio
-                                            && network.hardware
-                                            && !network.busy
-                                            && network.control_permission.can_request(can_prompt),
-                                        egui::Button::new(text)
-                                            .min_size(Vec2::new(ui.available_width(), 48.0)),
-                                    )
-                                    .clicked()
-                                {
+                                let connect = ui.add_enabled(
+                                    network.available
+                                        && network.radio
+                                        && network.hardware
+                                        && !network.busy
+                                        && network.control_permission.can_request(can_prompt),
+                                    egui::Button::new(text)
+                                        .min_size(Vec2::new(ui.available_width(), 48.0)),
+                                );
+                                let mut name = format!("Connect to {}", row.label);
+                                if row.profiles.len() > 1 {
+                                    name += &format!(" with {}", profile.label);
+                                }
+                                access::name(&connect, &name);
+                                if connect.clicked() {
                                     action(
                                         commands,
                                         UiAction::Connect {

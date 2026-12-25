@@ -124,6 +124,10 @@ impl Remote {
 
     fn press(&mut self, ui: &egui::Ui, response: &egui::Response, button: &Button, repeats: bool) {
         let time = ui.input(|input| input.time);
+        // An assistive program presses without a pointer to hold down.
+        if tarot_ui::access::pressed(response) {
+            self.send(button);
+        }
         if response.is_pointer_button_down_on() {
             match &self.held {
                 Some((name, _)) if *name == button.name => {}

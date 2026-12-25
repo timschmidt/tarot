@@ -1,6 +1,9 @@
 //! Lock presentation never hands the credential to egui or the clipboard.
 use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, Vec2};
-use tarot_ui::keyboard::{Action, KeyboardUi};
+use tarot_ui::{
+    access,
+    keyboard::{Action, KeyboardUi},
+};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Ready,
@@ -133,6 +136,9 @@ impl View {
                 let center = rect.center().x;
                 let compact = self.editing && rect.height() < 430.0;
                 let compact_clock = rect.height() >= 156.0;
+                let line = |y| {
+                    Rect::from_center_size(egui::pos2(center, y), Vec2::new(rect.width(), 28.0))
+                };
                 if !compact || compact_clock {
                     painter.text(
                         egui::pos2(center, rect.top() + if compact { 20.0 } else { 100.0 }),
@@ -141,6 +147,8 @@ impl View {
                         FontId::proportional(if compact { 22.0 } else { 58.0 }),
                         Color32::WHITE,
                     );
+                    let at = rect.top() + if compact { 20.0 } else { 100.0 };
+                    access::text(ui, "clock", line(at), frame.clock);
                 }
                 if !compact {
                     painter.text(
@@ -150,6 +158,7 @@ impl View {
                         FontId::proportional(17.0),
                         Color32::from_gray(195),
                     );
+                    access::text(ui, "date", line(rect.top() + 148.0), frame.date);
                 }
                 if self.editing {
                     let field = Rect::from_center_size(
@@ -168,6 +177,10 @@ impl View {
                         ),
                     );
                     let response = ui.allocate_rect(field, Sense::click());
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, ready, "")
+                    });
+                    access::secret(&response, "Device password", frame.count);
                     painter.rect_filled(field, 12.0, Color32::from_rgb(45, 56, 62));
                     painter.rect_stroke(
                         field,
@@ -202,16 +215,21 @@ impl View {
                             Status::Unavailable => "Authentication unavailable. Try again.".into(),
                         }
                     };
+                    let at = rect.top()
+                        + if compact {
+                            if compact_clock { 99.0 } else { 52.0 }
+                        } else {
+                            268.0
+                        };
+                    // The seconds are not for reading aloud one after the other.
+                    let spoken = if frame.acknowledged && frame.retry_seconds > 0 {
+                        "Password not accepted. Wait a moment."
+                    } else {
+                        &message
+                    };
+                    access::news(ui, "message", line(at), spoken);
                     painter.text(
-                        egui::pos2(
-                            center,
-                            rect.top()
-                                + if compact {
-                                    if compact_clock { 99.0 } else { 52.0 }
-                                } else {
-                                    268.0
-                                },
-                        ),
+                        egui::pos2(center, at),
                         Align2::CENTER_CENTER,
                         message,
                         FontId::proportional(if compact { 12.0 } else { 14.0 }),
@@ -251,6 +269,9 @@ impl View {
                         Vec2::splat(78.0),
                     );
                     let response = ui.allocate_rect(puck, Sense::click_and_drag());
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, ready, "Unlock")
+                    });
                     let mut swiped = false;
                     for drag in [&screen, &response] {
                         if drag.dragged()
@@ -458,5 +479,54 @@ mod tests {
             !swipe(lock, -120.0, false),
             "not before presentation is acknowledged"
         );
+    }
+
+    #[test]
+    fn the_lock_is_described_without_the_password() {
+        use egui::accesskit::{Action as Ask, ActionRequest, Node, NodeId, Role};
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut view = View::default();
+        let mut show = |events| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(320.0, 570.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let output = ctx.run(input, |ctx| {
+                view.show(
+                    ctx,
+                    Frame {
+                        count: 7,
+                        status: Status::Ready,
+                        retry_seconds: 0,
+                        acknowledged: true,
+                        clock: "9:41",
+                        date: "Thursday",
+                        call: None,
+                    },
+                );
+            });
+            output.platform_output.accesskit_update.unwrap().nodes
+        };
+        let find = |nodes: &[(NodeId, Node)], wanted: &str| {
+            let found = nodes.iter().find(|(_, node)| node.label() == Some(wanted));
+            found.expect(wanted).clone()
+        };
+        let locked = show(vec![]);
+        assert!(locked.iter().any(|(_, node)| node.value() == Some("9:41")));
+        let (unlock, _) = find(&locked, "Unlock");
+        show(vec![egui::Event::AccessKitActionRequest(ActionRequest {
+            action: Ask::Click,
+            target: unlock,
+            data: None,
+        })]);
+        let (_, field) = find(&show(vec![]), "Device password");
+        assert_eq!(field.role(), Role::PasswordInput);
+        assert_eq!(field.value(), None);
+        assert_eq!(field.description(), Some("7 characters"));
     }
 }

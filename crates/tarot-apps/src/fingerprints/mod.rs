@@ -238,7 +238,7 @@ impl Fingerprints {
                     None => words.clone(),
                 };
                 let shown = ui.label(egui::RichText::new(&said).size(18.0));
-                kit::named(&shown, "Instructions");
+                kit::readout(&shown, "Instructions", true);
                 if finished.is_none() {
                     let (taken, of) = progress;
                     let line = match of {
@@ -285,7 +285,7 @@ impl Fingerprints {
             ui.vertical_centered(|ui| {
                 ui.add_space(60.0);
                 let shown = ui.label(egui::RichText::new(said).size(20.0));
-                kit::named(&shown, "Result");
+                kit::readout(&shown, "Result", true);
             });
         });
     }

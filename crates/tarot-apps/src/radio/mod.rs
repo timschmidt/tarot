@@ -395,7 +395,7 @@ impl App for Radio {
                     }
                     let dial = self.current().shown(self.khz);
                     let shown = ui.label(egui::RichText::new(&dial).size(40.0).color(kit::ON_DARK));
-                    kit::named(&shown, "Frequency");
+                    kit::readout(&shown, "Frequency", true);
                     let fm = self.current().name == "FM";
                     let under = match (&error, playing, sounding) {
                         (Some(error), _, _) => error.clone(),

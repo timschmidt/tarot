@@ -30,6 +30,9 @@ pub fn show(ctx: &egui::Context, width: f32, height: f32) -> bool {
                 FontId::proportional(16.0),
                 crate::theme::SECONDARY,
             );
+            let line = |y| Rect::from_center_size(center + y * Vec2::Y, Vec2::new(width, 28.0));
+            crate::access::text(ui, "locked", line(-104.0), "Your session is locked");
+            crate::access::text(ui, "missing", line(-62.0), "Unlock screen unavailable");
             let response = ui.put(
                 retry_rect(width, height),
                 egui::Button::new("Try again").sense(Sense::click()),

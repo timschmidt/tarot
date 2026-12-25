@@ -266,7 +266,7 @@ impl Swipe {
                     Stroke::new(1.0_f32, super::EDGE),
                 );
             }
-            if finger.struck(cell) {
+            if finger.pressed(&response) {
                 chosen = Some(index);
             }
         }

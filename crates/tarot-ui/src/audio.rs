@@ -14,7 +14,7 @@ pub fn show_key_feedback(
         .movable(false)
         .fade_in(false)
         .show(ctx, |ui| {
-            let (rect, _) = ui.allocate_exact_size(
+            let (rect, response) = ui.allocate_exact_size(
                 egui::vec2(bounds.width, bounds.height),
                 egui::Sense::click(),
             );
@@ -31,6 +31,11 @@ pub fn show_key_feedback(
             } else {
                 title
             };
+            response
+                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &title));
+            crate::access::describe(&response, |node| {
+                node.set_live(egui::accesskit::Live::Polite)
+            });
             p.text(
                 rect.center_top() + egui::vec2(0.0, 20.0),
                 egui::Align2::CENTER_CENTER,
@@ -231,13 +236,13 @@ fn device_controls(
                     ("−", device.percent.saturating_sub(10).min(100) as u8),
                     ("+", device.percent.saturating_add(10).min(100) as u8),
                 ] {
-                    if ui
-                        .add_enabled(
-                            enabled,
-                            egui::Button::new(label).min_size(Vec2::new(64.0, 48.0)),
-                        )
-                        .clicked()
-                    {
+                    let step = ui.add_enabled(
+                        enabled,
+                        egui::Button::new(label).min_size(Vec2::new(64.0, 48.0)),
+                    );
+                    let way = if label == "+" { "Louder" } else { "Quieter" };
+                    crate::access::name(&step, &format!("{way}: {}", device.label));
+                    if step.clicked() {
                         commands.push(Command::Audio(if input {
                             UiAction::InputVolume {
                                 input: device.id,
@@ -251,14 +256,13 @@ fn device_controls(
                         }));
                     }
                 }
-                if ui
-                    .add_enabled(
-                        enabled,
-                        egui::Button::new(if device.muted { "Unmute" } else { "Mute" })
-                            .min_size(Vec2::new(100.0, 48.0)),
-                    )
-                    .clicked()
-                {
+                let mute = if device.muted { "Unmute" } else { "Mute" };
+                let response = ui.add_enabled(
+                    enabled,
+                    egui::Button::new(mute).min_size(Vec2::new(100.0, 48.0)),
+                );
+                crate::access::name(&response, &format!("{mute} {}", device.label));
+                if response.clicked() {
                     commands.push(Command::Audio(if input {
                         UiAction::InputMute {
                             input: device.id,

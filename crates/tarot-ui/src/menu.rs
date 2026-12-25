@@ -1,5 +1,8 @@
 //! Shared Nocturne material and anchored, bounded top-menu surfaces.
-use egui::{Color32, FontId, Id, Pos2, Rect, Sense, Stroke, Vec2};
+use egui::{
+    Color32, FontId, Id, Pos2, Rect, Sense, Stroke, Vec2,
+    accesskit::{HasPopup, Toggled},
+};
 use tarot_core::{
     Command, Layout, ShellModel, SystemPage,
     menu::{Action, Item, Panel, Target},
@@ -93,14 +96,15 @@ pub(crate) fn panel(
                 0.0,
                 Color32::from_black_alpha((120.0 * visual.scrim).round() as u8),
             );
-            if ui
-                .interact(
-                    full,
-                    Id::new(("top_menu_dismiss", model.menus.revision)),
-                    Sense::click(),
-                )
-                .clicked()
-            {
+            let outside = ui.interact(
+                full,
+                Id::new(("top_menu_dismiss", model.menus.revision)),
+                Sense::click(),
+            );
+            outside.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Close menu")
+            });
+            if outside.clicked() {
                 commands.push(Command::Menu(Action::Dismiss));
             }
         });
@@ -206,6 +210,7 @@ fn row(ui: &mut egui::Ui, model: &ShellModel, item: Item, commands: &mut Vec<Com
         width,
     );
     let has_detail = !item.detail.is_empty();
+    let spoken_detail = crate::access::on(ui.ctx()).then(|| item.detail.clone());
     let detail = ui
         .painter()
         .layout(item.detail, FontId::proportional(14.0), SECONDARY, width);
@@ -237,6 +242,17 @@ fn row(ui: &mut egui::Ui, model: &ShellModel, item: Item, commands: &mut Vec<Com
             )
         } else {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, item.enabled, &item.label)
+        }
+    });
+    crate::access::describe(&response, |node| {
+        if let Some(detail) = spoken_detail.filter(|detail| !detail.is_empty()) {
+            node.set_description(detail);
+        }
+        if item.submenu {
+            node.set_has_popup(HasPopup::Menu);
+        }
+        if item.checked {
+            node.set_toggled(Toggled::True);
         }
     });
     if model.menus.selected.as_ref() == Some(&item.target) {
@@ -488,6 +504,7 @@ fn brightness(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>
                         )
                     })
                     .inner;
+                crate::access::name(&r, "Brightness");
                 let radius = (r.rect.height() / 2.5).min(r.rect.width() / 2.0);
                 let left = r.rect.left() + radius;
                 let right = (r.rect.right() - radius).max(left);

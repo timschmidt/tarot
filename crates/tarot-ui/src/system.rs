@@ -251,19 +251,18 @@ fn power_controls(
             let enabled = brightness.can_set && brightness.pending_percent.is_none();
             ui.horizontal(|ui| {
                 let percent = brightness.percent().unwrap_or(50);
-                for (label, target) in [
-                    ("−", percent.saturating_sub(10).max(5)),
-                    ("40%", 40),
-                    ("60%", 60),
-                    ("+", percent.saturating_add(10).min(100)),
+                for (label, name, target) in [
+                    ("−", "Dimmer", percent.saturating_sub(10).max(5)),
+                    ("40%", "Brightness 40%", 40),
+                    ("60%", "Brightness 60%", 60),
+                    ("+", "Brighter", percent.saturating_add(10).min(100)),
                 ] {
-                    if ui
-                        .add_enabled(
-                            enabled,
-                            egui::Button::new(label).min_size(Vec2::new(64.0, 48.0)),
-                        )
-                        .clicked()
-                    {
+                    let step = ui.add_enabled(
+                        enabled,
+                        egui::Button::new(label).min_size(Vec2::new(64.0, 48.0)),
+                    );
+                    crate::access::name(&step, name);
+                    if step.clicked() {
                         commands.push(Command::Power(UiAction::Brightness { percent: target }));
                     }
                 }
@@ -416,7 +415,7 @@ fn idle_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Comma
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 44.0;
         ui.label("Lock after inactivity");
-        egui::ComboBox::from_id_salt("idle_lock_timeout")
+        let choice = egui::ComboBox::from_id_salt("idle_lock_timeout")
             .selected_text(timeout_label(settings.lock_after_seconds))
             .width(ui.available_width())
             .show_ui(ui, |ui| {
@@ -428,6 +427,7 @@ fn idle_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Comma
                     );
                 }
             });
+        crate::access::name(&choice.response, "Lock after inactivity");
         if model.display.panel_power_available {
             ui.switch(
                 &mut settings.screen_off_enabled,
@@ -435,7 +435,7 @@ fn idle_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Comma
             );
             ui.add_enabled_ui(settings.screen_off_enabled, |ui| {
                 ui.label("Screen off after inactivity");
-                egui::ComboBox::from_id_salt("idle_off_timeout")
+                let choice = egui::ComboBox::from_id_salt("idle_off_timeout")
                     .selected_text(timeout_label(settings.off_after_seconds))
                     .width(ui.available_width())
                     .show_ui(ui, |ui| {
@@ -450,6 +450,7 @@ fn idle_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Comma
                             );
                         }
                     });
+                crate::access::name(&choice.response, "Screen off after inactivity");
             });
         } else {
             ui.label("Screen power control is unavailable in this session.");
@@ -485,7 +486,7 @@ fn sleep_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Comm
         ui.switch(&mut settings.automatic, "Sleep after the screen turns off");
         ui.add_enabled_ui(settings.automatic, |ui| {
             ui.label("Sleep after screen off");
-            egui::ComboBox::from_id_salt("sleep_after_off")
+            let choice = egui::ComboBox::from_id_salt("sleep_after_off")
                 .selected_text(timeout_label(settings.after_off_seconds))
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
@@ -497,6 +498,7 @@ fn sleep_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Comm
                         );
                     }
                 });
+            crate::access::name(&choice.response, "Sleep after screen off");
             ui.switch(
                 &mut settings.on_external_power,
                 "Also sleep on external power",

@@ -4,6 +4,7 @@ mod eval;
 use crate::kit::{self, App, Glyph, Header, Identity, Tone};
 use eframe::egui::{self, vec2};
 use eval::{Number, Op};
+use tarot_ui::access;
 
 pub static IDENTITY: Identity = Identity {
     id: "org.tarot.Calculator",
@@ -209,7 +210,7 @@ impl App for Calculator {
                             )
                             .wrap(),
                         );
-                        kit::named(&shown, "Expression");
+                        kit::readout(&shown, "Expression", true);
                         let under = match (&answer, self.rest.is_empty() || self.answered) {
                             (Err(problem), _) => problem.say().to_owned(),
                             (Ok(_), true) => String::new(),
@@ -220,7 +221,7 @@ impl App for Calculator {
                                 .size(20.0)
                                 .color(tarot_ui::theme::SECONDARY),
                         );
-                        kit::named(&said, "Answer");
+                        kit::readout(&said, "Answer", false);
                     });
                 });
                 ui.add_space(gap);
@@ -249,6 +250,13 @@ impl App for Calculator {
                             let response =
                                 kit::button_sized(ui, vec2(width, height), glyph, text, tone);
                             kit::named(&response, label);
+                            let spoken = match key {
+                                Key::Delete => "Delete",
+                                Key::Clear => "Clear",
+                                Key::Sign => "Plus or minus",
+                                _ => label,
+                            };
+                            access::name(&response, spoken);
                             if response.clicked() {
                                 self.press(key);
                             }

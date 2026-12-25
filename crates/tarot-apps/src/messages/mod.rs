@@ -593,7 +593,12 @@ fn bubble(ui: &mut egui::Ui, message: &Message, now: &jiff::Zoned) -> bool {
             .inner_margin(egui::Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 ui.set_max_width(width);
-                ui.label(egui::RichText::new(&message.text).size(16.0));
+                let text = ui.label(egui::RichText::new(&message.text).size(16.0));
+                if outgoing {
+                    // The colour and the side say this to the eye.
+                    let said = format!("You: {}", message.text);
+                    tarot_ui::access::describe(&text, |node| node.set_value(said));
+                }
                 let mut under = message
                     .at
                     .to_zoned(now.time_zone().clone())
