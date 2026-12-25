@@ -2,6 +2,7 @@
 use tarot_wayland_egui as graphics;
 #[cfg(test)]
 mod context_tests;
+mod field;
 mod metadata;
 mod terminal;
 mod ui;
@@ -107,6 +108,7 @@ struct Keyboard {
     pending_type: Option<(u32, u32)>,
     surrounding: Option<Surrounding>,
     pending_surrounding: Option<Surrounding>,
+    field: field::Field,
     position: egui::Pos2,
     contacts: Contacts,
     events: Vec<egui::Event>,
@@ -154,6 +156,7 @@ impl Keyboard {
             pending_type: None,
             surrounding: None,
             pending_surrounding: None,
+            field: field::Field::default(),
             position: egui::Pos2::ZERO,
             contacts: Contacts::default(),
             events: Vec::new(),
@@ -364,6 +367,8 @@ impl Keyboard {
         }
         actions.drain(..count);
         let method = self.method.as_ref().unwrap();
+        self.field
+            .erased(self.surrounding.as_ref().unwrap(), count, 0);
         method.delete_surrounding_text(count as u32, 0);
         // A replacement word follows in the same edit.
         if !matches!(actions.first(), Some(ui::Action::Text(_))) {
@@ -415,12 +420,17 @@ impl Keyboard {
         let method = self.method.as_ref().unwrap();
         match action {
             ui::Action::Text(text) => {
+                if let Some(surrounding) = &self.surrounding {
+                    self.field.typed(surrounding, &text);
+                }
                 method.commit_string(text);
                 method.commit(self.serial);
             }
             ui::Action::Backspace => {
                 let lengths = self.surrounding.as_ref().and_then(Surrounding::deletion);
                 if let Some((before, after)) = lengths {
+                    self.field
+                        .erased(self.surrounding.as_ref().unwrap(), before, after);
                     method.delete_surrounding_text(before as u32, after as u32);
                     method.commit(self.serial);
                 } else {
@@ -519,11 +529,39 @@ impl Keyboard {
         }
         Ok(())
     }
+    /// Whether the app only enables the field that already has the keyboard. Moving to
+    /// another field looks the same unless the app disables the first one in between, so the
+    /// text has to agree. A password stays among password fields in any case, and its text is
+    /// not kept to compare.
+    fn enabled_again(&self) -> bool {
+        self.pending_active == Some(true)
+            && self.active
+            && !self.hidden
+            && self.pending_type.unwrap_or_default() == (self.hint, self.purpose)
+            && (self.secure()
+                || self
+                    .pending_surrounding
+                    .as_ref()
+                    .is_some_and(|surrounding| self.field.holds(&surrounding.text)))
+    }
     fn done(&mut self) {
+        self.apply_context();
+        self.show_surface();
+        self.dirty = true;
+        self.metadata(Stage::ContextDone, 0, 0);
+    }
+    fn apply_context(&mut self) {
         self.metadata(Stage::ContextApply, 0, 0);
         let previous_layout = self.layout_kind();
         self.serial = self.serial.wrapping_add(1);
+        if self.enabled_again() {
+            // Toolkits do this after a touch in the field, a little late: a key may already
+            // be held. It is meant for this field, and types there when it is lifted.
+            self.pending_active = None;
+            self.pending_type = None;
+        }
         if let Some(active) = self.pending_active.take() {
+            self.field = field::Field::default();
             if active {
                 // A real text field takes over from key-event mode.
                 self.key_mode = false;
@@ -555,14 +593,13 @@ impl Keyboard {
         });
         if let Some(surrounding) = self.pending_surrounding.take() {
             self.ui.text_before(surrounding.before());
+            self.field.reported(&surrounding.text);
             self.surrounding = Some(surrounding);
         }
         if !self.active || self.secure() {
             self.surrounding = None;
+            self.field = field::Field::default();
         }
-        self.show_surface();
-        self.dirty = true;
-        self.metadata(Stage::ContextDone, 0, 0);
     }
 }
 
