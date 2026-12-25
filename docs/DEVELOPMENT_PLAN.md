@@ -8,18 +8,18 @@ October 28 design update: the owner supplied the original [Tarot design packet](
 
 ## Where the plan stands
 
-December 25, 2026, at package revision 110. "Built" means that the code is there and its tests
+December 25, 2026, at package revision 111. "Built" means that the code is there and its tests
 pass on a computer; "on a phone" names the phone it was tried on. No milestone is declared
 complete, because each still has a gate that needs a person, a carrier or other hardware.
 
 | Milestone | Built | Seen on a phone | Still open |
 | --- | --- | --- | --- |
 | M0–M3 | All | Both phones; twenty suspend cycles on the PinePhone Pro at revision 8 | Suspend cycles with the current revision |
-| M4 shell alpha | All | Both phones | The whole gate in one run from a fresh installation; menus of Qt apps (`--qt-menus`) |
+| M4 shell alpha | All | Both phones | The whole gate in one run from a fresh installation |
 | M4 automatic suspend | All | Jelly Star, on battery | PinePhone Pro with the current revision |
 | M4 double chop | In the Jelly Star's sensor hub, with firmware of our own | Jelly Star, with the owner | Thresholds from recorded chops; the PinePhone Pro's motion sensor |
 | M5 phone | Phone, Messages, Contacts and the service behind them | Jelly Star: registered on LTE, a call out rings | A call with someone at the other end, sound both ways, texts, and forty incoming calls, awake and asleep |
-| M6 beta | [Accessibility](ACCESSIBILITY.md), [X11](X11_APPS.md), [portals](PORTALS.md), [drag and drop](DRAG_AND_DROP.md), [repeatable packages, upgrades, supervision and reports](RELEASE.md), [licences](LICENCES.md) | Jelly Star: X11, screenshots, reports, performance | 24 hours of use, 100 suspend cycles, a screen reader with speech, energy against Phosh |
+| M6 beta | [Accessibility](ACCESSIBILITY.md), [X11](X11_APPS.md), [portals](PORTALS.md), [drag and drop](DRAG_AND_DROP.md), [repeatable packages, upgrades, supervision and reports](RELEASE.md), [licences](LICENCES.md) | Jelly Star: X11, screenshots, reports, performance, menus of a KDE program, 280 app starts without growth | 24 hours of use, 100 suspend cycles, a screen reader with speech, energy against Phosh |
 | M6A Android | Waydroid, then [Lepton](LEPTON.md) | Lepton on the Jelly Star | Lepton on the PinePhone Pro |
 | M7.1, M7.2 | [Themes](THEMES.md) and [device profiles](DEVICES.md) | Jelly Star: all four themes | Nothing known |
 | M7.3–M7.5 Fx0 | A made-up profile passes the layout checks | No | The phone itself, and a first ARMv7 build |
@@ -31,8 +31,8 @@ What is left needs one of these:
 - **The USB cable out:** the kernel does not suspend while it is attached, so no suspend test
   can be started and watched over it.
 - **Other hardware:** the PinePhone Pro switched on and in reach, an Fx0, a Pre3.
-- **A decision by the owner:** what the lock screen offers for emergency calls, whether Qt menus
-  are on, a key for signing releases, and publishing, which also starts the checks on GitHub.
+- **A decision by the owner:** what the lock screen offers for emergency calls, a key for
+  signing releases, and publishing, which also starts the checks on GitHub.
 
 ## Confirmed direction
 

@@ -16,10 +16,15 @@ crash, and when memory runs out apps end before the shell. `tarot-report` writes
 finding a fault, without numbers, names or messages. See [releases and reliability](RELEASE.md)
 and [dependencies](DEPENDENCIES.md).
 
-**A phone away from home rests more** (revision 110). Without a Wi-Fi connection the phone scans
-all the time, and each round made the shell read every access point nearby: 18 wake-ups a second.
-With the Wi-Fi page closed, only the access point in use is followed now; opening the page reads
-everything again.
+**A phone away from home rests more** (revision 111). Without a Wi-Fi connection the phone scans
+all the time, and each round made the shell read every access point nearby. With the Wi-Fi page
+closed, the bus now sends only what the status bar needs, and opening the page reads everything
+again. On the unlocked Jelly Star at rest, `tarot` wakes 5 times a second instead of 18 and uses
+0.08% of one core instead of 0.26%. What is left is the battery's reports while the cable is in.
+
+**Use without growth on a phone.** 40 rounds on the Jelly Star, with 280 app starts, menus,
+turning, locking, unlocking with the password and crashed helpers, left memory, open files,
+threads and textures as they were; no answer of the shell took longer than 0.11 seconds.
 
 **X11 programs** open as ordinary cards when the package `tarot-x11` is installed. Nothing
 runs until the first one connects, and the server stops half a minute after the last one
@@ -51,9 +56,9 @@ clock, date, the number of notifications but not whose, a puck to drag up, and a
 for those who want one. Tarot shows its own picture while the lock screen starts. XPM icons
 work, and icons and the Launcher follow what is installed and removed without polling.
 
-**Menus of Qt and KDE apps** can appear in the application menu, under the same rule as GTK's:
-the menu must come from the window's own process. This is off (`--qt-menus`) until it has been
-tried on a phone, because Qt then hides the menu bar in the window.
+**Menus of Qt and KDE apps** are in the application menu (revision 111), under the same rule as
+GTK's: the menu must come from the window's own process. On the Jelly Star KDE's calculator has
+no menu bar in its window any more, and its modes are chosen in Tarot's menu.
 
 **Four themes and three text sizes** ([themes](THEMES.md)): Nocturne, Gold, Heritage and
 Vellum, chosen under Appearance in the device menu. The shell, keyboard, locker, Tarot's apps

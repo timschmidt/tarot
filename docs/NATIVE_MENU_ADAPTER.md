@@ -173,9 +173,10 @@ before a choice is sent, and the choice is dropped if anything in it changed. Af
 signal the worker waits 300 ms, since Qt reports each changed item on its own.
 
 Qt takes the menu bar out of the window only when the name `com.canonical.AppMenu.Registrar`
-is on the session bus. `tarot --qt-menus` provides it (`src/menu_registrar.rs`). It is off by
-default: with it a Qt application whose menu Tarot cannot read has no menu at all. Without it
-Qt applications keep their menu bar.
+is on the session bus. `tarot --qt-menus` provides it (`src/menu_registrar.rs`). `tarot-session`
+passes it since revision 111, after KDE's calculator worked with it on the Jelly Star. The price:
+a Qt application whose menu Tarot cannot read has no menu at all. Without the option Qt
+applications keep their menu bar.
 
 `tests/qt_menu_replay.py` runs a real Qt application (PyQt6) with a filled-on-demand menu, check
 marks, live changes, a dialog inside a choice, a menu that is too large, and a bus connection
