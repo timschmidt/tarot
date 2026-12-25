@@ -58,6 +58,8 @@ struct Shared {
     busy: AtomicBool,
     in_flight: AtomicBool,
     watching: AtomicBool,
+    /// The access point in use; the strength of others matters only on the Wi-Fi page.
+    active_ap: Mutex<Option<OwnedObjectPath>>,
     /// NetworkManager's CheckPermissions signal, or the page opening, asks for
     /// a fresh GetPermissions; each one costs NetworkManager many Polkit checks.
     permissions_stale: AtomicBool,
@@ -153,6 +155,7 @@ pub fn start(
         busy: AtomicBool::new(false),
         in_flight: AtomicBool::new(false),
         watching: AtomicBool::new(false),
+        active_ap: Mutex::new(None),
         permissions_stale: AtomicBool::new(false),
         wake_queued: AtomicBool::new(false),
         agent: Arc::new(agent::State::new(weak.clone())),
@@ -212,6 +215,8 @@ struct Registry {
     /// Devices of the current daemon known not to be Wi-Fi. A device's type is
     /// fixed, so phones with dozens of modem channels read each only once.
     other_devices: HashSet<OwnedObjectPath>,
+    /// The current daemon's access points. Only their strength changes.
+    access_points: HashMap<OwnedObjectPath, AccessPoint>,
 }
 impl Registry {
     fn bind(&mut self, owner: &str) {
@@ -220,6 +225,7 @@ impl Registry {
             self.ids.clear();
             self.permissions = None;
             self.other_devices.clear();
+            self.access_points.clear();
             self.epoch += 1;
         }
         self.seen.clear();
@@ -229,6 +235,7 @@ impl Registry {
         self.ids.clear();
         self.permissions = None;
         self.other_devices.clear();
+        self.access_points.clear();
     }
     /// The devices whose type must still be read, forgetting any that left.
     fn unclassified(&mut self, devices: Vec<OwnedObjectPath>) -> Result<Vec<OwnedObjectPath>> {
@@ -414,6 +421,31 @@ fn supervise(
         }
     }
 }
+/// Whether a signal only tells what a scan found. A phone away from home scans all the
+/// time, and only the Wi-Fi page shows the result; opening it reads everything again.
+fn only_scanning(message: &zbus::Message, active: Option<&OwnedObjectPath>) -> bool {
+    let header = message.header();
+    let (Some(path), Some(member)) = (header.path(), header.member()) else {
+        return false;
+    };
+    if path.starts_with(&format!("{ROOT}/AccessPoint/")) {
+        return active.is_none_or(|active| active.as_str() != path.as_str());
+    }
+    match member.as_str() {
+        "AccessPointAdded" | "AccessPointRemoved" => true,
+        "PropertiesChanged" => message
+            .body()
+            .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+            .is_ok_and(|(interface, changed, gone)| {
+                interface == WIFI
+                    && gone.is_empty()
+                    && changed
+                        .keys()
+                        .all(|key| ["AccessPoints", "LastScan"].contains(&key.as_str()))
+            }),
+        _ => false,
+    }
+}
 fn watch(
     shared: Arc<Shared>,
     connection: &Connection,
@@ -441,7 +473,10 @@ fn watch(
                     {
                         shared.permissions_stale.store(true, Ordering::Release);
                     }
-                    true
+                    shared.watching.load(Ordering::Acquire)
+                        || shared.busy.load(Ordering::Acquire)
+                        || shared.in_flight.load(Ordering::Acquire)
+                        || !only_scanning(&message, shared.active_ap.lock().unwrap().as_ref())
                 };
                 if relevant {
                     shared.wake();
@@ -543,7 +578,8 @@ fn run(
                     call = None;
                 }
             }
-            let inventory = read_inventory(&connection, registry, shared);
+            let look = shared.watching.load(Ordering::Acquire) || operation.is_some();
+            let inventory = read_inventory(&connection, registry, shared, look);
             last_read = Instant::now();
             if let Ok(i) = &inventory {
                 if i.owner != agent_owner || !agent_available && Instant::now() >= agent_retry {
@@ -721,7 +757,7 @@ fn run(
                 Some(Event::Action(action)) => {
                     action_error = None;
                     // Refresh before resolving an intent; stale IDs never map to a new owner.
-                    let fresh = read_inventory(&connection, registry, shared);
+                    let fresh = read_inventory(&connection, registry, shared, true);
                     match fresh.and_then(|i| begin_call(shared, &writer, i, action)) {
                         Ok(value) => call = Some(value),
                         Err(_error) => {
@@ -1039,10 +1075,36 @@ fn compatible(ap: &AccessPoint, profile: &SavedProfile) -> bool {
             _ => false,
         }
 }
+fn access_point(
+    path: OwnedObjectPath,
+    values: &HashMap<String, OwnedValue>,
+) -> Result<AccessPoint> {
+    let number = |name| -> Result<u32> {
+        Ok(u32::try_from(
+            values.get(name).context("missing AP flags")?,
+        )?)
+    };
+    let (flags, wpa, rsn) = (number("Flags")?, number("WpaFlags")?, number("RsnFlags")?);
+    Ok(AccessPoint {
+        path,
+        ssid: values
+            .get("Ssid")
+            .context("missing SSID")?
+            .try_clone()?
+            .try_into()?,
+        security: Security::from_flags(flags, wpa, rsn),
+        strength: u8::try_from(values.get("Strength").context("missing AP strength")?)?.min(100),
+        wpa,
+        rsn,
+    })
+}
+/// Without `look`, nobody sees the list of networks: then only the access point in use
+/// and new ones are read, as a scan changes the strength of dozens.
 fn read_inventory(
     connection: &Connection,
     registry: &mut Registry,
     shared: &Shared,
+    look: bool,
 ) -> Result<Inventory> {
     let owner = DBusProxy::new(connection)?
         .get_name_owner(NM.try_into()?)?
@@ -1085,6 +1147,7 @@ fn read_inventory(
             .get("ActiveAccessPoint")
             .context("missing active access point")?,
     )?;
+    *shared.active_ap.lock().unwrap() = Some(active_ap.clone());
     let last_scan = i64::try_from(wireless.get("LastScan").context("missing scan timestamp")?)?;
     let mut ap_paths: Vec<OwnedObjectPath> =
         Proxy::new(connection, owner.as_str(), device.as_str(), WIFI)?
@@ -1149,36 +1212,26 @@ fn read_inventory(
         });
     }
     let mut groups: HashMap<(Vec<u8>, Security), Vec<AccessPoint>> = HashMap::new();
+    registry
+        .access_points
+        .retain(|known, _| ap_paths.contains(known));
     for path in ap_paths {
-        let values = match properties(connection, &owner, path.as_str(), AP) {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        let ssid: Vec<u8> = values
-            .get("Ssid")
-            .context("missing SSID")?
-            .try_clone()?
-            .try_into()?;
-        if ssid.is_empty() || ssid.len() > 32 {
+        if look || path == active_ap || !registry.access_points.contains_key(&path) {
+            let Ok(values) = properties(connection, &owner, path.as_str(), AP) else {
+                registry.access_points.remove(&path);
+                continue;
+            };
+            let found = access_point(path.clone(), &values)?;
+            registry.access_points.insert(path.clone(), found);
+        }
+        let ap = &registry.access_points[&path];
+        if ap.ssid.is_empty() || ap.ssid.len() > 32 {
             continue;
         }
-        let flags = u32::try_from(values.get("Flags").context("missing AP flags")?)?;
-        let wpa = u32::try_from(values.get("WpaFlags").context("missing WPA flags")?)?;
-        let rsn = u32::try_from(values.get("RsnFlags").context("missing RSN flags")?)?;
-        let strength =
-            u8::try_from(values.get("Strength").context("missing AP strength")?)?.min(100);
-        let security = Security::from_flags(flags, wpa, rsn);
         groups
-            .entry((ssid.clone(), security))
+            .entry((ap.ssid.clone(), ap.security))
             .or_default()
-            .push(AccessPoint {
-                path,
-                ssid,
-                security,
-                strength,
-                wpa,
-                rsn,
-            });
+            .push(ap.clone());
     }
     let mut networks = Vec::new();
     let mut aps = HashMap::new();
@@ -1263,6 +1316,29 @@ fn read_inventory(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scan_results_are_told_apart_from_what_the_shell_shows() {
+        let own = OwnedObjectPath::try_from(format!("{ROOT}/AccessPoint/1")).unwrap();
+        let changed = |path: &str, interface: &str, key: &str| {
+            let values = HashMap::from([(key, zbus::zvariant::Value::from(1u32))]);
+            zbus::Message::signal(path, "org.freedesktop.DBus.Properties", "PropertiesChanged")
+                .unwrap()
+                .build(&(interface, values, Vec::<String>::new()))
+                .unwrap()
+        };
+        let device = format!("{ROOT}/Devices/3");
+        let scanning = |message| only_scanning(&message, Some(&own));
+        assert!(scanning(changed(
+            &format!("{ROOT}/AccessPoint/12"),
+            AP,
+            "Strength"
+        )));
+        assert!(!scanning(changed(own.as_str(), AP, "Strength")));
+        assert!(scanning(changed(&device, WIFI, "LastScan")));
+        assert!(!scanning(changed(&device, WIFI, "ActiveAccessPoint")));
+        assert!(!scanning(changed(&device, DEVICE, "State")));
+        assert!(!scanning(changed(ROOT, NM, "WirelessEnabled")));
+    }
     #[test]
     fn many_other_devices_are_read_once_and_forgotten_when_they_leave() {
         let device = |n: usize| {
