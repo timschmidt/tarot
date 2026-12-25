@@ -7,13 +7,14 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
-**Cards that follow the panel** (revisions 113 and 114). Moving cards on the Jelly Star was
-measured for the first time, and 8 to 21% of the frames miss a refresh, where the plan allows 1%.
-Two faults of Tarot are corrected: a card that settles now follows the panel instead of a timer,
-and an app's unfinished picture no longer makes the whole shell wait. An app's own animation no
-longer loses a frame when a refresh comes a little early. The totals are not visibly better for it: many of
-the misses come from the low processor and graphics clocks the phone chooses; see
-[Jelly Star](JELLY_STAR.md#moving-cards). A touch is visible within 53 ms in 95 of 100 cases.
+**Cards that follow the finger** (revisions 113 and 114, and the Jelly Star's kernel). Moving cards
+was measured on the Jelly Star for the first time: 15 to 20% of the frames missed a refresh, where
+the plan allows 1%. The phone switched off its processors while the graphics chip was still
+working and then noticed late that it was done. A correction in the port's GPU power driver brings
+this to 0.03%, and 95 of 100 touches are visible within 33 ms; see
+[Jelly Star](JELLY_STAR.md#moving-cards). Tarot itself now moves settling cards with the panel
+instead of a timer, waits for an app's unfinished picture without stopping, and lets an app draw
+its next frame when a refresh comes a little early.
 
 **A battery that is quiet** (revision 112). Small changes of the voltage no longer wake the shell.
 On the Jelly Star at rest `tarot` now wakes once a second instead of 4 times, and uses 0.013% of

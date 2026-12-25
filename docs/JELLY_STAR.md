@@ -51,7 +51,9 @@ and has not been tried by hand yet.
 
 Tarot r112 at rest, locked with the panel off, on the cable for ten minutes: `tarot` uses
 0.013% of one core and wakes once a second (r111: 0.05% and 4, r108: 0.15% and 16). Unlocked,
-with an app open, it uses 0.04% and wakes less than once a second. Most of what is left is the
+with an app open, it uses 0.04% and wakes less than once a second. The wakes come from bus messages
+about Wi-Fi and the battery, in bursts: r114, locked, had 1.5 a second in one five-minute window
+and 0.5 in the next three minutes. Its processors spend 99% of that time in the deepest idle state. Most of what is left is the
 port's telephony service with 0.64%.
 
 Not checked yet: standby for hours and what it costs, incoming
@@ -61,42 +63,37 @@ at the sound server, not by ear.
 ### Moving cards
 
 `tests/phone_card_motion_replay.py` swipes among three cards for a minute with a simulated finger
-and counts frames that miss a refresh. The plan allows 1%. **The phone does not meet this.**
-Its two other limits were met in one trace: 95 of 100 touches are visible within 53 ms (limit 80), and 95 of 100
-frames are ready within 15.4 ms, graphics included (limit 16.7). Both come from a trace of ten
-strokes with r112, and end at the refresh, not at the glass. In traces of r113 and r114 with high
-clocks some touches waited up to 0.4 and 0.8 seconds; the reason has not been looked for.
+and counts frames that miss a refresh. The plan allows 1%.
 
-| Frames that miss a refresh | r112 | r113 | r114 |
-| --- | --- | --- | --- |
-| As the phone is | 8–21% | 14–17% | 17–18% |
-| Graphics clock at least 711 MHz | | 10–11% | 8–10% |
-| The shell's thread asks for half the processor's speed | 10–12% | 11–12% | 9–10% |
-| Both | | 5–6% | 7% (one run) |
+| Tarot r114 | Frames that miss a refresh |
+| --- | --- |
+| With the port's GPU power driver as it was | 15–20% |
+| With the correction below, 60 seconds, 3,586 frames | **0.03%** |
 
-These are runs of 20 to 60 seconds, and runs with the same settings differ a lot: in the quarter
-of an hour after a restart r112 mostly missed 8–9%, at other times 17–21%, for a reason not yet
-known. The columns therefore do not show whether a revision is better; the rows, measured in
-turns, do show that much comes from slow clocks. Drawing takes 9 ms at the clock that the kernel chooses and
-2 to 4 ms at a higher one, and the graphics chip stays at its lowest clock, 390 MHz, because the
-driver's governor sees it busy for only a third of the time.
+With the correction, 95 of 100 touches are visible within 33 ms (limit 80) and 95 of 100 frames
+are ready within 13.6 ms, graphics included (limit 16.7). Both come from a trace of ten strokes
+and end at the refresh, not at the glass.
 
-What Tarot did wrong itself is corrected. Neither change shows in the totals above:
+**The cause was the kernel's idle states.** While the shell waits for the graphics chip, every
+processor can fall idle, and then the kernel switches off a whole processor cluster
+(`clusteroff`). A finished graphics job then went unnoticed for 25 to 50 ms. With that state
+forbidden 0 to 0.2% of the frames were late, at the same clocks; forbidding only the deeper system states
+changed nothing. Higher clocks had only hidden part of it.
 
-- Cards that settle after the finger lifts were moved by a timer of 16 ms, slower than the panel's
-  16.7 ms once its rounding is added. They now follow the panel (r113).
-- The shell used an app's picture before the graphics chip had finished it, and then waited with
-  it. It now waits for the picture without stopping (r114).
+The correction is in the port's `kernel/mt6789-gpu-domain.c`: while the chip has power, only idle
+states that end within 300 µs are allowed. The chip loses power 50 ms after its last job, so the
+phone at rest sleeps as before. The rebuilt module is on the phone, in the kernel's `updates`
+directory. The source is changed in the port's working tree but not committed there, so a newly
+flashed phone still has the fault. Other devices that wait on a sleeping cluster could be affected
+in the same way; that has not been examined.
 
-After the finger lifts the shell still waits up to 40 ms for the graphics chip now and then, with
-r114 as before. With high clocks 2% of the refreshes are missed during a stroke and 14% while the
-cards settle, so this is the next thing to look at. Perhaps the app that becomes active keeps the
-chip busy with its own drawing.
+Two smaller faults of Tarot itself were found on the way and corrected. They did not show in the
+totals:
 
-Two settings would help and belong to the port, not to Tarot: a lowest graphics clock of 711 MHz
-(`min_freq` in `/sys/class/devfreq/13000000.mali`; the chip is off when nothing is drawn), and
-speed for the shell's thread, which this kernel grants only to a program with `CAP_SYS_NICE`.
-What they cost in battery has not been measured.
+- Cards that settle after the finger lifts were moved by a timer of 16 ms, which did not keep step
+  with the panel. They now follow the panel (r113).
+- The shell used an app's picture before the graphics chip had finished it, and would have waited
+  with it. It now waits for the picture without stopping (r114).
 
 ### Crashes of the kernel
 
