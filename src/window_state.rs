@@ -207,6 +207,7 @@ impl Compositor {
         } else {
             size_with_minimum(area, requested.minimum)
         };
+        let x11 = self.is_x11(top.wl_surface());
         top.with_pending_state(|state| {
             state.size = (!transient).then_some(size);
             state.bounds = Some(size);
@@ -217,7 +218,7 @@ impl Compositor {
             } else if requested.maximized && !transient {
                 state.states.set(State::Maximized);
             }
-            if transient && state.decoration_mode.is_some() {
+            if transient && !x11 && state.decoration_mode.is_some() {
                 state.decoration_mode = Some(DecorationMode::ClientSide);
             }
             state.fullscreen_output = None; // Single selected output; a preference cannot move focus.

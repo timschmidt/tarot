@@ -215,7 +215,6 @@ impl Compositor {
         });
         let popups = PopupManager::default();
         smithay::wayland::idle_inhibit::IdleInhibitManagerState::new::<Self>(&dh);
-        crate::xwayland::decorations(&dh);
 
         // A seat is a group of keyboards, pointer and touch devices.
         // A seat typically has a pointer and maintains a keyboard focus and a pointer focus.

@@ -11,24 +11,19 @@ pub mod names;
 use crate::{CalloopData, Compositor, apps, state::ClientState};
 use display::Display;
 use smithay::{
-    delegate_xdg_decoration,
     reexports::{
         calloop::{
             Interest, LoopHandle, Mode, PostAction, RegistrationToken,
             generic::Generic,
             timer::{TimeoutAction, Timer},
         },
-        wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as Decoration,
         wayland_server::{
-            DisplayHandle, Resource,
+            Resource,
             protocol::{wl_output::WlOutput, wl_surface::WlSurface},
         },
     },
     utils::{Logical, Rectangle, Size},
-    wayland::shell::xdg::{
-        ToplevelSurface,
-        decoration::{XdgDecorationHandler, XdgDecorationState},
-    },
+    wayland::shell::xdg::ToplevelSurface,
 };
 use std::{
     collections::HashMap,
@@ -492,28 +487,6 @@ pub fn dialog_edge(
         ..card
     }
 }
-
-/// Without this the satellite draws a title bar of its own. Only it is asked:
-/// what Wayland programs draw around their windows stays their choice.
-pub fn decorations(display: &DisplayHandle) -> XdgDecorationState {
-    XdgDecorationState::new_with_filter::<Compositor, _>(display, |client| {
-        client
-            .get_data::<ClientState>()
-            .is_some_and(|data| data.x11)
-    })
-}
-
-impl XdgDecorationHandler for Compositor {
-    fn new_decoration(&mut self, toplevel: ToplevelSurface) {
-        // A card is all the decoration a window gets.
-        toplevel.with_pending_state(|state| {
-            state.decoration_mode = Some(Decoration::ServerSide);
-        });
-    }
-    fn request_mode(&mut self, _: ToplevelSurface, _: Decoration) {}
-    fn unset_mode(&mut self, _: ToplevelSurface) {}
-}
-delegate_xdg_decoration!(Compositor);
 
 #[cfg(test)]
 mod tests {
