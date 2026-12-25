@@ -1,5 +1,5 @@
-//! An app's question, in the shell's own panel: no client can draw over it, press its
-//! buttons or read it.
+//! An app's question, in the shell's own panel: no client can draw over it, and only an
+//! assistive program can press its buttons or read it (docs/ACCESSIBILITY.md).
 use crate::{native_icons, theme};
 use egui::{Align2, Button, Color32, FontId, Label, Rect, RichText, Sense, Vec2};
 use tarot_core::{

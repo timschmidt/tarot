@@ -13,6 +13,7 @@ the Launcher and its controls; a card; a row of the device menu; a notification'
 setting; the keyboard in an app; that a locked session shows and does nothing, not even through
 objects kept from before; that all is taken away again; and that the loss of either bus is quiet.
 """
+import contextlib
 import argparse
 import json
 import os
@@ -233,7 +234,12 @@ class Reader:
 
 
 def threads(pid):
-    return {task.name: (task/'comm').read_text().strip() for task in Path(f'/proc/{pid}/task').iterdir()}
+    found = {}
+    for task in Path(f'/proc/{pid}/task').iterdir():
+        # An idle worker may end between the list and the look.
+        with contextlib.suppress(FileNotFoundError, ProcessLookupError):
+            found[task.name] = (task/'comm').read_text().strip()
+    return found
 
 
 def stirred(pid, seconds=4):
@@ -242,8 +248,9 @@ def stirred(pid, seconds=4):
     def counts():
         found = {}
         for task in Path(f'/proc/{pid}/task').iterdir():
-            switches = (task/'status').read_text().split('voluntary_ctxt_switches:')[1].split()[0]
-            found[task.name] = ((task/'comm').read_text().strip(), int(switches))
+            with contextlib.suppress(FileNotFoundError, ProcessLookupError):
+                switches = (task/'status').read_text().split('voluntary_ctxt_switches:')[1].split()[0]
+                found[task.name] = ((task/'comm').read_text().strip(), int(switches))
         return found
     before = counts()
     time.sleep(seconds)
