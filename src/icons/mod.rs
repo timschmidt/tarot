@@ -1,7 +1,9 @@
 //! Application artwork is resolved and rasterized on one bounded worker.
 mod decode;
 mod theme;
+mod xpm;
 
+use crate::apps::watch::Folders;
 use anyhow::{Context, Result};
 use smithay::reexports::calloop::{LoopHandle, channel};
 use std::{
@@ -53,6 +55,8 @@ pub fn start(
             }
         })
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+    let renew = Arc::new(AtomicBool::new(false));
+    watch(handle, renew.clone());
     let pixels = (tarot_core::design::LAUNCHER_ICON * state.scale.factor() as f32).ceil() as u32;
     let stop = Arc::new(AtomicBool::new(false));
     let stopping = stop.clone();
@@ -64,6 +68,9 @@ pub fn start(
             while let Ok((id, icon)) = receiver.recv() {
                 if stopping.load(Ordering::Acquire) {
                     break;
+                }
+                if renew.swap(false, Ordering::AcqRel) {
+                    themes = theme::Resolver::from_environment();
                 }
                 let image = themes
                     .lookup(&icon, state_size(pixels))
@@ -80,6 +87,43 @@ pub fn start(
         worker: Some(worker),
     });
     Ok(())
+}
+
+/// Icons are looked up again after something was installed or removed.
+fn watch(handle: LoopHandle<'static, crate::CalloopData>, renew: Arc<AtomicBool>) {
+    let (changes, events) = channel::channel::<()>();
+    let inserted = handle.insert_source(events, move |event, _, data| {
+        if let channel::Event::Msg(()) = event {
+            renew.store(true, Ordering::Release);
+            data.state.shell.icons.expire();
+            data.state.ui_dirty = true;
+            if !data.state.protected() {
+                data.state.redraw = true;
+            }
+        }
+    });
+    if let Err(error) = inserted {
+        tracing::warn!(%error, "could not follow icon folders");
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("tarot-icon-dirs".into())
+        .spawn(move || {
+            let look = || Folders::new(theme::Resolver::from_environment().folders());
+            let mut folders = look()?;
+            loop {
+                folders.changed()?;
+                // A theme's index can name other folders now. They are watched before
+                // anything is read again, so that no change falls in between.
+                folders = look()?;
+                if changes.send(()).is_err() {
+                    return rustix::io::Result::Ok(());
+                }
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "could not watch icon folders");
+    }
 }
 
 fn state_size(pixels: u32) -> (u32, u32) {

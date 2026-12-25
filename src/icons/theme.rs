@@ -4,6 +4,11 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+/// Watching a folder costs the kernel about a kilobyte.
+const MAX_FOLDERS: usize = 4096;
+/// In the order that the specification gives.
+const EXTENSIONS: [&str; 3] = ["png", "svg", "xpm"];
+
 #[derive(Clone, Copy)]
 enum Kind {
     Fixed,
@@ -84,6 +89,34 @@ impl Resolver {
             themes: HashMap::new(),
         }
     }
+    /// Every folder that an answer of `lookup` can depend on, there or not.
+    pub fn folders(&mut self) -> Vec<PathBuf> {
+        let mut folders: Vec<_> = self.roots.iter().chain(&self.pixmaps).cloned().collect();
+        for theme in self.themes_in_order() {
+            for root in &self.roots {
+                let theme_folder = root.join(&theme);
+                folders.extend(
+                    self.themes[&theme]
+                        .directories
+                        .iter()
+                        .map(|directory| theme_folder.join(&directory.name)),
+                );
+                folders.push(theme_folder);
+            }
+        }
+        folders.truncate(MAX_FOLDERS);
+        folders
+    }
+    fn themes_in_order(&mut self) -> Vec<String> {
+        let mut chain = Vec::new();
+        self.chain(self.selected.clone(), &mut HashSet::new(), &mut chain);
+        if !chain.iter().any(|s| s == "hicolor") {
+            // Reserve a slot even when a malicious inheritance chain hits its cap.
+            self.load_theme("hicolor");
+            chain.push("hicolor".into());
+        }
+        chain
+    }
     pub fn lookup(&mut self, name: &str, (size, scale): (u32, u32)) -> Option<PathBuf> {
         if name.len() > 4096 || name.is_empty() {
             return None;
@@ -95,14 +128,7 @@ impl Resolver {
         if !valid_theme(name) {
             return None;
         }
-        let mut chain = Vec::new();
-        self.chain(self.selected.clone(), &mut HashSet::new(), &mut chain);
-        if !chain.iter().any(|s| s == "hicolor") {
-            // Reserve a slot even when a malicious inheritance chain hits its cap.
-            self.load_theme("hicolor");
-            chain.push("hicolor".into());
-        }
-        for theme in chain {
+        for theme in self.themes_in_order() {
             let metadata = &self.themes[&theme];
             // An exact match anywhere in this theme precedes a closer root.
             for directory in metadata
@@ -123,7 +149,7 @@ impl Resolver {
             }
         }
         for root in self.roots.iter().chain(self.pixmaps.iter()) {
-            for extension in ["png", "svg"] {
+            for extension in EXTENSIONS {
                 let path = root.join(format!("{name}.{extension}"));
                 if path.is_file() {
                     return Some(path);
@@ -134,7 +160,7 @@ impl Resolver {
     }
     fn in_directory(&self, theme: &str, directory: &Directory, name: &str) -> Option<PathBuf> {
         for root in &self.roots {
-            for extension in ["png", "svg"] {
+            for extension in EXTENSIONS {
                 let path = root
                     .join(theme)
                     .join(&directory.name)
@@ -173,7 +199,7 @@ impl Resolver {
 fn supported(path: &Path) -> bool {
     matches!(
         path.extension().and_then(|s| s.to_str()),
-        Some("png" | "svg")
+        Some(extension) if EXTENSIONS.contains(&extension)
     )
 }
 fn valid_theme(name: &str) -> bool {
@@ -321,8 +347,14 @@ mod tests {
         assert_eq!(r.lookup("app", (32, 2)), Some(scaled));
         assert_eq!(r.lookup("app", (58, 1)), Some(big));
         assert_eq!(r.lookup("parent", (58, 1)), Some(parent));
+        let old = put(&r.roots[1].clone(), "Parent/apps/old.xpm");
+        assert_eq!(r.lookup("old", (58, 1)), Some(old));
+        let folders = r.folders();
+        for folder in ["Test", "Test/scale", "Parent/apps", "hicolor", ""] {
+            assert!(folders.contains(&r.roots[1].join(folder)), "{folder}");
+        }
         assert!(r.lookup("../secret", (58, 1)).is_none());
-        assert!(r.lookup("/tmp/icon.xpm", (58, 1)).is_none());
+        assert!(r.lookup("/tmp/icon.gif", (58, 1)).is_none());
         assert!(!valid_directory("../apps"));
         assert!(!valid_directory("/apps"));
     }

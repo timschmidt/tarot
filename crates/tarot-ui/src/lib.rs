@@ -146,6 +146,7 @@ pub fn show_with_native_fullscreen(
         }
     }
     native_icons::prune(ctx, model);
+    native_icons::refresh(model, &mut commands);
     let favorite_frame = favorite_drag::begin(ctx, model, layout);
     let paging_frame = launcher_paging::begin(
         ctx,

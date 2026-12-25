@@ -4,7 +4,7 @@ pub(crate) mod android;
 pub mod autostart;
 mod exec;
 pub(crate) mod uri;
-mod watch;
+pub(crate) mod watch;
 
 use anyhow::{Context, Result, anyhow};
 use freedesktop_desktop_entry as desktop;

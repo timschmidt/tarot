@@ -313,6 +313,14 @@ impl ShellModel {
     /// Search results built from the old catalog are discarded.
     pub fn set_applications(&mut self, applications: Vec<Application>) {
         if self.applications != applications {
+            for old in &self.applications {
+                let new = applications.iter().find(|new| new.id == old.id);
+                let icon = new.and_then(|new| new.icon.as_ref());
+                if icon != old.icon.as_ref() {
+                    let usable = icon.is_some_and(|s| !s.is_empty() && s.len() <= 4096);
+                    self.icons.changed(&old.id, usable);
+                }
+            }
             self.applications = applications;
             self.search.invalidate();
         }
