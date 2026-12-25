@@ -248,6 +248,7 @@ fn draw(
         || state.sleep.gate.barrier.is_some()
         || state.idle.barrier().is_some()
         || snapshot_due
+        || state.picture_due()
         || matches!(
             state.protection.gate.phase,
             tarot_core::session::LockPhase::Preparing | tarot_core::session::LockPhase::Awaiting
@@ -265,6 +266,7 @@ fn draw(
     }
     audit_lock_blank(state, shell, size)?;
     capture_framebuffer(state, shell, size, true);
+    state.take_picture(shell, size, output.current_transform());
     drop(framebuffer);
     if rendered {
         let sleep_barrier = state.sleep.gate.barrier;

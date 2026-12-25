@@ -19,6 +19,8 @@ pub(crate) struct TextInput {
     instances: Vec<Instance>,
     focus: Option<WlSurface>,
     active_text_input_id: Option<ObjectId>,
+    /// What the active text input last said about its content.
+    content_type: Option<(ContentHint, ContentPurpose)>,
 }
 
 impl TextInput {
@@ -92,6 +94,13 @@ impl TextInputHandle {
         }
     }
 
+    /// The applied content hints and purpose of the active text input, if it sent any.
+    pub fn active_content_type(&self) -> Option<(ContentHint, ContentPurpose)> {
+        let inner = self.inner.lock().unwrap();
+        inner.active_text_input_id.as_ref()?;
+        inner.content_type
+    }
+
     /// Return the currently focused surface.
     pub fn focus(&self) -> Option<WlSurface> {
         self.inner.lock().unwrap().focus.clone()
@@ -110,6 +119,7 @@ impl TextInputHandle {
         let mut inner = self.inner.lock().unwrap();
         // Leaving clears the active text input.
         inner.active_text_input_id = None;
+        inner.content_type = None;
         // NOTE: we implement it in a symmetrical way with `enter`.
         inner.with_focused_client_all_text_inputs(|text_input, focus, _| {
             text_input.leave(focus);
@@ -290,6 +300,8 @@ where
                 match new_state.enable {
                     Some(true) => {
                         *active_text_input_id = Some(resource.id());
+                        // Enabling resets the content type if it is not sent anew.
+                        guard.content_type = new_state.content_type;
                         // Drop the guard before calling to other subsystem.
                         drop(guard);
                         debug!(target: "smithay::wayland::text_input::metadata",
@@ -299,6 +311,7 @@ where
                     }
                     Some(false) => {
                         *active_text_input_id = None;
+                        guard.content_type = None;
                         // Drop the guard before calling to other subsystem.
                         drop(guard);
                         debug!(target: "smithay::wayland::text_input::metadata",
@@ -313,6 +326,9 @@ where
                             return;
                         }
 
+                        if new_state.content_type.is_some() {
+                            guard.content_type = new_state.content_type;
+                        }
                         // Drop the guard before calling to other subsystems later on.
                         drop(guard);
                     }
