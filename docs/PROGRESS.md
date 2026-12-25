@@ -2,7 +2,7 @@
 
 This page holds the detailed revision history and feature notes that used to
 live in the repository README. The [implementation status](IMPLEMENTATION_STATUS.md)
-remains the authoritative evidence record, and the [development plan](DEVELOPMENT_PLAN.md)
+holds the evidence up to October 30, 2026, and the [development plan](DEVELOPMENT_PLAN.md)
 defines the complete scope. Newer entries come first.
 
 ## Revision history

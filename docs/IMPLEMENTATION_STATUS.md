@@ -1,6 +1,9 @@
 # Tarot implementation status
 
-Updated October 30, 2026 in Detroit. The active objective is the complete development plan. No full milestone is claimed complete yet.
+This is the evidence recorded up to October 30, 2026, on the PinePhone Pro. For the present state
+see [where the plan stands](DEVELOPMENT_PLAN.md#where-the-plan-stands), and for later work the
+[progress notes](PROGRESS.md) and the [Jelly Star page](JELLY_STAR.md). No full milestone is
+claimed complete yet.
 
 The newly supplied Fx0 Gold packet is retained as reference. The owner's deferred
 [M7 extension](DEVELOPMENT_PLAN.md#m7-deferred-extension-gold-theme-and-additional-devices)

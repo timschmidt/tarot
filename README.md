@@ -38,10 +38,12 @@ intended look, including screens that are not built yet.
   up to close, drag one card onto another to stack it, and rearrange or
   separate them again. Switching never relaunches an app.
 - **Launcher and Just Type.** Named launcher pages, a Quick Launch dock you
-  can edit, and search over apps, settings and notifications, with web and
-  URI handoff.
+  can edit, and search over apps, settings, notifications, people and
+  messages, with web and URI handoff.
 - **Real Linux apps.** GTK 3/4, Qt, the foot terminal, Firefox and egui apps
-  run with their dialogs, popups, fullscreen modes and clipboard. A
+  run with their dialogs, popups, fullscreen modes, clipboard and
+  [drag and drop](docs/DRAG_AND_DROP.md). [X11 programs](docs/X11_APPS.md) run too,
+  and [Flatpak apps](docs/PORTALS.md) can ask for files, pictures and permissions. A
   [compatibility record](docs/APPLICATION_COMPATIBILITY.md) tracks what has
   been tested.
 - **Tarot's own on-screen keyboard.** A trusted Rust keyboard types into apps,
@@ -57,7 +59,11 @@ intended look, including screens that are not built yet.
   play/pause and track controls for any MPRIS media player.
 - **System controls.** Wi-Fi with password entry, audio output, input and
   device modes, brightness, battery, Bluetooth pairing, vibration profiles,
-  hardware buttons and rotation.
+  hardware buttons, airplane mode and rotation.
+- **Four themes and three text sizes.** Nocturne, Gold, Heritage and Vellum
+  ([themes](docs/THEMES.md)), which other apps can follow.
+- **Accessibility.** The shell and Tarot's apps describe themselves to
+  [screen readers](docs/ACCESSIBILITY.md).
 - **Security.** The screen locks before anything is shown, unlocking uses the
   real system password (PAM), and Tarot has its own Polkit authentication
   agent. Locked content can't be captured or reached by input.
@@ -65,7 +71,8 @@ intended look, including screens that are not built yet.
   opt-in automatic sleep after the screen turns off, and a choice to boot
   straight into a locked Tarot or show the login screen.
 
-Everything above has been exercised on the phone itself. Each feature's tests,
+Most of this has been exercised on a phone; what has only run on a computer is
+marked in the [plan](docs/DEVELOPMENT_PLAN.md#where-the-plan-stands). Each feature's tests,
 evidence and known limits are recorded in
 [implementation status](docs/IMPLEMENTATION_STATUS.md) and
 [progress notes](docs/PROGRESS.md).
@@ -124,11 +131,11 @@ protocols.
 | Milestone | Focus |
 | --- | --- |
 | M0–M3 | Feasibility, interaction model, native app windows, and a recoverable phone session (largely in place; evidence gaps remain) |
-| **M4** | **Shell alpha: services, keyboard, locking and power (in progress)** |
-| M5 | Phone, Messages and Contacts apps with real calls and SMS |
-| M6 | Beta: performance, accessibility, compatibility and endurance |
+| M4 | Shell alpha: services, keyboard, locking and power (built; the full acceptance run remains) |
+| **M5** | **Phone, Messages and Contacts (built; calls and texts with a real person remain)** |
+| **M6** | **Beta: performance, accessibility, compatibility and endurance (built; long runs on a phone remain)** |
 | M6A | Android apps as Tarot cards, [moving from Waydroid to Lepton](docs/LEPTON.md) |
-| M7 | Gold theme, LG Fx0 support and a reusable device layer (started with the Jelly Star) |
+| M7 | Themes and a reusable device layer (built), LG Fx0 support |
 | M8 | HP Pre3 |
 
 The [development plan](docs/DEVELOPMENT_PLAN.md) defines each milestone's full
@@ -143,6 +150,8 @@ scope and acceptance criteria.
 - [Design application](docs/DESIGN_APPLICATION.md): how the Nocturne packet maps to the implementation
 - [Building](docs/BUILDING.md), [packaging](docs/PACKAGING.md) and [testing](docs/TESTING.md)
 - [Tarot's apps](docs/APPS.md): Phone, Messages, Camera, Music and the rest
+- [Themes](docs/THEMES.md) and [device profiles](docs/DEVICES.md)
+- [Releases and reliability](docs/RELEASE.md): repeatable packages, upgrades, crashes and reports
 - [Jelly Star](docs/JELLY_STAR.md): setup and status on the second phone
 - [Device baseline](docs/DEVICE_BASELINE.md) and [research notes](docs/RESEARCH.md)
 
