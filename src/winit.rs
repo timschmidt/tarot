@@ -574,6 +574,25 @@ fn uncovered_scene(
                     scene.push(SceneElement::Card(element));
                 }
             }
+            // An X11 dialog has no edge of its own, and would run into its owner.
+            if id != owner
+                && visual.rotation == 0.0
+                && window
+                    .toplevel()
+                    .is_some_and(|top| state.is_x11(top.wl_surface()))
+                && let Some(shadow) = shell
+                    .cards
+                    .shadow(
+                        crate::xwayland::dialog_edge(id, native_rect, visual, window.geometry()),
+                        geometry.target,
+                        scale,
+                    )
+                    .and_then(|element| {
+                        CropRenderElement::from_element(element, scale, card_target)
+                    })
+            {
+                scene.push(SceneElement::Shadow(shadow));
+            }
             if id == owner
                 && fullscreen
                 && let Some(fill) = shell

@@ -49,6 +49,7 @@ pub struct Compositor {
     pub start_time: std::time::Instant,
     pub socket_name: OsString,
     pub display_handle: DisplayHandle,
+    pub xwayland: crate::xwayland::State,
 
     pub space: Space<Window>,
     pub families: crate::families::Families,
@@ -211,6 +212,7 @@ impl Compositor {
         });
         let popups = PopupManager::default();
         smithay::wayland::idle_inhibit::IdleInhibitManagerState::new::<Self>(&dh);
+        crate::xwayland::decorations(&dh);
 
         // A seat is a group of keyboards, pointer and touch devices.
         // A seat typically has a pointer and maintains a keyboard focus and a pointer focus.
@@ -243,6 +245,7 @@ impl Compositor {
             app_menus,
             start_time,
             display_handle: dh,
+            xwayland: Default::default(),
 
             space,
             families: Default::default(),
@@ -369,11 +372,13 @@ impl Compositor {
                         None
                     }
                 };
+                let x11 = state.state.xwayland.is_satellite(&client_stream);
                 if let Err(error) = state.display_handle.insert_client(
                     client_stream,
                     Arc::new(ClientState {
                         peer_process,
                         export_authority: Some(Default::default()),
+                        x11,
                         ..Default::default()
                     }),
                 ) {
@@ -1089,6 +1094,8 @@ pub struct ClientState {
     pub peer_process: Option<Arc<tarot::process_identity::Process>>,
     pub export_authority: Option<tarot::native_menu::transport::Authority>,
     pub trusted_input_method: bool,
+    /// The satellite that shows X11 windows; its surfaces are X11 programs'.
+    pub x11: bool,
     pub locker: Option<Arc<crate::lock::Permission>>,
 }
 
