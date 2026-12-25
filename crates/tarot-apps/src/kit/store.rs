@@ -102,6 +102,7 @@ impl Store {
 
 /// Replace a file at once: after a crash it is the old one or the new one.
 pub fn write_whole(path: &Path, contents: &[u8]) -> Result<()> {
+    remove_leftovers(path);
     let mut part = path.as_os_str().to_owned();
     part.push(format!(".{}", std::process::id()));
     let part = PathBuf::from(part);
@@ -120,6 +121,26 @@ pub fn write_whole(path: &Path, contents: &[u8]) -> Result<()> {
         let _ = fs::remove_file(&part);
     }
     written.with_context(|| format!("Cannot write {}", path.display()))
+}
+
+/// Half-written files of programs that were stopped in `write_whole`.
+fn remove_leftovers(path: &Path) {
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str()))
+    else {
+        return;
+    };
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let file = entry.file_name();
+        let writer = file.to_str().and_then(|file| {
+            file.strip_prefix(name)?
+                .strip_prefix('.')?
+                .parse::<u32>()
+                .ok()
+        });
+        if writer.is_some_and(|pid| !Path::new(&format!("/proc/{pid}")).exists()) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Any text as a file name that every system takes.

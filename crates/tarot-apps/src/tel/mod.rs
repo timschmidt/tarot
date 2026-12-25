@@ -1,4 +1,6 @@
 //! Calls, texts and the people they are with.
+#[cfg(test)]
+mod crash_tests;
 pub mod journal;
 pub mod line;
 

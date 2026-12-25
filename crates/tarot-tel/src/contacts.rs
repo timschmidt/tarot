@@ -287,6 +287,13 @@ impl Book {
         let files = fs::read_dir(&folder).into_iter().flatten().flatten();
         for entry in files.take(20_000) {
             let name = entry.file_name().to_string_lossy().into_owned();
+            // Half-written by a program that was stopped in `write_whole`.
+            let writer = name.rsplit_once(".part").map(|(_, pid)| pid.parse::<u32>());
+            if let Some(Ok(pid)) = writer
+                && !Path::new(&format!("/proc/{pid}")).exists()
+            {
+                let _ = fs::remove_file(entry.path());
+            }
             let small = entry.metadata().is_ok_and(|about| about.len() < 2 << 20);
             if name.to_lowercase().ends_with(".vcf") && small {
                 people.extend(people_of(&folder, &name));

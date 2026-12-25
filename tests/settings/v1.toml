@@ -1,0 +1,5 @@
+version = 1
+
+[notifications]
+dnd = true
+hide_previews = true

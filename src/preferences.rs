@@ -1,5 +1,8 @@
 //! Versioned shell preferences. All file access happens on a service worker.
+mod salvage;
 mod service;
+#[cfg(test)]
+mod upgrade_tests;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 pub use service::{Handle, Server, start};
@@ -86,11 +89,11 @@ impl Store {
                 saved: true,
                 writable: true,
             },
-            Err(error) => Self {
+            Err(Unusable { reason, understood }) => Self {
                 path,
-                current: Preferences::default(),
+                current: understood,
                 error: Some(format!(
-                    "Cannot load shell settings: {error}. Original file preserved."
+                    "Cannot load shell settings: {reason}. Original file preserved."
                 )),
                 saved: false,
                 writable: false,
@@ -118,7 +121,31 @@ impl Store {
     }
 }
 
-fn read(path: &Path) -> Result<Option<Preferences>> {
+/// A file that must not be replaced, and what can be used of it meanwhile.
+struct Unusable {
+    reason: anyhow::Error,
+    understood: Preferences,
+}
+impl<E: Into<anyhow::Error>> From<E> for Unusable {
+    fn from(reason: E) -> Self {
+        Self {
+            reason: reason.into(),
+            understood: Preferences::default(),
+        }
+    }
+}
+
+fn read(path: &Path) -> Result<Option<Preferences>, Unusable> {
+    let Some(text) = read_text(path)? else {
+        return Ok(None);
+    };
+    parse(&text).map(Some).map_err(|reason| Unusable {
+        reason,
+        understood: salvage::understood(&text),
+    })
+}
+
+fn read_text(path: &Path) -> Result<Option<String>> {
     let file = match OpenOptions::new()
         .read(true)
         .custom_flags(
@@ -141,7 +168,11 @@ fn read(path: &Path) -> Result<Option<Preferences>> {
         .read_to_string(&mut text)
         .context("reading settings")?;
     ensure!(text.len() as u64 <= MAX_BYTES, "settings exceed size limit");
-    let mut preferences: Preferences = toml::from_str(&text)
+    Ok(Some(text))
+}
+
+fn parse(text: &str) -> Result<Preferences> {
+    let mut preferences: Preferences = toml::from_str(text)
         .map_err(|_| anyhow::anyhow!("invalid or unsupported settings schema"))?;
     ensure!(
         (1..=7).contains(&preferences.version),
@@ -149,7 +180,7 @@ fn read(path: &Path) -> Result<Option<Preferences>> {
     );
     if preferences.version < 7 {
         // Old schemas must not smuggle a later section into a migration.
-        let old: toml::Value = toml::from_str(&text)?;
+        let old: toml::Value = toml::from_str(text)?;
         ensure!(
             old.get("android").is_none()
                 && (preferences.version >= 6
@@ -165,6 +196,11 @@ fn read(path: &Path) -> Result<Option<Preferences>> {
         );
         preferences.version = 7;
     }
+    check(&preferences)?;
+    Ok(preferences)
+}
+
+fn check(preferences: &Preferences) -> Result<()> {
     ensure!(preferences.display.idle.valid(), "invalid display timeouts");
     ensure!(preferences.display.sleep.valid(), "invalid sleep settings");
     ensure!(
@@ -175,7 +211,7 @@ fn read(path: &Path) -> Result<Option<Preferences>> {
         preferences.launcher.as_ref().is_none_or(|p| p.valid()),
         "invalid Launcher pages"
     );
-    Ok(Some(preferences))
+    Ok(())
 }
 
 fn write(path: &Path, preferences: &Preferences) -> Result<()> {
