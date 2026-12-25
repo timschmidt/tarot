@@ -25,15 +25,23 @@ fn text(ui: &mut egui::Ui, text: impl Into<RichText>) {
 fn icon(ui: &mut egui::Ui, model: &ShellModel, app: &str, rect: Rect, commands: &mut Vec<Command>) {
     let id = format!("{app}.desktop");
     native_icons::request(model, &id, commands);
-    if !native_icons::paint(ui.ctx(), ui.painter(), model, &id, rect, Color32::WHITE) {
-        ui.painter().rect_filled(rect, 8.0, theme::CONTROL);
+    if !native_icons::paint(
+        ui.ctx(),
+        ui.painter(),
+        model,
+        &id,
+        rect,
+        // The icon's own colours.
+        Color32::WHITE,
+    ) {
+        ui.painter().rect_filled(rect, 8.0, theme::roles().control);
         let letter = model.app_name(app).chars().next().unwrap_or('?');
         ui.painter().text(
             rect.center(),
             Align2::CENTER_CENTER,
             letter.to_uppercase(),
             FontId::proportional(rect.height() * 0.5),
-            theme::TEXT,
+            theme::roles().text,
         );
     }
 }
@@ -54,7 +62,7 @@ fn asker(ui: &mut egui::Ui, model: &ShellModel, asked: &Question, commands: &mut
             text(ui, RichText::new(&model.portal.name).size(18.0).strong());
             if model.portal.name != asked.app_id {
                 let id = RichText::new(&asked.app_id).size(13.0);
-                text(ui, id.color(theme::SECONDARY));
+                text(ui, id.color(theme::roles().secondary));
             }
         });
     });
@@ -95,7 +103,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
                     "The picture shows everything on the screen once this panel is closed. It is \
                      saved in Pictures and given to the app.",
                 );
-                text(ui, detail.size(14.0).color(theme::SECONDARY));
+                text(ui, detail.size(14.0).color(theme::roles().secondary));
                 ui.add_space(6.0);
                 ui.add_enabled_ui(ready, |ui| {
                     if answer(ui, "Take the picture") {
@@ -117,7 +125,12 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
                 text(ui, RichText::new(title).size(17.0));
                 for detail in [subtitle, body] {
                     if !detail.is_empty() {
-                        text(ui, RichText::new(detail).size(14.0).color(theme::SECONDARY));
+                        text(
+                            ui,
+                            RichText::new(detail)
+                                .size(14.0)
+                                .color(theme::roles().secondary),
+                        );
                     }
                 }
                 ui.add_space(6.0);

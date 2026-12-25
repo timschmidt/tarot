@@ -42,7 +42,8 @@ Two doors are guarded.
 The limit: a program *outside* a sandbox runs as the person. It could start the real frontend
 with a changed environment, and it can read the home folder without asking. The app names in
 questions can be relied on for sandboxed apps only. There is no screen capture protocol for
-Wayland clients, so even such a program gets no picture without the question.
+Wayland clients, so even such a program gets no picture without the question. X11 programs can
+see each other, as on any X server, but not the rest of the screen.
 
 ## Questions
 

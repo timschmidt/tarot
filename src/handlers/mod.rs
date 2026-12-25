@@ -19,9 +19,9 @@ use smithay::wayland::fractional_scale::{FractionalScaleHandler, with_fractional
 use smithay::wayland::output::OutputHandler;
 use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::selection::data_device::{
-    ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
-    set_data_device_focus,
+    DataDeviceHandler, DataDeviceState, ServerDndGrabHandler, set_data_device_focus,
 };
+use smithay::wayland::selection::primary_selection::set_primary_focus;
 use smithay::{
     delegate_data_device, delegate_fractional_scale, delegate_output, delegate_seat,
     delegate_viewporter,
@@ -69,6 +69,7 @@ impl SeatHandler for Compositor {
         } else {
             focused.and_then(|s| dh.get_client(s.id()).ok())
         };
+        set_primary_focus(dh, seat, client.clone());
         set_data_device_focus(dh, seat, client);
     }
 }
@@ -92,7 +93,6 @@ impl DataDeviceHandler for Compositor {
     }
 }
 
-impl ClientDndGrabHandler for Compositor {}
 impl ServerDndGrabHandler for Compositor {}
 
 delegate_data_device!(Compositor);
@@ -101,5 +101,13 @@ delegate_data_device!(Compositor);
 // Wl Output & Xdg Output
 //
 
-impl OutputHandler for Compositor {}
+impl OutputHandler for Compositor {
+    fn output_bound(
+        &mut self,
+        _: smithay::output::Output,
+        output: smithay::reexports::wayland_server::protocol::wl_output::WlOutput,
+    ) {
+        self.x11_output_bound(&output);
+    }
+}
 delegate_output!(Compositor);

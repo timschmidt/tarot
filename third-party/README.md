@@ -72,6 +72,22 @@ change key submission timing or resolve the separate Firefox held-key failure.
 
 [smithay-text-input-content-type.patch](smithay-text-input-content-type.patch) keeps the content hint and purpose that the focused text field last committed, and gives them to the compositor with `active_content_type`. Tarot takes no screenshot while a password or PIN field is typed into. What is sent to clients and input methods is unchanged. The patch retains Smithay's MIT license and applies on top of the two text-input patches above.
 
+## Drag and drop
+
+[smithay-drag-and-drop.patch](smithay-drag-and-drop.patch) is a local MIT-licensed change to
+`wayland/selection/data_device`. It applies after the session-protection patch, which touches
+the same files. Smithay leaves the end of a drag to whoever ends the grab, and assumes that
+a surface is shown at its own size.
+
+- `ClientDndGrabHandler` gains two methods with defaults that keep the old behaviour.
+  `allow_drop` says whether the end of a grab is a drop; without it a cancelled touch
+  dropped the item. `position_in_surface` maps a place on the screen into a scaled window.
+- A client may start a drag only with a touch or click on one of its own surfaces.
+- A target that dies, or destroys its offer, after the drop but before `finish` makes the
+  source hear `cancelled`, once.
+- The client that got the touch down also gets the touch up or cancel. GTK 4 otherwise kept
+  waiting for the finger and ignored the next tap.
+
 ## Native icon renderer
 
 Native application icons use locked resvg/usvg 0.48.1 and tiny-skia 0.12.0 with Rust text shaping and the bundled Lato font. System font discovery, memory mapped fonts, SVGZ and resvg's optional raster-image decoders are disabled. Tarot explicitly rejects imported SVG images, including data URLs. PNG uses the existing bounded Rust decoder. [Native icon dependency notices](native-icons-NOTICES.txt) preserve the introduced packages' upstream license text and are installed in the APK; complete locked dependency sources and license options remain in the vendored source archive.

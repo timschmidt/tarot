@@ -61,6 +61,9 @@ impl Compositor {
         if self.recovery_visible() && self.process_recovery_pointer_touch(&event) {
             return;
         }
+        if self.drag_input(&event) {
+            return;
+        }
         match event {
             InputEvent::DeviceRemoved { device }
                 if device.has_capability(DeviceCapability::Touch) =>
@@ -550,6 +553,10 @@ impl Compositor {
             tarot_ui::cancel_pointer_input(&mut self.protection.recovery_events);
         }
         self.dismiss_popup_grab();
+        if self.drag.carrying() {
+            return;
+        }
+        self.cancel_drag();
         if self.touches.has_shell() || self.pointer_shell_owned == Some(true) {
             self.cancel_shell_pointer();
         }

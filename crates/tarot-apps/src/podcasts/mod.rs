@@ -437,7 +437,11 @@ impl Podcasts {
             if !show.feed.about.is_empty() {
                 kit::inset(ui, |ui| {
                     let about: String = show.feed.about.chars().take(400).collect();
-                    ui.label(egui::RichText::new(about).size(14.5).color(kit::MUTED));
+                    ui.label(
+                        egui::RichText::new(about)
+                            .size(14.5)
+                            .color(kit::roles().page_muted),
+                    );
                 });
             }
             kit::section(ui, "Episodes");
@@ -486,7 +490,7 @@ impl Podcasts {
                 ui.label(
                     egui::RichText::new(about.join(" · "))
                         .size(14.0)
-                        .color(kit::MUTED),
+                        .color(kit::roles().page_muted),
                 );
                 let play = match heard.position > 0.0 {
                     true => format!("Continue at {}", kit::clock(heard.position)),
@@ -535,7 +539,7 @@ impl Podcasts {
 
     fn add_page(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("find")
-            .frame(egui::Frame::NONE.fill(kit::PAGE))
+            .frame(egui::Frame::NONE.fill(kit::roles().page))
             .show(ctx, |ui| {
                 kit::inset(ui, |ui| {
                     let field = kit::field(
@@ -580,7 +584,11 @@ impl Podcasts {
                 None => {
                     kit::inset(ui, |ui| {
                         let text = "Searching asks Apple’s public podcast directory.";
-                        ui.label(egui::RichText::new(text).size(14.0).color(kit::MUTED));
+                        ui.label(
+                            egui::RichText::new(text)
+                                .size(14.0)
+                                .color(kit::roles().page_muted),
+                        );
                     });
                 }
             });

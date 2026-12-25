@@ -52,8 +52,8 @@ class X11Input:
             raise AssertionError('Do not begin synthetic input while button 1 is already held')
 
     def key(self, character):
-        """Press and release the key of an unshifted ASCII character, Down or Return."""
-        named = {'Down': 0xff54, 'Return': 0xff0d}
+        """Press and release the key of an unshifted ASCII character, Down, Return or Escape."""
+        named = {'Down': 0xff54, 'Return': 0xff0d, 'Escape': 0xff1b}
         code = self.x.XKeysymToKeycode(self.display, named.get(character) or ord(character))
         assert code, f'No key for {character!r}'
         for down in (1, 0):
@@ -147,21 +147,21 @@ class X11Input:
         assert self.x.XQueryPointer(self.display, self.root, c.byref(root), c.byref(child), c.byref(ax), c.byref(ay), c.byref(wx), c.byref(wy), c.byref(mask))
         return {'expected_root': expected, 'actual_root': (ax.value, ay.value), 'root_child': child.value, 'test_window': self.window, 'frame_window':ancestor, 'focus': self.focus()[0]}
 
-    def button(self, pressed):
+    def button(self, pressed, which=1):
         if pressed:
             assert not self.held
             assert self.focus()[0] == self.window, 'Stop replay if another window takes focus'
             assert self.pointer()['root_child'] == self.frame_window, 'Stop replay if the pointer is over another window'
         else:
             assert self.held, 'Never release a button this helper did not press'
-        assert self.xtest.XTestFakeButtonEvent(self.display, 1, int(pressed), 0)
-        self.held = pressed
+        assert self.xtest.XTestFakeButtonEvent(self.display, which, int(pressed), 0)
+        self.held = pressed and which
         self.x.XSync(self.display, 0)
 
     def close(self):
         if self.held:
             # A focus change must never leave our synthetic drag/button stuck.
-            self.xtest.XTestFakeButtonEvent(self.display, 1, 0, 0)
+            self.xtest.XTestFakeButtonEvent(self.display, self.held, 0, 0)
             self.held = False
             self.x.XSync(self.display, 0)
         if self.window and self.focus()[0] == self.window and self.pointer()['root_child'] == self.frame_window:

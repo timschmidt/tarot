@@ -118,6 +118,7 @@ where
 {
     fn update_focus<F: WaylandFocus>(
         &mut self,
+        data: &D,
         focus: Option<(F, Point<f64, Logical>)>,
         location: Point<f64, Logical>,
         serial: Serial,
@@ -156,7 +157,9 @@ where
                 Ok(c) => c,
                 Err(_) => return,
             };
-            let (x, y) = (location - *surface_location).into();
+            let (x, y) = data
+                .position_in_surface(&surface, location - *surface_location)
+                .into();
             if self.current_focus.is_none() {
                 // We entered a new surface, send the data offer if appropriate
                 if let Some(ref source) = self.data_source {
@@ -226,6 +229,7 @@ where
 
     fn drop(&mut self, data: &mut D) {
         // the user dropped, proceed to the drop
+        let allowed = ClientDndGrabHandler::allow_drop(data);
         let seat_data = self
             .seat
             .user_data()
@@ -234,7 +238,7 @@ where
             .borrow_mut();
         let validated = if let Some(ref data) = self.offer_data {
             let data = data.lock().unwrap();
-            data.accepted && (!data.chosen_action.is_empty())
+            allowed && data.accepted && (!data.chosen_action.is_empty())
         } else {
             false
         };
@@ -294,7 +298,7 @@ where
         // While the grab is active, no client has pointer focus
         handle.motion(data, None, event);
 
-        self.update_focus(focus, event.location, event.serial, event.time);
+        self.update_focus(data, focus, event.location, event.serial, event.time);
     }
 
     fn relative_motion(
@@ -427,18 +431,20 @@ where
         data: &mut D,
         handle: &mut crate::input::touch::TouchInnerHandle<'_, D>,
         event: &crate::input::touch::UpEvent,
-        _seq: crate::utils::Serial,
+        seq: crate::utils::Serial,
     ) {
         if event.slot != self.start_data().slot {
             return;
         }
 
         handle.unset_grab(self, data);
+        // The client that got the touch must learn of its end, or it waits for it forever.
+        handle.up(data, event, seq);
     }
 
     fn motion(
         &mut self,
-        _data: &mut D,
+        data: &mut D,
         _handle: &mut crate::input::touch::TouchInnerHandle<'_, D>,
         focus: Option<(<D as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
         event: &crate::input::touch::MotionEvent,
@@ -448,7 +454,7 @@ where
             return;
         }
 
-        self.update_focus(focus, event.location, SERIAL_COUNTER.next_serial(), event.time);
+        self.update_focus(data, focus, event.location, SERIAL_COUNTER.next_serial(), event.time);
     }
 
     fn frame(
@@ -463,10 +469,10 @@ where
         &mut self,
         data: &mut D,
         handle: &mut crate::input::touch::TouchInnerHandle<'_, D>,
-        _seq: crate::utils::Serial,
+        seq: crate::utils::Serial,
     ) {
-        // TODO: should we cancel something here?
         handle.unset_grab(self, data);
+        handle.cancel(data, seq);
     }
 
     fn shape(
@@ -541,6 +547,16 @@ where
         _client_id: ClientId,
         _object_id: ObjectId,
     ) {
+        // A target that dies between the drop and its finish leaves the source waiting.
+        cancel_unfinished(&self.source, &mut self.offer_data.lock().unwrap());
+    }
+}
+
+fn cancel_unfinished(source: &WlDataSource, data: &mut OfferData) {
+    if source.version() >= 3 && data.dropped && !data.finished {
+        source.cancelled();
+        data.active = false;
+        data.finished = true;
     }
 }
 
@@ -575,9 +591,7 @@ where
             }
         }
         Request::Destroy => {
-            if source.version() >= 3 && data.dropped && !data.finished {
-                source.cancelled();
-            }
+            cancel_unfinished(source, &mut data);
         }
         Request::Finish => {
             if !data.active {

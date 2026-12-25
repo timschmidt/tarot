@@ -483,7 +483,7 @@ impl Chooser {
                 let modal = egui::Modal::new("new-folder".into())
                     .frame(
                         egui::Frame::NONE
-                            .fill(kit::PAGE)
+                            .fill(kit::roles().page)
                             .corner_radius(12)
                             .inner_margin(16),
                     )

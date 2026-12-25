@@ -85,7 +85,7 @@ pub(crate) fn show(
             Align2::LEFT_CENTER,
             "Quick Launch",
             FontId::proportional(22.0),
-            Color32::WHITE,
+            crate::theme::roles().bright,
         );
         if ui
             .put(
@@ -122,7 +122,7 @@ pub(crate) fn show(
             } else {
                 22.0
             }),
-            Color32::WHITE,
+            crate::theme::roles().bright,
         );
         let mut text = rename.text.clone();
         let id = text_id(model);
@@ -215,7 +215,12 @@ pub(crate) fn show(
         };
         ui.put(
             Rect::from_min_size(Pos2::new(56.0, 40.0), Vec2::new(layout.width - 112.0, 48.0)),
-            egui::Label::new(egui::RichText::new(name).size(22.0).color(Color32::WHITE)).truncate(),
+            egui::Label::new(
+                egui::RichText::new(name)
+                    .size(22.0)
+                    .color(crate::theme::roles().bright),
+            )
+            .truncate(),
         );
         if !search && drag.is_none() {
             for (delta, x, label) in [
@@ -236,9 +241,9 @@ pub(crate) fn show(
                     )
                     .frame(false)
                     .color(if enabled {
-                        Color32::WHITE
+                        crate::theme::roles().bright
                     } else {
-                        crate::theme::DISABLED
+                        crate::theme::roles().disabled
                     }),
                 );
                 response.widget_info(|| {
@@ -364,7 +369,11 @@ pub(crate) fn show(
             Pos2::new(20.0, bottom - 54.0),
             Vec2::new(layout.width - 40.0, 50.0),
         );
-        painter.rect_filled(r, 8.0, Color32::from_black_alpha(180));
+        painter.rect_filled(
+            r,
+            8.0,
+            crate::theme::alpha(crate::theme::roles().scrim, 180),
+        );
         ui.put(
             Rect::from_min_max(r.min + Vec2::splat(8.0), r.max - Vec2::new(44.0, 4.0)),
             egui::Label::new(&feedback.message).wrap(),
@@ -461,9 +470,9 @@ fn grid(
                     favorite_drag::register(ui,tarot_core::favorite_drag::Source::Launcher(app.id.clone()),response.rect);
                     if !search {favorite_drag::register_page(ui,page,Some(index),response.rect.expand(4.0));}
                     if drag.is_some_and(|d|matches!(d.target,Some(tarot_core::favorite_drag::Target::Page{page:p,at}) if p==page && at==index)) {
-                        ui.painter().rect_stroke(response.rect.shrink(2.0),8.0,egui::Stroke::new(2.0_f32,theme::FOCUS),egui::StrokeKind::Inside);
+                        ui.painter().rect_stroke(response.rect.shrink(2.0),8.0,egui::Stroke::new(2.0_f32,theme::roles().focus),egui::StrokeKind::Inside);
                     }
-                    paint_application(ui,app,&response,model,AppStyle { compact, dragged: drag.is_some_and(|d|d.source.id()==app.id), label: Color32::WHITE },commands);
+                    paint_application(ui,app,&response,model,AppStyle { compact, dragged: drag.is_some_and(|d|d.source.id()==app.id), label: crate::theme::roles().bright },commands);
                     if response.clicked() {commands.push(Command::Launch(app.id.clone()));}
                     response.on_hover_text(app.unavailable.as_deref().unwrap_or(&app.description));
                     if index%3==2 {ui.end_row();}
@@ -480,7 +489,7 @@ fn grid(
                 at + Vec2::new(6.0, -4.0),
                 at + Vec2::new(0.0, 2.0),
             ],
-            crate::theme::SECONDARY,
+            crate::theme::roles().secondary,
             egui::Stroke::NONE,
         ));
     }
@@ -510,7 +519,7 @@ pub(crate) fn paint_application(
         response.rect.top() + if compact { 16.0 } else { 34.0 },
     );
     let tint = if app.unavailable.is_some() {
-        crate::theme::DISABLED
+        crate::theme::roles().disabled
     } else {
         Color32::WHITE.gamma_multiply(opacity)
     };
@@ -575,7 +584,7 @@ pub(crate) fn fallback_icon(
 ) {
     let hue = app.id.bytes().fold(0u8, u8::wrapping_add);
     let color = if app.unavailable.is_some() {
-        crate::theme::TRACK
+        crate::theme::roles().track
     } else {
         Color32::from_rgb(55 + hue % 80, 100 + hue % 90, 110 + hue % 75)
     };

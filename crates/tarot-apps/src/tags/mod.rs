@@ -2,7 +2,7 @@
 mod neard;
 
 use crate::kit::{self, App, Command, Glyph, Header, Identity, Row, Store, Tasks, Tone};
-use eframe::egui::{self, Color32, Sense, Vec2};
+use eframe::egui::{self, Sense, Vec2};
 use neard::{Heard, Record, Tag, Wish};
 use std::sync::mpsc::{Sender, channel};
 
@@ -128,11 +128,11 @@ impl Tags {
             let time = ui.input(|input| input.time) as f32;
             for ring in 0..3 {
                 let phase = (time * 0.6 + ring as f32 / 3.0).fract();
-                let color = kit::LINK.gamma_multiply(1.0 - phase);
+                let color = kit::roles().link.gamma_multiply(1.0 - phase);
                 ui.painter()
                     .circle_stroke(rect.center(), 20.0 + 55.0 * phase, (2.0, color));
             }
-            Glyph::Wave.paint(ui.painter(), rect.center(), 40.0, kit::LINK);
+            Glyph::Wave.paint(ui.painter(), rect.center(), 40.0, kit::roles().link);
             ui.ctx().request_repaint();
             ui.label(egui::RichText::new(text).size(17.0));
             ui.add_space(12.0);
@@ -249,7 +249,7 @@ impl App for Tags {
                     self.records(ui, &tag.records, 0);
                     if tag.read_only {
                         kit::inset(ui, |ui| {
-                            ui.colored_label(Color32::from_gray(90), "It cannot be written.")
+                            ui.colored_label(kit::roles().page_muted, "It cannot be written.")
                         });
                     }
                 }

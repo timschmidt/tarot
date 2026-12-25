@@ -191,7 +191,9 @@ fn run(
     } else {
         Builder::system()?
     };
-    let connection = builder.method_timeout(Duration::from_secs(2)).build()?;
+    // A claim returns with the first reading. The Jelly Star's sensor hub takes 1.6 s
+    // for the accelerometer and 3.2 s for the proximity sensor.
+    let connection = builder.method_timeout(Duration::from_secs(8)).build()?;
     *saved.lock().unwrap() = Some(connection.clone());
     if shared.stop.load(Ordering::Acquire) {
         return Ok(());

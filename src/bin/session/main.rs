@@ -253,6 +253,7 @@ fn compositor_arguments(
         profile.scale(panel.mode).to_string().into(),
         "--publish-session-environment".into(),
         "--autostart".into(),
+        "--xwayland".into(),
         "--notifications".into(),
         "--system-services".into(),
         "--sleep-coordination".into(),

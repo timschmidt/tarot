@@ -1,6 +1,6 @@
 //! The status menu shows observed state, with separate pending/error feedback.
 use crate::controls::Switch as _;
-use egui::{Color32, Vec2};
+use egui::Vec2;
 use tarot_core::{Command, Layout, ShellModel, SystemPage, power::UiAction};
 
 /// The accessible name of the status area that opens the device menu.
@@ -34,7 +34,7 @@ pub fn paint_status(painter: &egui::Painter, model: &ShellModel, right: f32, cen
         painter.rect_stroke(
             body,
             2.0,
-            egui::Stroke::new(1.4_f32, crate::theme::TEXT),
+            egui::Stroke::new(1.4_f32, crate::theme::roles().text),
             egui::StrokeKind::Inside,
         );
         painter.rect_filled(
@@ -43,17 +43,17 @@ pub fn paint_status(painter: &egui::Painter, model: &ShellModel, right: f32, cen
                 Vec2::new(2.0, 5.0),
             ),
             1.0,
-            crate::theme::TEXT,
+            crate::theme::roles().text,
         );
         if let Some(percent) = battery.percent {
             let fill = body.shrink(2.5);
             let width = fill.width() * f32::from(percent.min(100)) / 100.0;
             let color = if battery.state == tarot_core::power::ChargeState::Charging {
-                crate::theme::TEXT
+                crate::theme::roles().text
             } else if percent <= 15 {
-                Color32::from_rgb(203, 77, 64)
+                crate::theme::roles().battery_low
             } else {
-                Color32::from_rgb(112, 168, 73)
+                crate::theme::roles().battery
             };
             painter.rect_filled(
                 egui::Rect::from_min_size(fill.min, Vec2::new(width.max(1.0), fill.height())),
@@ -69,7 +69,7 @@ pub fn paint_status(painter: &egui::Painter, model: &ShellModel, right: f32, cen
             painter,
             egui::pos2(x - 8.0, center_y),
             Glyph::Airplane,
-            crate::theme::TEXT,
+            crate::theme::roles().text,
             0.62,
         );
         x -= 21.0;
@@ -79,7 +79,7 @@ pub fn paint_status(painter: &egui::Painter, model: &ShellModel, right: f32, cen
             painter,
             egui::pos2(x - 8.0, center_y - 1.0),
             Glyph::Wifi,
-            crate::theme::TEXT,
+            crate::theme::roles().text,
             0.62,
         );
     }
@@ -202,7 +202,7 @@ fn power_controls(
                 });
             }
             if let Some(error) = &battery.error {
-                ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+                ui.colored_label(crate::theme::roles().error, error);
             }
             ui.separator();
             let inhibition = &model.audio_inhibition;
@@ -217,9 +217,9 @@ fn power_controls(
                     "No active audio streams"
                 };
                 let status = egui::RichText::new(status).color(if inhibition.error.is_some() {
-                    crate::theme::ERROR_ON_DARK
+                    crate::theme::roles().error
                 } else {
-                    crate::theme::TEXT
+                    crate::theme::roles().text
                 });
                 // Keep the row and following controls stationary when a
                 // background stream starts/stops or a grant arrives/fails.
@@ -271,10 +271,10 @@ fn power_controls(
                 }
             });
             if let Some(error) = &brightness.error {
-                ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+                ui.colored_label(crate::theme::roles().error, error);
             }
             if let Some(error) = &brightness.action_error {
-                ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+                ui.colored_label(crate::theme::roles().error, error);
             }
             ui.separator();
             if ui
@@ -306,7 +306,7 @@ fn power_controls(
             if model.display.settings_available {
                 if model.display.settings_error.is_some() {
                     ui.colored_label(
-                        crate::theme::ERROR_ON_DARK,
+                        crate::theme::roles().error,
                         "Settings could not be saved. Changes apply until logout.",
                     );
                 } else if !model.display.settings_saved {
@@ -379,12 +379,12 @@ fn keep_ready(
             "Starts Android in the background after you log in, so Android apps \
              open quickly. Uses about 1.4 GB of memory.",
         )
-        .color(crate::theme::SECONDARY),
+        .color(crate::theme::roles().secondary),
     );
     if android.settings_available {
         if android.settings_error.is_some() {
             ui.colored_label(
-                crate::theme::ERROR_ON_DARK,
+                crate::theme::roles().error,
                 "Settings could not be saved. Changes apply until logout.",
             );
         } else if !android.settings_saved {
@@ -533,7 +533,7 @@ fn sleep_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Comm
             ui.label(note);
         }
         if let Some(error) = &policy.error {
-            ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+            ui.colored_label(crate::theme::roles().error, error);
         }
     }
     let status = if display.sleep_error {
@@ -584,6 +584,6 @@ fn boot_controls(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Comma
         ui.label("Waiting for administrator authentication…");
     }
     if let Some(error) = &boot.error {
-        ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+        ui.colored_label(crate::theme::roles().error, error);
     }
 }

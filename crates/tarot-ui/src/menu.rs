@@ -1,4 +1,5 @@
 //! Shared Nocturne material and anchored, bounded top-menu surfaces.
+use crate::theme::roles;
 use egui::{Color32, FontId, Id, Pos2, Rect, Sense, Stroke, Vec2};
 use tarot_core::{
     Command, Layout, ShellModel, SystemPage,
@@ -6,9 +7,6 @@ use tarot_core::{
 };
 pub(crate) mod glyph;
 use glyph::Glyph;
-
-pub const TEXT: Color32 = Color32::from_rgb(231, 236, 225);
-const SECONDARY: Color32 = Color32::from_rgb(182, 196, 173);
 
 fn background(rect: Rect) -> egui::Shape {
     let radius = 10.0_f32.min(rect.width() / 2.0).min(rect.height() / 2.0);
@@ -32,10 +30,13 @@ fn background(rect: Rect) -> egui::Shape {
     }
     let color = |y: f32| {
         let t = ((y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 1.0);
+        let [top, bottom] = roles().menu;
+        let mix =
+            |top: u8, bottom: u8| (f32::from(top) - (f32::from(top) - f32::from(bottom)) * t) as u8;
         Color32::from_rgb(
-            (72.0 - 34.0 * t) as u8,
-            (77.0 - 32.0 * t) as u8,
-            (76.0 - 30.0 * t) as u8,
+            mix(top.r(), bottom.r()),
+            mix(top.g(), bottom.g()),
+            mix(top.b(), bottom.b()),
         )
     };
     let mut mesh = egui::Mesh::default();
@@ -59,7 +60,7 @@ fn background(rect: Rect) -> egui::Shape {
         egui::Shape::rect_stroke(
             rect,
             10.0,
-            Stroke::new(0.7_f32, Color32::from_rgb(123, 138, 125)),
+            Stroke::new(0.7_f32, roles().menu_edge),
             egui::StrokeKind::Inside,
         ),
     ])
@@ -91,7 +92,7 @@ pub(crate) fn panel(
             ui.painter().rect_filled(
                 full,
                 0.0,
-                Color32::from_black_alpha((120.0 * visual.scrim).round() as u8),
+                crate::theme::alpha(roles().scrim, (120.0 * visual.scrim).round() as u8),
             );
             if ui
                 .interact(
@@ -143,8 +144,8 @@ pub(crate) fn panel(
                 ui.style_mut().interaction.selectable_labels = false;
                 ui.set_width((width - 16.0).max(1.0));
                 ui.set_max_height((height - 16.0).max(1.0));
-                ui.style_mut().visuals.override_text_color = Some(TEXT);
-                ui.style_mut().visuals.selection.bg_fill = Color32::from_rgb(95, 115, 91);
+                ui.style_mut().visuals.override_text_color = Some(roles().menu_text);
+                ui.style_mut().visuals.selection.bg_fill = roles().menu_selection;
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.spacing_mut().interact_size.y = 48.0;
                 let service_revision = match model.system_page {
@@ -199,16 +200,19 @@ fn row(ui: &mut egui::Ui, model: &ShellModel, item: Item, commands: &mut Vec<Com
         // Packet 08: ~18-unit labels.
         FontId::proportional(18.0),
         if item.enabled {
-            TEXT
+            roles().menu_text
         } else {
-            crate::theme::DISABLED
+            crate::theme::roles().disabled
         },
         width,
     );
     let has_detail = !item.detail.is_empty();
-    let detail = ui
-        .painter()
-        .layout(item.detail, FontId::proportional(14.0), SECONDARY, width);
+    let detail = ui.painter().layout(
+        item.detail,
+        FontId::proportional(14.0),
+        roles().menu_secondary,
+        width,
+    );
     let height = 56.0_f32.max(
         label.size().y
             + if !has_detail {
@@ -251,12 +255,10 @@ fn row(ui: &mut egui::Ui, model: &ShellModel, item: Item, commands: &mut Vec<Com
             ui.scroll_to_rect(rect, Some(egui::Align::Center));
             ui.ctx().data_mut(|d| d.insert_temp(id, token));
         }
-        ui.painter()
-            .rect_filled(rect, 2.0, Color32::from_rgb(81, 99, 81));
+        ui.painter().rect_filled(rect, 2.0, roles().menu_selected);
     }
     if response.is_pointer_button_down_on() {
-        ui.painter()
-            .rect_filled(rect, 2.0, Color32::from_rgb(93, 111, 91));
+        ui.painter().rect_filled(rect, 2.0, roles().menu_pressed);
     } else if response.hovered() {
         ui.painter()
             .rect_filled(rect, 2.0, Color32::from_white_alpha(12));
@@ -271,8 +273,11 @@ fn row(ui: &mut egui::Ui, model: &ShellModel, item: Item, commands: &mut Vec<Com
             })
             / 2.0;
     let label_height = label.size().y;
-    ui.painter()
-        .galley(Pos2::new(rect.left() + inset, top), label, TEXT);
+    ui.painter().galley(
+        Pos2::new(rect.left() + inset, top),
+        label,
+        roles().menu_text,
+    );
     if has_detail {
         // Packet 08 sets a row's value right-aligned beneath its label.
         let device = model.system_page == SystemPage::Device;
@@ -281,15 +286,18 @@ fn row(ui: &mut egui::Ui, model: &ShellModel, item: Item, commands: &mut Vec<Com
         } else {
             rect.left() + inset
         };
-        ui.painter()
-            .galley(Pos2::new(x, top + label_height + 3.0), detail, SECONDARY);
+        ui.painter().galley(
+            Pos2::new(x, top + label_height + 3.0),
+            detail,
+            roles().menu_secondary,
+        );
     }
     if item.checked {
         glyph::paint(
             ui.painter(),
             Pos2::new(rect.left() + 14.0, rect.center().y),
             Glyph::Check,
-            SECONDARY,
+            roles().menu_secondary,
         );
     }
     if let Some(glyph) = glyph {
@@ -297,7 +305,7 @@ fn row(ui: &mut egui::Ui, model: &ShellModel, item: Item, commands: &mut Vec<Com
             ui.painter(),
             Pos2::new(rect.left() + 20.0, rect.center().y),
             glyph,
-            SECONDARY,
+            roles().menu_secondary,
         );
     }
     // The packet's device menu shows no chevrons on its top-level rows.
@@ -306,7 +314,7 @@ fn row(ui: &mut egui::Ui, model: &ShellModel, item: Item, commands: &mut Vec<Com
             ui.painter(),
             Pos2::new(rect.right() - 12.0, rect.center().y),
             Glyph::Chevron,
-            SECONDARY,
+            roles().menu_secondary,
             0.7,
         );
     }
@@ -392,7 +400,11 @@ pub(crate) fn roots(
                 } else {
                     battery
                 };
-                ui.label(egui::RichText::new(battery).size(15.0).color(SECONDARY));
+                ui.label(
+                    egui::RichText::new(battery)
+                        .size(15.0)
+                        .color(roles().menu_secondary),
+                );
                 ui.add_space(12.0);
                 ui.separator();
             } else if model.menus.panel == Panel::Root
@@ -407,7 +419,7 @@ pub(crate) fn roots(
                         },
                     )
                     .size(14.0)
-                    .color(SECONDARY),
+                    .color(roles().menu_secondary),
                 );
             }
             if model.system_page == SystemPage::Activity
@@ -421,7 +433,11 @@ pub(crate) fn roots(
                     _ => None,
                 };
                 if let Some(message) = message {
-                    ui.label(egui::RichText::new(message).size(14.0).color(SECONDARY));
+                    ui.label(
+                        egui::RichText::new(message)
+                            .size(14.0)
+                            .color(roles().menu_secondary),
+                    );
                 }
             }
             let mut card_controls = false;
@@ -440,7 +456,7 @@ pub(crate) fn roots(
                     ui.label(
                         egui::RichText::new("Card controls")
                             .size(14.0)
-                            .color(SECONDARY),
+                            .color(roles().menu_secondary),
                     );
                     card_controls = true;
                 }
@@ -472,7 +488,12 @@ fn brightness(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>
     let r = ui
         .horizontal(|ui| {
             let (sun, _) = ui.allocate_exact_size(Vec2::new(28.0, 48.0), Sense::hover());
-            glyph::paint(ui.painter(), sun.center(), Glyph::Sun, SECONDARY);
+            glyph::paint(
+                ui.painter(),
+                sun.center(),
+                Glyph::Sun,
+                roles().menu_secondary,
+            );
             ui.push_id((model.menus.revision, model.power.generation), |ui| {
                 // Keep the actual egui slider's input, keyboard and accessibility
                 // behavior; paint the packet's smaller thumb within its touch row.
@@ -500,34 +521,27 @@ fn brightness(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>
                     Pos2::new(right, r.rect.center().y + 2.5),
                 );
                 let alpha = if enabled { 1.0 } else { 0.4 };
-                ui.painter()
-                    .rect_filled(rail, 2.5, Color32::from_rgb(19, 29, 29));
+                ui.painter().rect_filled(rail, 2.5, roles().slider_rail);
                 let fill = Rect::from_min_max(rail.min, Pos2::new(center.x, rail.bottom()));
-                ui.painter().rect_filled(
-                    fill,
-                    2.5,
-                    Color32::from_rgb(153, 173, 147).gamma_multiply(alpha),
-                );
+                ui.painter()
+                    .rect_filled(fill, 2.5, roles().slider_fill.gamma_multiply(alpha));
                 ui.painter().circle_filled(
                     center + Vec2::new(0.0, 1.0),
                     12.0,
                     Color32::from_black_alpha(90),
                 );
-                ui.painter().circle_filled(
-                    center,
-                    11.0,
-                    Color32::from_rgb(194, 202, 185).gamma_multiply(alpha),
-                );
+                ui.painter()
+                    .circle_filled(center, 11.0, roles().slider_knob.gamma_multiply(alpha));
                 ui.painter().circle_stroke(
                     center,
                     11.0,
-                    Stroke::new(0.7_f32, Color32::from_rgb(154, 163, 148)),
+                    Stroke::new(0.7_f32, roles().slider_knob_edge),
                 );
                 if r.has_focus() {
                     ui.painter().circle_stroke(
                         center,
                         13.5,
-                        Stroke::new(1.5_f32, crate::theme::FOCUS),
+                        Stroke::new(1.5_f32, crate::theme::roles().focus),
                     );
                 }
                 r
@@ -554,7 +568,7 @@ fn brightness(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>
         ui.label("Changing brightness…");
     }
     if let Some(error) = b.action_error.as_ref().or(b.error.as_ref()) {
-        ui.label(egui::RichText::new(error).color(crate::theme::ERROR_ON_DARK));
+        ui.label(egui::RichText::new(error).color(crate::theme::roles().error));
     }
 }
 

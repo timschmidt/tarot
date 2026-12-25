@@ -107,7 +107,7 @@ impl Phone {
                     ui.label(
                         egui::RichText::new(name.unwrap_or_default())
                             .size(15.0)
-                            .color(kit::MUTED),
+                            .color(kit::roles().page_muted),
                     );
                 });
                 let gap = 8.0;
@@ -311,10 +311,14 @@ impl App for Phone {
         };
         egui::TopBottomPanel::bottom("status")
             .exact_height(26.0)
-            .frame(egui::Frame::NONE.fill(kit::PAGE))
+            .frame(egui::Frame::NONE.fill(kit::roles().page))
             .show(ctx, |ui| {
                 ui.centered_and_justified(|ui| {
-                    ui.label(egui::RichText::new(line).size(13.0).color(kit::MUTED))
+                    ui.label(
+                        egui::RichText::new(line)
+                            .size(13.0)
+                            .color(kit::roles().page_muted),
+                    )
                 });
             });
         match self.tab {
