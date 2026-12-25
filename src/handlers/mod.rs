@@ -19,8 +19,7 @@ use smithay::wayland::fractional_scale::{FractionalScaleHandler, with_fractional
 use smithay::wayland::output::OutputHandler;
 use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::selection::data_device::{
-    ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
-    set_data_device_focus,
+    DataDeviceHandler, DataDeviceState, ServerDndGrabHandler, set_data_device_focus,
 };
 use smithay::{
     delegate_data_device, delegate_fractional_scale, delegate_output, delegate_seat,
@@ -92,7 +91,6 @@ impl DataDeviceHandler for Compositor {
     }
 }
 
-impl ClientDndGrabHandler for Compositor {}
 impl ServerDndGrabHandler for Compositor {}
 
 delegate_data_device!(Compositor);

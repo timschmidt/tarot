@@ -80,6 +80,7 @@ pub struct Compositor {
     pub pointer_buttons: HashSet<u32>,
     pub suppressed_pointer_buttons: HashSet<u32>,
     pub data_device_state: DataDeviceState,
+    pub drag: crate::drag::State,
     pub text_input_manager_state: TextInputManagerState,
     pub input_method_manager_state: InputMethodManagerState,
     pub layer_shell_state: WlrLayerShellState,
@@ -261,6 +262,7 @@ impl Compositor {
             output_manager_state,
             seat_state,
             data_device_state,
+            drag: Default::default(),
             session_lock_state,
             protection: Default::default(),
             sleep: Default::default(),
@@ -466,7 +468,8 @@ impl Compositor {
             return None;
         }
         if let Some(focus) = self.keyboard_surface_under(pos) {
-            return Some(focus);
+            // The keyboard takes no dragged items, and hides the app there.
+            return (!self.drag.active()).then_some(focus);
         }
         if !matches!(self.shell.view, View::App(_))
             || !self

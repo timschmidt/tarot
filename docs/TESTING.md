@@ -37,10 +37,15 @@ Replays that take `--xvfb` start their own X server. Run the others through
 - `device_geometry_replay.py`: the locker in every orientation and the shell's
   views at each supported phone's panel size and scale.
 - `swipe_replay.py`: [gesture typing](GESTURE_TYPING.md) into a real client.
+- `drag_replay.py`: [drag and drop](DRAG_AND_DROP.md) within and between real GTK 4
+  windows, by touch and mouse, and every way to end it.
 - `client_churn_replay.py`: the compositor's memory and descriptors stay level
   while 160 windows, each with a keyboard, come and go.
 
-These three can check another build. For a live session under AddressSanitizer:
+The control socket takes `touch` with `phase`, `slot`, `x` and `y`, because a private X
+display has no touchscreen. It is refused while the session is locked.
+
+Each of these can check another build. For a live session under AddressSanitizer:
 
 ```sh
 CARGO_TARGET_DIR=target/asan RUSTFLAGS=-Zsanitizer=address \

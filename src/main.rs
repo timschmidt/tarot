@@ -10,6 +10,8 @@ mod buttons_lights;
 mod card_renderer;
 mod clock;
 mod control;
+mod control_touch;
+mod drag;
 #[cfg(feature = "drm")]
 mod drm;
 mod ear;
@@ -581,6 +583,7 @@ fn main() -> Result<()> {
         data.state.sync_app_menu();
         data.state.hardware_tick();
         data.state.idle_tick();
+        data.state.drag_tick();
         // The panel may have just gone off or on, which the lights follow.
         data.state.refresh_lights();
         if let Err(error) = data.state.schedule_hardware(&handle) {
