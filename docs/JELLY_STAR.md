@@ -83,8 +83,7 @@ changed nothing. Higher clocks had only hidden part of it.
 The correction is in the port's `kernel/mt6789-gpu-domain.c`: while the chip has power, only idle
 states that end within 300 µs are allowed. The chip loses power 50 ms after its last job, so the
 phone at rest sleeps as before. The rebuilt module is on the phone, in the kernel's `updates`
-directory. The source is changed in the port's working tree but not committed there, so a newly
-flashed phone still has the fault. Other devices that wait on a sleeping cluster could be affected
+directory. The port has had it since commit 27e9d06; an image has to be built anew to include it. Other devices that wait on a sleeping cluster could be affected
 in the same way; that has not been examined.
 
 Two smaller faults of Tarot itself were found on the way and corrected. They did not show in the
@@ -102,9 +101,9 @@ On December 5 and again on December 25 the kernel stopped in `snd_pcm_format_set
 device memory, and the audio SRAM was mapped as such (`Oops 96000061`). Playing short silent
 clips straight to the sound device brings it about at once. **Corrected on the phone:** a rebuilt
 `snd-soc-mtk-common.ko` maps the SRAM write-combined, and 225 clips played without a fault. The
-module lies in the kernel's `updates` directory. Its patch and recipe are in the port's working
-tree (`kernel/jellystar-audio-sram-wc.patch`, `kernel/build-jellystar-audio.py`) and are not yet
-part of its image, so a newly flashed phone still has the fault.
+module lies in the kernel's `updates` directory. Its patch and recipe
+(`kernel/jellystar-audio-sram-wc.patch`, `kernel/build-jellystar-audio.py`) are in the port since
+commit c22bf68, and its image build uses them. No image has been built with them yet.
 
 One more restart is unexplained. On December 25, while a test held the shell's thread at a high
 speed, the phone restarted; its log was lost. The reason it names, `kernel_panic`, says nothing: it
