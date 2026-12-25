@@ -755,11 +755,23 @@ pub fn complete_frame(state: &mut Compositor, output: &Output, commands: Vec<tar
     }
 }
 
-/// Whether a frame has no pixel that the picture does not have. Both are sorted. At a scale
-/// such as 1.5 the picture is a line larger than the panel, so some may be left over.
+/// Whether a frame has no pixel that the picture does not have. Colors are counted and not
+/// compared by place, because the panel may be turned. At a scale such as 1.5 the picture is
+/// a line larger than the panel, so some may be left over.
 fn taken_from(frame: &[[u8; 4]], picture: &[[u8; 4]], spare: usize) -> bool {
-    let mut left = picture.iter();
-    picture.len() <= frame.len() + spare && frame.iter().all(|pixel| left.any(|own| own == pixel))
+    let color = |p: &[u8; 4]| usize::from(p[0]) << 16 | usize::from(p[1]) << 8 | usize::from(p[2]);
+    // Most of it is never touched, so it takes little memory.
+    let mut left = vec![0u32; 1 << 24];
+    for pixel in picture {
+        left[color(pixel)] += 1;
+    }
+    picture.len() <= frame.len() + spare
+        && frame.iter().all(|pixel| {
+            let left = &mut left[color(pixel)];
+            let there = *left > 0 && pixel[3] == 255;
+            *left = left.saturating_sub(1);
+            there
+        })
 }
 
 pub fn audit_lock_blank(
@@ -788,15 +800,12 @@ pub fn audit_lock_blank(
             return Ok(());
         }
         if state.startup_visible() {
-            // The frame must be Tarot's own picture and nothing else. Sorted, because the
-            // panel may be turned.
+            // The frame must be Tarot's own picture and nothing else.
             let pixels = shell.capture_current_framebuffer(size)?;
-            let mut pixels = pixels.as_chunks::<4>().0.to_vec();
-            pixels.sort_unstable();
-            let valid = pixels.iter().all(|p| p[3] == 255)
-                && shell
-                    .startup_pixels()
-                    .is_some_and(|own| taken_from(&pixels, own, (size.w + size.h) as usize));
+            let pixels = pixels.as_chunks::<4>().0;
+            let valid = shell
+                .startup_pixels()
+                .is_some_and(|own| taken_from(pixels, own, (size.w + size.h) as usize));
             if preparing {
                 state.protection.blank_verified = Some(valid);
                 state.protection.blank_verified_generation = Some(state.protection.gate.generation);
@@ -897,5 +906,6 @@ mod tests {
             "one more than there are"
         );
         assert!(!taken_from(&[a], &[], 9));
+        assert!(!taken_from(&[[1, 1, 1, 254]], &[a], 0), "seen through");
     }
 }

@@ -40,7 +40,9 @@ def main():
         """Somewhere on the button, whose place follows the length of the reason."""
         for y in range(330, 440, 12):
             shell.tap(middle, y)
-            if shell.status()['launch_feedback']['pending'] or shell.status()['cards']:
+            status = shell.status()
+            # No feedback left: the window is there already.
+            if not status['launch_feedback'] or status['launch_feedback']['pending'] or status['cards']:
                 return
         raise AssertionError('No button to try again')
 

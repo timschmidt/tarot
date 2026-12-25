@@ -39,7 +39,7 @@ pub struct Picture {
 
 pub struct Renderer {
     view: View,
-    /// Every pixel of the last picture, sorted, when frames are verified.
+    /// Every pixel of the last picture, when frames are verified.
     pub pixels: Option<Vec<[u8; 4]>>,
     context: egui::Context,
     painter: Option<egui_glow::Painter>,
@@ -170,9 +170,8 @@ impl Renderer {
         )?;
         self.pixels = None;
         if verify {
-            let mut pixels = self.read(renderer, physical)?.as_chunks::<4>().0.to_vec();
-            pixels.sort_unstable();
-            self.pixels = Some(pixels);
+            let pixels = self.read(renderer, physical)?;
+            self.pixels = Some(pixels.as_chunks::<4>().0.to_vec());
         }
         let mut capture_error = false;
         if let Some(path) = capture

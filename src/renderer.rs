@@ -254,7 +254,7 @@ impl ShellRenderer {
             .get_or_insert_with(crate::recovery::Renderer::new)
             .update(renderer, physical, scale, picture, events, capture)
     }
-    /// The pixels of the start-up picture, sorted; only while frames are verified.
+    /// The pixels of the start-up picture; only while frames are verified.
     pub fn startup_pixels(&self) -> Option<&[[u8; 4]]> {
         self.recovery.as_ref()?.pixels.as_deref()
     }
