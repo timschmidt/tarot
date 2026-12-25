@@ -7,6 +7,20 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**Calls and radios** (revisions 107 and 108). The screen is black and takes no touches
+while the phone is at an ear, and only then; its first version gave up on the sensor
+after 2 seconds, and the Jelly Star's needs 3.2, which also explains why rotation
+there sometimes did not work. Airplane mode is in the device menu. Phone asks for a
+SIM's PIN or PUK and no longer polls the modem: with the port's modem service that was
+most of Tarot's work at rest. A message is written down before it is sent and can be sent
+again. Contacts keeps every line of a card it does not understand, and an import no
+longer doubles people. Alarms survive the clock being set, which the Jelly Star does
+from 2010 at each start.
+
+**Checks for every change**, a list of all [licences](LICENCES.md) that stops at one
+nobody has read, and an SDK for phone packages made from Alpine's signed packages, with no
+phone attached.
+
 **The Capsule II remote gets a Bluetooth button** (revision 106). The projector's
 light engine reads the remote itself, and NEC command 0x8B, missing from the stock
 firmware's tables, switches it to its own Bluetooth speaker; pressed again, the projector

@@ -40,7 +40,11 @@ Replays that take `--xvfb` start their own X server. Run the others through
 - `client_churn_replay.py`: the compositor's memory and descriptors stay level
   while 160 windows, each with a keyboard, come and go.
 
-These three can check another build. For a live session under AddressSanitizer:
+- `sensor_replay.py`, `proximity_replay.py` and `airplane_replay.py`: rotation, the
+  screen at an ear during a call, and all radios off, against stand-in services on a
+  private bus.
+
+The first three can check another build. For a live session under AddressSanitizer:
 
 ```sh
 CARGO_TARGET_DIR=target/asan RUSTFLAGS=-Zsanitizer=address \
@@ -67,3 +71,14 @@ app, swipes and taps a command in the terminal, rotates, cycles the panel with t
 other `phone_*.py` files belong to the PinePhone Pro evidence runs, except for
 `tests/phone_android_replay.py`. That one installs the small app that is built beside
 the Android image and [uses it as a person would](LEPTON.md#checks).
+
+Stand-in services answer at once; real ones may not. The Jelly Star's sensor hub needs 3
+seconds for a first proximity reading, which only a run on the phone showed.
+
+## For every change
+
+[check.yml](../.github/workflows/check.yml) runs formatting, clippy, the
+[licence list](LICENCES.md), all unit tests, the oldest supported Rust with the phone's
+display path, and nested replays. All jobs were first tried in an Ubuntu 24.04
+container. The replays must run as an ordinary user: Tarot refuses stand-in system
+services that belong to root.

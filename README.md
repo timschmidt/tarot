@@ -16,7 +16,7 @@ modeled on the Pre 2-era webOS 2.x interaction style.
 
 > **Status: early development preview.** Tarot boots, locks, sleeps and runs
 > real apps on the phone today, but it is not yet a daily-driver phone OS.
-> Calls, SMS and contacts are still ahead. See [what works](#what-works-today)
+> Calls work on the Jelly Star; texts there still wait for the operator. See [what works](#what-works-today)
 > and the [roadmap](#roadmap).
 
 ## Screenshots
