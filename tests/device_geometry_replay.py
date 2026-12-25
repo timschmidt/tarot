@@ -121,7 +121,7 @@ def load(path):
     try:
         with Image.open(path) as image:
             return image.convert('RGBA')
-    except (OSError, ValueError):
+    except (OSError, SyntaxError, ValueError):
         return None
 
 

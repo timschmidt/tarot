@@ -446,13 +446,66 @@ fn only_scanning(message: &zbus::Message, active: Option<&OwnedObjectPath>) -> b
         _ => false,
     }
 }
-fn watch(
-    shared: Arc<Shared>,
+/// The signals that the bus sends here, so that nobody wakes for the rest. The access point
+/// in use, or all of them, come on top ([`follow`]).
+fn rules() -> Vec<String> {
+    let mut rules = vec![
+        "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.NetworkManager'".into(),
+        format!("type='signal',sender='{NM}',path='{ROOT}'"),
+        format!("type='signal',sender='{NM}',path_namespace='{ROOT}/Devices',member='StateChanged'"),
+    ];
+    for interface in [DEVICE, WIFI] {
+        rules.push(format!("type='signal',sender='{NM}',path_namespace='{ROOT}/Devices',member='PropertiesChanged',arg0='{interface}'"));
+    }
+    for part in ["Settings", "ActiveConnection"] {
+        rules.push(format!(
+            "type='signal',sender='{NM}',path_namespace='{ROOT}/{part}'"
+        ));
+    }
+    rules
+}
+fn ask_bus(connection: &Connection, method: &str, rule: &str) -> Result<()> {
+    let bus = "org.freedesktop.DBus";
+    connection.call_method(
+        Some(bus),
+        "/org/freedesktop/DBus",
+        Some(bus),
+        method,
+        &(rule,),
+    )?;
+    Ok(())
+}
+/// Hear everything of NetworkManager, or only of this access point.
+fn follow(
     connection: &Connection,
-    rule: &str,
-    owner: bool,
-) -> Result<JoinHandle<()>> {
-    let messages = MessageIterator::for_match_rule(rule, connection, Some(64))?;
+    followed: &mut Option<String>,
+    look: bool,
+    active: Option<&OwnedObjectPath>,
+) -> Result<()> {
+    let wanted = if look {
+        Some(format!(
+            "type='signal',sender='{NM}',path_namespace='{ROOT}'"
+        ))
+    } else {
+        active
+            .filter(|path| path.as_str() != "/")
+            .map(|path| format!("type='signal',sender='{NM}',path='{path}'"))
+    };
+    if *followed != wanted {
+        if let Some(rule) = &wanted {
+            ask_bus(connection, "AddMatch", rule)?;
+        }
+        if let Some(rule) = std::mem::replace(followed, wanted) {
+            ask_bus(connection, "RemoveMatch", &rule)?;
+        }
+    }
+    Ok(())
+}
+fn watch(shared: Arc<Shared>, connection: &Connection) -> Result<JoinHandle<()>> {
+    let messages = MessageIterator::from(connection);
+    for rule in rules() {
+        ask_bus(connection, "AddMatch", &rule)?;
+    }
     Ok(std::thread::Builder::new()
         .name("tarot-wifi-events".into())
         .spawn(move || {
@@ -460,17 +513,18 @@ fn watch(
                 let Ok(message) = message else {
                     break;
                 };
-                let relevant = if owner {
+                // Answers to this connection's own questions come by here too.
+                if message.message_type() != zbus::message::Type::Signal {
+                    continue;
+                }
+                let member = message.header().member().map(|member| member.to_string());
+                let relevant = if member.as_deref() == Some("NameOwnerChanged") {
                     message
                         .body()
                         .deserialize::<(String, String, String)>()
                         .is_ok_and(|(name, _, _)| name == NM)
                 } else {
-                    if message
-                        .header()
-                        .member()
-                        .is_some_and(|member| member.as_str() == "CheckPermissions")
-                    {
+                    if member.as_deref() == Some("CheckPermissions") {
                         shared.permissions_stale.store(true, Ordering::Release);
                     }
                     shared.watching.load(Ordering::Acquire)
@@ -521,26 +575,9 @@ fn run(
     if shared.stop.load(Ordering::Acquire) {
         return Ok(());
     }
-    let properties = watch(
-        shared.clone(),
-        &connection,
-        "type='signal',sender='org.freedesktop.NetworkManager',path_namespace='/org/freedesktop/NetworkManager'",
-        false,
-    )?;
-    let owners = match watch(
-        shared.clone(),
-        &connection,
-        "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.NetworkManager'",
-        true,
-    ) {
-        Ok(value) => value,
-        Err(error) => {
-            let _ = connection.close();
-            let _ = properties.join();
-            return Err(error);
-        }
-    };
+    let signals = watch(shared.clone(), &connection)?;
     let result = (|| -> Result<()> {
+        let mut followed = None;
         let mut operation: Option<Operation> = None;
         let mut call: Option<Call> = None;
         let mut action_error = None;
@@ -578,9 +615,17 @@ fn run(
                     call = None;
                 }
             }
-            let look = shared.watching.load(Ordering::Acquire) || operation.is_some();
+            let look =
+                shared.watching.load(Ordering::Acquire) || call.is_some() || operation.is_some();
+            if look {
+                follow(&connection, &mut followed, true, None)?;
+            }
             let inventory = read_inventory(&connection, registry, shared, look);
             last_read = Instant::now();
+            if !look {
+                let active = shared.active_ap.lock().unwrap().clone();
+                follow(&connection, &mut followed, false, active.as_ref())?;
+            }
             if let Ok(i) = &inventory {
                 if i.owner != agent_owner || !agent_available && Instant::now() >= agent_retry {
                     if i.owner != agent_owner {
@@ -782,8 +827,7 @@ fn run(
     })();
     let _ = writer.close();
     let _ = connection.close();
-    let _ = properties.join();
-    let _ = owners.join();
+    let _ = signals.join();
     result
 }
 fn pending_complete(snapshot: &Snapshot, operation: &Operation) -> bool {

@@ -263,6 +263,7 @@ fn compositor_arguments(
         "--autostart".into(),
         "--xwayland".into(),
         "--notifications".into(),
+        "--qt-menus".into(),
         "--system-services".into(),
         "--sleep-coordination".into(),
         "--lock-client".into(),

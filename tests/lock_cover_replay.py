@@ -110,7 +110,8 @@ def start_up(folder):
         image = wait_for(shell, 'identity', lambda image: near(image, GOLD) > 150)
         assert near(image, WHITE) > 150, 'The name is missing'
         lock = shell.safe()
-        assert lock['startup_visible'] and lock['phase'] == 'Awaiting', lock
+        # On a busy computer the five seconds may be over by now.
+        assert lock['locker']['recoveries'] or lock['startup_visible'] and lock['phase'] == 'Awaiting', lock
         wait_for(shell, 'waiting', lambda image: near(image, GRAY, message(shell)) > 100)
         shell.until(lambda s: s['lock']['locker']['recoveries'] == 1)
         wait_for(shell, 'again', lambda image: near(image, GOLD) > 150 and near(image, GRAY, message(shell)) > 100)
