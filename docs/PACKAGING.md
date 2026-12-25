@@ -85,8 +85,8 @@ invalid profile is reported in the session log and those defaults are used, so
 it cannot prevent a login. `tarot-session --check-session` prints the detected
 device, panel, scale and audio service.
 
-To add a handset, add its profile and its geometry in
-`tests/device_geometry_replay.py`, then look at the captured screens.
+[Phones](DEVICES.md) has the rest: what `verified` means, what is looked up on the
+phone, and how to add one. A package installs the profiles of its own architecture.
 
 ## Source package
 

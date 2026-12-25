@@ -273,6 +273,7 @@ pub(crate) fn session_command(program: &OsStr, wayland_display: &OsStr) -> Comma
         .env("XDG_CURRENT_DESKTOP", "Tarot")
         .env("XDG_SESSION_DESKTOP", "tarot")
         .stdin(std::process::Stdio::null());
+    crate::appearance::tell(&mut command);
     crate::xwayland::set_environment(&mut command);
     if let Some(home) = std::env::var_os("HOME")
         .map(PathBuf::from)

@@ -18,7 +18,10 @@ use std::{
     process::{Command, ExitCode, Stdio},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tarot::device::{AudioService, Device, Paths, Profile};
+use tarot::device::{
+    AudioService, Device, Paths, Profile,
+    hardware::{Hardware, Part, System},
+};
 use zbus::{
     blocking::{Connection, Proxy, connection::Builder},
     zvariant::OwnedObjectPath,
@@ -46,6 +49,9 @@ struct Options {
     /// Inspect local session/device prerequisites without starting graphics.
     #[arg(long)]
     check_session: bool,
+    /// Say what this phone has and what its profile claims, also without a login.
+    #[arg(long, conflicts_with = "check_session")]
+    describe_device: bool,
     #[arg(long, hide = true, conflicts_with = "check_session")]
     inside_session_bus: bool,
 }
@@ -244,6 +250,7 @@ fn remove_diagnostic_socket(path: &Path, uid: u32) -> Result<()> {
 fn compositor_arguments(
     panel: &Panel,
     profile: &Profile,
+    hardware: &Hardware,
     control: Option<&Path>,
     on_external_power: bool,
 ) -> Vec<std::ffi::OsString> {
@@ -271,21 +278,35 @@ fn compositor_arguments(
     if profile.power.panel_off_before_sleep {
         args.push("--panel-off-before-sleep".into());
     }
-    if profile.buttons.programmable {
+    // Only what is there; the person is told what the profile promised and is not.
+    for (part, label) in [
+        (Part::ProgrammableKey, "Programmable key"),
+        (Part::Flashlight, "Flashlight"),
+        (Part::NotificationLight, "Notification light"),
+    ] {
+        if hardware.missing(part) {
+            args.extend(["--missing-part".into(), label.into()]);
+        }
+    }
+    if hardware.has(Part::ProgrammableKey) {
         args.push("--programmable-key".into());
     }
-    if let Some(command) = &profile.flashlight.command {
+    if let Some(command) = &profile.flashlight.command
+        && hardware.has(Part::Flashlight)
+    {
         args.extend(["--flashlight-command".into(), command.as_os_str().into()]);
     }
     let names = |names: &[String]| names.iter().all(|name| tarot::device::plain_led_name(name));
-    if profile.lights.notification.len() == 3 && names(&profile.lights.notification) {
+    if hardware.has(Part::NotificationLight) && names(&profile.lights.notification) {
         args.extend([
             "--notification-light".into(),
             profile.lights.notification.join(",").into(),
         ]);
     }
     for light in &profile.lights.other {
-        if tarot::device::plain_led_name(&light.name) && !light.label.contains('=') {
+        if !hardware.lamp(&light.name) {
+            args.extend(["--missing-part".into(), light.label.clone().into()]);
+        } else if tarot::device::plain_led_name(&light.name) && !light.label.contains('=') {
             args.extend([
                 "--light".into(),
                 format!("{}={}", light.name, light.label).into(),
@@ -302,7 +323,27 @@ fn compositor_arguments(
     args
 }
 
+/// A broken profile must not lock its owner out of a graphical login.
+fn device() -> Device {
+    Device::detect(&Paths::default()).unwrap_or_else(|error| {
+        eprintln!("Tarot session: {error:#}; using defaults for this panel");
+        Device::default()
+    })
+}
+
 fn run(options: Options) -> Result<()> {
+    if options.describe_device {
+        let device = device();
+        let panel = connected_panel(Path::new("/sys/class/drm"));
+        let report = serde_json::json!({
+            "hardware": Hardware::look(&device.profile, &System::default()),
+            "scale": panel.as_ref().ok().map(|panel| device.profile.scale(panel.mode)),
+            "panel": panel.map_err(|error| error.to_string()),
+            "device": device,
+        });
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(());
+    }
     let uid = rustix::process::getuid();
     ensure!(
         !uid.is_root()
@@ -328,11 +369,8 @@ fn run(options: Options) -> Result<()> {
         "Invalid PAM runtime ownership/permissions"
     );
     let panel = connected_panel(Path::new("/sys/class/drm"))?;
-    // A broken profile must not lock its owner out of a graphical login.
-    let device = Device::detect(&Paths::default()).unwrap_or_else(|error| {
-        eprintln!("Tarot session: {error:#}; using defaults for this panel");
-        Device::default()
-    });
+    let device = device();
+    let hardware = Hardware::look(&device.profile, &System::default());
     let scale = device.profile.scale(panel.mode);
     let audio_service = options
         .audio_service
@@ -350,7 +388,7 @@ fn run(options: Options) -> Result<()> {
     if options.check_session {
         println!(
             "{}",
-            serde_json::json!({"session":session,"panel":panel,"device":device,"scale":scale,"audio":audio_service,"runtime":runtime,"graphics_started":false})
+            serde_json::json!({"session":session,"panel":panel,"device":device,"hardware":hardware,"scale":scale,"audio":audio_service,"runtime":runtime,"graphics_started":false})
         );
         return Ok(());
     }
@@ -420,11 +458,11 @@ fn run(options: Options) -> Result<()> {
     writeln!(
         log,
         "{}",
-        serde_json::json!({"event":"session-start","session":session,"panel":panel,"device":device,"scale":scale,"diagnostics":options.diagnostics,"session_idle_on_external_power":options.session_idle_on_external_power})
+        serde_json::json!({"event":"session-start","session":session,"panel":panel,"device":device,"hardware":hardware,"scale":scale,"diagnostics":options.diagnostics,"session_idle_on_external_power":options.session_idle_on_external_power})
     )?;
     let mut command = Command::new("/usr/bin/tarot");
     command
-        .args(compositor_arguments(&panel, &device.profile, control.as_deref(), options.session_idle_on_external_power))
+        .args(compositor_arguments(&panel, &device.profile, &hardware, control.as_deref(), options.session_idle_on_external_power))
         .env("LIBSEAT_BACKEND", "logind")
         .env("XDG_CURRENT_DESKTOP", "Tarot")
         .env("XDG_SESSION_DESKTOP", "tarot")
@@ -552,6 +590,16 @@ mod tests {
             mode: (720, 1440),
         }
     }
+    /// A phone on which the kernel shows nothing.
+    fn bare(profile: &Profile) -> Hardware {
+        let nowhere = || PathBuf::from("/nonexistent");
+        let system = System {
+            sys: nowhere(),
+            dev: nowhere(),
+            proc: nowhere(),
+        };
+        Hardware::look(profile, &system)
+    }
     #[test]
     fn diagnostic_cleanup_preserves_wrong_owner_files_and_symlinks() {
         let directory = tempfile::tempdir().unwrap();
@@ -643,10 +691,16 @@ mod tests {
         let profile =
             Profile::parse("[display]\nscale = 1.5\n[power]\npanel_off_before_sleep = true\n")
                 .unwrap();
-        let args = compositor_arguments(&panel(), &profile, None, false);
+        let args = compositor_arguments(&panel(), &profile, &bare(&profile), None, false);
         assert!(args.windows(2).any(|p| p == ["--scale", "1.5"]));
         assert!(args.contains(&OsStr::new("--panel-off-before-sleep").to_owned()));
-        let args = compositor_arguments(&panel(), &Profile::default(), None, false);
+        let args = compositor_arguments(
+            &panel(),
+            &Profile::default(),
+            &bare(&Profile::default()),
+            None,
+            false,
+        );
         assert!(args.windows(2).any(|p| p == ["--scale", "2"]));
         assert!(!args.contains(&OsStr::new("--panel-off-before-sleep").to_owned()));
         for (name, service) in [
@@ -662,8 +716,44 @@ mod tests {
         assert!(Options::try_parse_from(["tarot-session", "--audio-service", "oss"]).is_err());
     }
     #[test]
+    fn hardware_that_is_not_there_is_named_and_not_offered() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(path.join("tests/devices/odd.toml")).unwrap();
+        let profile = Profile::parse(&text).unwrap();
+        let has = |args: &[std::ffi::OsString], name: &str| args.iter().any(|arg| arg == name);
+        let args = compositor_arguments(&panel(), &profile, &bare(&profile), None, false);
+        for (option, label) in [
+            ("--programmable-key", "Programmable key"),
+            ("--flashlight-command", "Flashlight"),
+            ("--notification-light", "Notification light"),
+            ("--light", "Lamp"),
+        ] {
+            assert!(!has(&args, option), "{option}");
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair == ["--missing-part", label])
+            );
+        }
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("class/leds/tarot-lamp")).unwrap();
+        let system = System {
+            sys: root.path().into(),
+            dev: root.path().into(),
+            proc: root.path().into(),
+        };
+        let hardware = Hardware::look(&profile, &system);
+        let args = compositor_arguments(&panel(), &profile, &hardware, None, false);
+        assert!(has(&args, "tarot-lamp=Lamp") && !has(&args, "Lamp"));
+    }
+    #[test]
     fn installed_session_always_has_managed_lock_and_no_test_escape() {
-        let args = compositor_arguments(&panel(), &Profile::default(), None, false);
+        let args = compositor_arguments(
+            &panel(),
+            &Profile::default(),
+            &bare(&Profile::default()),
+            None,
+            false,
+        );
         assert!(args.contains(&OsStr::new("--sleep-coordination").to_owned()));
         assert!(args.contains(&OsStr::new("--hardware-keys").to_owned()));
         assert!(args.contains(&OsStr::new("--session-idle").to_owned()));
@@ -685,6 +775,7 @@ mod tests {
         let diagnostics = compositor_arguments(
             &panel(),
             &Profile::default(),
+            &bare(&Profile::default()),
             Some(Path::new("/tmp/control.sock")),
             false,
         );
@@ -729,6 +820,7 @@ mod tests {
         let diagnostic = compositor_arguments(
             &panel(),
             &Profile::default(),
+            &bare(&Profile::default()),
             Some(Path::new("/tmp/control.sock")),
             true,
         );
@@ -738,7 +830,13 @@ mod tests {
                 .iter()
                 .any(|v| v == "--session-idle-on-external-power")
         );
-        let normal = compositor_arguments(&panel(), &Profile::default(), None, true);
+        let normal = compositor_arguments(
+            &panel(),
+            &Profile::default(),
+            &bare(&Profile::default()),
+            None,
+            true,
+        );
         assert!(normal.iter().any(|v| v == "--session-idle"));
         assert!(
             !normal

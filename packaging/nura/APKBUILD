@@ -46,8 +46,13 @@ package() {
 	install -Dm755 "target/$_rust_target/release/tarot-wake-alarm-hook" \
 		"$pkgdir/usr/libexec/elogind/system-sleep/tarot-wake-alarm"
 	install -Dm644 packaging/nura/tarot.desktop "$pkgdir/usr/share/wayland-sessions/tarot.desktop"
-	# One profile per supported handset; the running device's codename selects it.
-	install -Dm644 -t "$pkgdir/usr/share/tarot/devices" packaging/devices/*.toml
+	# One profile per handset this package can run on; the running device's codename
+	# selects it.
+	local profile
+	for profile in packaging/devices/*.toml; do
+		grep -qx "architecture = \"$CARCH\"" "$profile" || continue
+		install -Dm644 -t "$pkgdir/usr/share/tarot/devices" "$profile"
+	done
 	# Ends the greeter's leftover services at login; see the file for why.
 	install -Dm644 packaging/nura/40-tarot-greeter-cleanup.conf \
 		"$pkgdir/etc/elogind/logind.conf.d/40-tarot-greeter-cleanup.conf"

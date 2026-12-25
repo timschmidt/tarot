@@ -86,6 +86,9 @@ impl Handle {
     pub fn android(&self, settings: tarot_core::android::Settings) {
         self.change(|p| p.android = settings);
     }
+    pub fn appearance(&self, settings: tarot_core::appearance::Settings) {
+        self.change(|p| p.appearance = settings);
+    }
     pub fn buttons_lights(&self, settings: tarot_core::buttons_lights::Settings) {
         self.change(|p| p.buttons_lights = settings);
     }
@@ -94,6 +97,8 @@ impl Handle {
 pub struct Server {
     pub handle: Handle,
     pub initial: Preferences,
+    /// Also read by Tarot's other programs; see `appearance`.
+    pub path: PathBuf,
     worker: Option<JoinHandle<()>>,
     _isolated_directory: Option<tempfile::TempDir>,
 }
@@ -163,6 +168,7 @@ pub fn start(
             data.state.redraw = true;
         })
         .context("registering settings updates")?;
+    let file = path.clone();
     let (ready, initialized) = mpsc::sync_channel(1);
     let worker_shared = shared.clone();
     let worker = std::thread::Builder::new()
@@ -213,6 +219,7 @@ pub fn start(
     Ok(Server {
         handle: Handle(shared),
         initial,
+        path: file,
         worker: Some(worker),
         _isolated_directory: isolated_directory,
     })

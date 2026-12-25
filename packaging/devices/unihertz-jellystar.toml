@@ -1,9 +1,17 @@
 # Jelly Star: 3-inch 480x854 panel, shown as 320x570. A larger canvas makes
 # touch targets too small on this panel; a smaller one no longer fits the shell.
 name = "Unihertz Jelly Star"
+verified = [
+    "touchscreen", "graphics", "brightness", "battery", "wake-clock", "programmable-key",
+    "flashlight", "notification-light", "lamps",
+]
+
+[build]
+architecture = "aarch64"
 
 # The port's audio routing (Bluetooth calls, FM, cellular) is built on PipeWire.
 [display]
+panel = [480, 854]
 scale = 1.5
 
 [audio]

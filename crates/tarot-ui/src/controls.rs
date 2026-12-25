@@ -70,11 +70,12 @@ impl Widget for Toggle<'_> {
             } else {
                 roles.switch_off_label
             };
-            let alpha = if enabled { 1.0 } else { 0.55 };
+            // The whole switch is faded by egui; black is what then still shows.
+            let mark = if enabled { mark } else { Color32::BLACK };
             painter.rect(
                 track,
                 CornerRadius::same(14),
-                fill.gamma_multiply(alpha),
+                fill,
                 Stroke::new(1.0_f32, Color32::from_black_alpha(40)),
                 egui::StrokeKind::Inside,
             );
@@ -86,7 +87,7 @@ impl Widget for Toggle<'_> {
             painter.circle(
                 egui::pos2(knob_x, track.center().y),
                 SIZE.y / 2.0 - 2.0,
-                roles.switch_knob.gamma_multiply(alpha),
+                roles.switch_knob,
                 Stroke::new(1.0_f32, Color32::from_black_alpha(50)),
             );
             let mark_x = if on {
@@ -99,7 +100,7 @@ impl Widget for Toggle<'_> {
                 Align2::CENTER_CENTER,
                 if on { "ON" } else { "OFF" },
                 crate::theme::bold(ui.ctx(), 10.0),
-                mark.gamma_multiply(alpha),
+                mark,
             );
             if response.has_focus() {
                 painter.rect_stroke(

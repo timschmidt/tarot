@@ -182,6 +182,7 @@ fn row(ui: &mut egui::Ui, model: &ShellModel, item: Item, commands: &mut Vec<Com
             Target::Page(SystemPage::Audio) => Some(Glyph::Sound),
             Target::Page(SystemPage::Bluetooth) => Some(Glyph::Bluetooth),
             Target::Page(SystemPage::Power) => Some(Glyph::Power),
+            Target::Page(SystemPage::Appearance) => Some(Glyph::Appearance),
             Target::Airplane => Some(Glyph::Airplane),
             Target::Notifications => Some(Glyph::Notifications),
             Target::Lock => Some(Glyph::Lock),
@@ -356,9 +357,11 @@ pub(crate) fn header(
         if glyph::button(ui, Glyph::Back, "Back", Some("Back"), Vec2::new(80.0, 44.0)).clicked() {
             commands.push(Command::Menu(Action::Back));
         }
-        ui.add_sized(
-            [ui.available_width(), 44.0],
-            egui::Label::new(egui::RichText::new(title).size(18.0).strong()).truncate(),
+        crate::theme::centered(
+            ui,
+            Vec2::new(ui.available_width(), 44.0),
+            egui::RichText::new(title).size(18.0).strong(),
+            1,
         )
         .on_hover_text(title);
     });

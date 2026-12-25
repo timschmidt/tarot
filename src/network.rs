@@ -96,7 +96,8 @@ impl Server {
             self.shared.permissions_stale.store(true, Ordering::Release);
         }
         self.shared.watching.store(watching, Ordering::Release);
-        self.shared.wake();
+        // Even if a wake is queued: the worker may be sitting out its idle time.
+        let _ = self.shared.sender.try_send(Event::Wake);
     }
     pub fn action(&self, action: UiAction) -> Result<()> {
         match action {
@@ -689,10 +690,10 @@ fn run(
             // With the Wi-Fi page closed and nothing in flight, signal-strength
             // and statistics updates need not trigger a full reread each time.
             // Coalesce them; an action or the page opening still ends the wait.
+            // The wake stays queued meanwhile, so that no signal wakes this thread.
             if idle && matches!(event, Some(Event::Wake)) {
                 let until = last_read + IDLE_REFRESH;
                 while !shared.watching.load(Ordering::Acquire) {
-                    shared.wake_queued.store(false, Ordering::Release);
                     let remaining = until.saturating_duration_since(Instant::now());
                     if remaining.is_zero() {
                         break;
@@ -710,6 +711,7 @@ fn run(
                         }
                     }
                 }
+                shared.wake_queued.store(false, Ordering::Release);
             }
             match event {
                 Some(Event::Stop) => return Ok(()),

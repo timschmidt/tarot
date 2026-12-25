@@ -1,5 +1,6 @@
 #!/bin/sh
 # Build and sign the AArch64 Nura packages from this working tree.
+# TAROT_DEVICE names a phone to check that they are for it.
 # Usage: scripts/build-package.sh [OUTPUT_DIRECTORY]   (default: target/apk)
 #
 # The builder image holds Alpine 3.24's abuild, Rust and clang, the AArch64 target
@@ -13,7 +14,11 @@
 set -eu
 tarot_repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tarot_output=${1:-"$tarot_repo/target/apk"}
-tarot_sdk=${TAROT_SYSROOT:-"$tarot_repo/target/phone-sysroot"}
+. "$tarot_repo/scripts/target.sh"
+[ "$tarot_arch" = aarch64 ] || {
+    echo "$tarot_device is an $tarot_arch phone; the recipe and builder image are only for AArch64 so far. See docs/DEVICES.md." >&2
+    exit 1
+}
 tarot_image=${TAROT_BUILDER_IMAGE:-localhost/tarot-package-builder:3.24}
 
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$tarot_repo" log -1 --format=%ct 2>/dev/null || echo 0)}

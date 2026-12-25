@@ -322,7 +322,8 @@ fn item(
             .inner_margin(egui::Margin::symmetric(4, 4))
             .show(ui, |ui| {
                 let width = ui.available_width();
-                let (row, _) = ui.allocate_exact_size(Vec2::new(width, 48.0), Sense::hover());
+                let height = crate::theme::grow(48.0);
+                let (row, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
                 let summary = if item.summary.is_empty() {
                     "Notification"
                 } else {
@@ -357,18 +358,21 @@ fn item(
                 neutral_icon(ui, icon, 1);
                 let label =
                     Rect::from_min_max(Pos2::new(icon.right() + 4.0, row.top()), content.max);
-                let mut painter = ui.painter().with_clip_rect(label.intersect(row));
+                let mut painter = ui.painter().clone();
                 painter.set_opacity(fade);
-                painter.text(
-                    Pos2::new(label.left(), label.top() + 2.0),
-                    egui::Align2::LEFT_TOP,
+                let write = |down: f32, text: &str, font, color| {
+                    let text = crate::theme::line(&painter, text, font, color, label.width());
+                    let at = Pos2::new(label.left(), label.top() + crate::theme::grow(down));
+                    painter.galley(at, text, color);
+                };
+                write(
+                    2.0,
                     summary,
                     crate::theme::bold(ui.ctx(), 16.0),
                     crate::theme::roles().bright,
                 );
-                painter.text(
-                    Pos2::new(label.left(), label.top() + 24.0),
-                    egui::Align2::LEFT_TOP,
+                write(
+                    24.0,
                     detail.lines().next().unwrap_or_default(),
                     egui::FontId::proportional(tarot_core::design::TYPE_SECONDARY),
                     crate::theme::roles().secondary,
@@ -653,10 +657,14 @@ fn dashboard(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &m
             });
         }
     } else {
+        let settings_width = crate::theme::grow(72.0);
         ui.horizontal(|ui| {
             ui.add_space(8.0);
             ui.allocate_ui_with_layout(
-                Vec2::new((ui.available_width() - 140.0).max(1.0), 48.0),
+                Vec2::new(
+                    (ui.available_width() - 60.0 - settings_width).max(1.0),
+                    48.0,
+                ),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.add(
@@ -674,7 +682,7 @@ fn dashboard(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &m
             );
             if ui
                 .add_sized(
-                    [80.0, 48.0],
+                    [settings_width, 48.0],
                     egui::Button::new(if show_settings { "Back" } else { "Settings" }),
                 )
                 .clicked()
@@ -814,11 +822,16 @@ fn banner(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) {
                 }
                 let mut painter = ui.painter().with_clip_rect(rect);
                 painter.set_opacity(1.0 - (offset.abs() / rect.width()).min(1.0));
-                painter.text(
-                    Pos2::new(rect.left() + offset, rect.center().y),
-                    egui::Align2::LEFT_CENTER,
+                let text = crate::theme::line(
+                    &painter,
                     label,
                     egui::FontId::proportional(tarot_core::design::TYPE_SECONDARY),
+                    crate::theme::roles().text,
+                    rect.width(),
+                );
+                painter.galley(
+                    Pos2::new(rect.left() + offset, rect.center().y - text.size().y / 2.0),
+                    text,
                     crate::theme::roles().text,
                 );
                 if tapped {

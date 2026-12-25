@@ -217,13 +217,31 @@ fn supervise(
     }
 }
 
-fn watch(
-    shared: Arc<Shared>,
-    connection: &Connection,
-    rule: &str,
-    properties: bool,
-) -> Result<JoinHandle<()>> {
-    let messages = MessageIterator::for_match_rule(rule, connection, Some(64))?;
+/// Wake when the battery, the brightness or their services change. The bus sorts out the
+/// rest: a phone's modem and Wi-Fi tell their signal strength every few seconds.
+fn watch(shared: Arc<Shared>, connection: &Connection) -> Result<JoinHandle<()>> {
+    let messages = MessageIterator::from(connection);
+    let mut rules = vec![];
+    for (service, path) in [
+        (UP, "/org/freedesktop/UPower"),
+        (LOGIN, "/org/freedesktop/login1/session"),
+    ] {
+        rules.push(format!(
+            "type='signal',sender='{service}',interface='org.freedesktop.DBus.Properties',path_namespace='{path}'"
+        ));
+        rules.push(format!(
+            "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{service}'"
+        ));
+    }
+    for rule in &rules {
+        connection.call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "AddMatch",
+            &(rule.as_str(),),
+        )?;
+    }
     Ok(std::thread::Builder::new()
         .name("tarot-power-events".into())
         .spawn(move || {
@@ -231,18 +249,13 @@ fn watch(
                 let Ok(message) = message else {
                     break;
                 };
-                let relevant = if properties {
-                    message.header().path().is_some_and(|p| {
-                        p.as_str().starts_with("/org/freedesktop/UPower")
-                            || p.as_str().starts_with("/org/freedesktop/login1/session")
-                    })
-                } else {
-                    message
-                        .body()
-                        .deserialize::<(String, String, String)>()
-                        .is_ok_and(|(name, _, _)| name == UP || name == LOGIN)
-                };
-                if relevant {
+                // Answers to this connection's own calls, and its name, come by here too.
+                let header = message.header();
+                if header.message_type() == zbus::message::Type::Signal
+                    && header
+                        .member()
+                        .is_some_and(|member| member != "NameAcquired")
+                {
                     shared.wake();
                 }
             }
@@ -268,25 +281,7 @@ fn run(
     if shared.stop.load(Ordering::Acquire) {
         return Ok(());
     }
-    let property_watcher = watch(
-        shared.clone(),
-        &connection,
-        "type='signal',interface='org.freedesktop.DBus.Properties',path_namespace='/org/freedesktop'",
-        true,
-    )?;
-    let owner_watcher = match watch(
-        shared.clone(),
-        &connection,
-        "type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged'",
-        false,
-    ) {
-        Ok(watcher) => watcher,
-        Err(error) => {
-            let _ = connection.close();
-            let _ = property_watcher.join();
-            return Err(error);
-        }
-    };
+    let watcher = watch(shared.clone(), &connection)?;
     let result = (|| -> Result<()> {
         let mut snapshot = refresh(&connection, &options.backlights);
         let mut action_error = None;
@@ -344,8 +339,7 @@ fn run(
         }
     })();
     let _ = connection.close();
-    let _ = property_watcher.join();
-    let _ = owner_watcher.join();
+    let _ = watcher.join();
     result
 }
 

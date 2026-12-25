@@ -1,0 +1,9 @@
+# The HP Pre3 as its design packet draws it, shown as 360x600. Tarot has not run on one.
+name = "HP Pre3 (drawing)"
+
+[build]
+architecture = "armv7"
+
+[display]
+panel = [480, 800]
+scale = 1.3333333333333333

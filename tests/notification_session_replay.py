@@ -156,7 +156,7 @@ def run_case(args, case):
             result['saved'] = settings(True, True)
             saved = tomllib.loads(config.read_text())
             del saved['buttons_lights']  # Has its own tests.
-            assert saved == {'version': 7, 'notifications': {'dnd': True, 'hide_previews': True}, 'display': {'rotation_locked': False, 'locked_orientation': 'normal', 'idle': {'lock_after_seconds': 120, 'screen_off_enabled': True, 'off_after_seconds': 180}, 'sleep': {'automatic': False, 'after_off_seconds': 60, 'on_external_power': False}}, 'feedback': {'notifications': True}, 'android': {'keep_ready': False}}
+            assert saved == {'version': 8, 'appearance': {'theme': 'nocturne', 'text_scale': 1.0}, 'notifications': {'dnd': True, 'hide_previews': True}, 'display': {'rotation_locked': False, 'locked_orientation': 'normal', 'idle': {'lock_after_seconds': 120, 'screen_off_enabled': True, 'off_after_seconds': 180}, 'sleep': {'automatic': False, 'after_off_seconds': 60, 'on_external_power': False}}, 'feedback': {'notifications': True}, 'android': {'keep_ready': False}}
             assert config.stat().st_mode & 0o777 == 0o600
             result['first_compositor_exit'] = stop()
             assert not control.exists()

@@ -60,6 +60,8 @@ pub struct ShellRenderer {
     texture: Option<TextureRenderBuffer<GlesTexture>>,
     wallpaper: Option<TextureRenderBuffer<GlesTexture>>,
     extent: Option<(Size<i32, Physical>, Scale)>,
+    /// The theme whose wallpaper was painted last.
+    painted: Option<tarot_core::appearance::Theme>,
     start: Instant,
     recovery: Option<crate::recovery::Renderer>,
     cancelled_generation: Option<u64>,
@@ -76,6 +78,7 @@ impl ShellRenderer {
             texture: None,
             wallpaper: None,
             extent: None,
+            painted: None,
             start: Instant::now(),
             recovery: None,
             cancelled_generation: None,
@@ -164,7 +167,12 @@ impl ShellRenderer {
             .or_default()
             .native_pixels_per_point = Some(scale.factor() as f32);
         let mut commands = Vec::new();
+        let theme = tarot_ui::theme::current().theme;
+        let repaper = resized || self.painted != Some(theme);
+        let mut wallpaper = None;
         let mut output = self.context.run(input, |ctx| {
+            // Asked for in here, so that a new theme's picture is uploaded with this frame.
+            wallpaper = repaper.then(|| tarot_ui::wallpaper(ctx, layout));
             // Only retain the final pass. Effects are applied after Context::run.
             commands =
                 tarot_ui::show_with_native_fullscreen(ctx, model, layout, presentation, fullscreen);
@@ -189,13 +197,13 @@ impl ShellRenderer {
             &primitives,
             &output.textures_delta,
         )?;
-        if resized {
+        if let Some(shape) = wallpaper {
             let shapes = vec![egui::epaint::ClippedShape {
                 clip_rect: egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
                     egui::vec2(layout.width, layout.height),
                 ),
-                shape: tarot_ui::wallpaper(&self.context, layout),
+                shape,
             }];
             let primitives = self.context.tessellate(shapes, output.pixels_per_point);
             paint_layer(
@@ -207,6 +215,7 @@ impl ShellRenderer {
                 &primitives,
                 &egui::TexturesDelta::default(),
             )?;
+            self.painted = Some(theme);
         }
         Ok((commands, repaint))
     }

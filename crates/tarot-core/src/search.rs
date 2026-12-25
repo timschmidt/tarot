@@ -11,16 +11,18 @@ pub enum Setting {
     Bluetooth,
     Audio,
     Display,
+    Appearance,
     Notifications,
     Power,
 }
 
 impl Setting {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Wifi,
         Self::Bluetooth,
         Self::Audio,
         Self::Display,
+        Self::Appearance,
         Self::Notifications,
         Self::Power,
     ];
@@ -30,6 +32,7 @@ impl Setting {
             Self::Bluetooth => "Bluetooth",
             Self::Audio => "Sound",
             Self::Display => "Rotation & idle lock",
+            Self::Appearance => "Appearance",
             Self::Notifications => "Notifications",
             Self::Power => "Power",
         }
@@ -40,6 +43,7 @@ impl Setting {
             Self::Bluetooth => "Pair and connect Bluetooth devices",
             Self::Audio => "Volume, outputs and notification feedback",
             Self::Display => "Orientation, screen off and automatic locking",
+            Self::Appearance => "Theme and text size",
             Self::Notifications => "Dashboard, Do Not Disturb and private previews",
             Self::Power => "Battery and session power controls",
         }
@@ -49,6 +53,7 @@ impl Setting {
             Self::Wifi => SystemPage::Wifi,
             Self::Bluetooth => SystemPage::Bluetooth,
             Self::Audio => SystemPage::Audio,
+            Self::Appearance => SystemPage::Appearance,
             _ => SystemPage::Power,
         }
     }
@@ -61,6 +66,9 @@ impl Setting {
             }
             Self::Display => {
                 "rotate rotation orientation display screen brightness idle lock automatic"
+            }
+            Self::Appearance => {
+                "theme themes look color colors colour colours wallpaper gold nocturne heritage vellum font text size larger bigger letters accessibility"
             }
             Self::Notifications => {
                 "notifications notification dnd do not disturb dashboard privacy previews"

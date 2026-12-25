@@ -322,13 +322,12 @@ impl Camera {
                 let view = Rect::from_min_max(area.min, pos2(area.max.x, area.max.y - controls));
                 if let Some(error) = &self.error {
                     access::news(ui, "state", view, error);
-                    ui.painter().text(
-                        view.center(),
-                        egui::Align2::CENTER_CENTER,
-                        error,
-                        egui::FontId::proportional(16.0),
-                        Color32::LIGHT_GRAY,
-                    );
+                    ui.put(view.shrink(16.0), |ui: &mut egui::Ui| {
+                        let error = egui::RichText::new(error)
+                            .size(16.0)
+                            .color(Color32::LIGHT_GRAY);
+                        tarot_ui::theme::centered(ui, ui.available_size(), error, 6)
+                    });
                 } else if let (Some(preview), true) = (&self.preview, self.streaming) {
                     let size = preview.size_vec2();
                     let fit = (view.width() / size.x).min(view.height() / size.y);

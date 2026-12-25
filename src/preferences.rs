@@ -41,12 +41,14 @@ pub struct Preferences {
     pub android: tarot_core::android::Settings,
     #[serde(default)]
     pub buttons_lights: tarot_core::buttons_lights::Settings,
+    #[serde(default)]
+    pub appearance: tarot_core::appearance::Settings,
 }
 
 impl Default for Preferences {
     fn default() -> Self {
         Self {
-            version: 7,
+            version: 8,
             notifications: Notifications::default(),
             display: tarot_core::display::Preferences::default(),
             quick_launch: None,
@@ -54,6 +56,7 @@ impl Default for Preferences {
             feedback: tarot_core::feedback::Settings::default(),
             android: tarot_core::android::Settings::default(),
             buttons_lights: tarot_core::buttons_lights::Settings::default(),
+            appearance: tarot_core::appearance::Settings::default(),
         }
     }
 }
@@ -175,14 +178,15 @@ fn parse(text: &str) -> Result<Preferences> {
     let mut preferences: Preferences = toml::from_str(text)
         .map_err(|_| anyhow::anyhow!("invalid or unsupported settings schema"))?;
     ensure!(
-        (1..=7).contains(&preferences.version),
+        (1..=8).contains(&preferences.version),
         "unsupported settings version"
     );
-    if preferences.version < 7 {
+    if preferences.version < 8 {
         // Old schemas must not smuggle a later section into a migration.
         let old: toml::Value = toml::from_str(text)?;
         ensure!(
-            old.get("android").is_none()
+            old.get("appearance").is_none()
+                && (preferences.version >= 7 || old.get("android").is_none())
                 && (preferences.version >= 6
                     || old
                         .get("display")
@@ -194,7 +198,7 @@ fn parse(text: &str) -> Result<Preferences> {
                 && (preferences.version != 1 || old.get("display").is_none()),
             "invalid mixed settings version"
         );
-        preferences.version = 7;
+        preferences.version = 8;
     }
     check(&preferences)?;
     Ok(preferences)
@@ -216,7 +220,7 @@ fn check(preferences: &Preferences) -> Result<()> {
 
 fn write(path: &Path, preferences: &Preferences) -> Result<()> {
     ensure!(
-        preferences.version == 7
+        preferences.version == 8
             && preferences.display.idle.valid()
             && preferences.display.sleep.valid()
             && preferences.quick_launch.as_ref().is_none_or(|f| f.valid())
@@ -337,7 +341,7 @@ mod tests {
         );
         let saved = fs::read_to_string(&path).unwrap();
         for invalid in [
-            saved.replacen("version = 7", "version = 3", 1),
+            saved.replacen("version = 8", "version = 3", 1),
             saved.replacen("inbox = 1", "inbox = 999", 1),
         ] {
             assert_ne!(invalid, saved);
@@ -379,11 +383,11 @@ mod tests {
         store.replace(next.clone());
         assert!(store.saved, "{:?}", store.error);
         let saved = fs::read_to_string(&path).unwrap();
-        assert!(saved.starts_with("version = 7\n") && saved.contains("[display.sleep]"));
+        assert!(saved.starts_with("version = 8\n") && saved.contains("[display.sleep]"));
         assert_eq!(Store::load(path.clone()).current, next);
         for invalid in [
             // An older schema cannot carry the newer section into a migration.
-            saved.replacen("version = 7", "version = 5", 1),
+            saved.replacen("version = 8", "version = 5", 1),
             saved.replacen("after_off_seconds = 300", "after_off_seconds = 3601", 1),
             saved.replacen("automatic = true", "suspend = true", 1),
         ] {
@@ -404,7 +408,7 @@ mod tests {
         fs::write(&path, original).unwrap();
         let mut store = Store::load(path.clone());
         assert!(store.saved && store.error.is_none());
-        assert_eq!(store.current.version, 7);
+        assert_eq!(store.current.version, 8);
         assert!(!store.current.android.keep_ready && store.current.display.sleep.automatic);
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
         let mut next = store.current.clone();
@@ -412,15 +416,15 @@ mod tests {
         store.replace(next.clone());
         assert!(store.saved, "{:?}", store.error);
         let saved = fs::read_to_string(&path).unwrap();
-        assert!(saved.starts_with("version = 7\n"));
+        assert!(saved.starts_with("version = 8\n"));
         assert!(saved.contains("[android]\nkeep_ready = true\n"), "{saved}");
         let loaded = Store::load(path.clone());
         assert_eq!(loaded.current, next);
         assert!(loaded.current.display.sleep.automatic);
         for invalid in [
             // An older schema cannot carry the newer section into a migration.
-            saved.replacen("version = 7", "version = 6", 1),
-            saved.replacen("version = 7", "version = 2", 1),
+            saved.replacen("version = 8", "version = 6", 1),
+            saved.replacen("version = 8", "version = 2", 1),
             saved.replacen("keep_ready = true", "keep_ready = \"yes\"", 1),
             saved.replacen("keep_ready = true", "start = true", 1),
         ] {
@@ -434,6 +438,37 @@ mod tests {
         // A version 7 file without the section keeps Android off.
         fs::write(&path, "version = 7\n").unwrap();
         assert_eq!(Store::load(path).current, Preferences::default());
+    }
+
+    #[test]
+    fn appearance_needs_schema_eight_and_a_broken_theme_costs_no_other_setting() {
+        use tarot_core::appearance::{Settings, TextSize, Theme};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        let original = "version = 7\n[android]\nkeep_ready = true\n";
+        fs::write(&path, original).unwrap();
+        let mut store = Store::load(path.clone());
+        assert!(store.saved && store.current.appearance == Settings::default());
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        let mut next = store.current.clone();
+        next.appearance = Settings {
+            theme: Theme::Gold,
+            text: TextSize::Large,
+        };
+        store.replace(next.clone());
+        let saved = fs::read_to_string(&path).unwrap();
+        // Other programs read these two lines.
+        assert!(
+            saved.contains("[appearance]\ntheme = \"gold\"\ntext_scale = 1.15\n"),
+            "{saved}"
+        );
+        assert_eq!(Store::load(path.clone()).current, next);
+        fs::write(&path, saved.replacen("\"gold\"", "\"aubergine\"", 1)).unwrap();
+        let store = Store::load(path);
+        assert!(store.saved && store.error.is_none());
+        assert_eq!(store.current.appearance.theme, Theme::Nocturne);
+        assert_eq!(store.current.appearance.text, TextSize::Large);
+        assert!(store.current.android.keep_ready);
     }
 
     #[test]
@@ -492,7 +527,7 @@ mod tests {
         fs::write(&path, original).unwrap();
         let mut store = Store::load(path.clone());
         assert!(store.saved && store.current.notifications.dnd);
-        assert_eq!(store.current.version, 7);
+        assert_eq!(store.current.version, 8);
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
         let mut next = store.current.clone();
         next.display.rotation_locked = true;
@@ -544,7 +579,9 @@ mod tests {
         let path = directory.path().join("settings.toml");
         for text in [
             "broken TOML".to_string(),
-            "version = 8\n".into(),
+            "version = 9\n".into(),
+            "version = 7\n[appearance]\ntheme = 'gold'\n".into(),
+            "version = 8\n[appearance]\ncolour = 'gold'\n".into(),
             "version = 5\n[display.sleep]\nautomatic = true\n".into(),
             "version = 6\n[android]\nkeep_ready = true\n".into(),
             "version = 1\n[android]\n".into(),

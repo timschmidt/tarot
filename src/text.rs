@@ -58,6 +58,7 @@ pub fn spawn_input_method(
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("DISPLAY")
         .stdin(Stdio::null());
+    crate::appearance::tell(&mut command);
     // SAFETY: the child performs only the async-signal-safe fcntl syscall
     // before exec. The captured stream is owned, and stays open through spawn.
     // Other clients never receive this socket or the trusted ClientState.
