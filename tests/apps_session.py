@@ -33,6 +33,7 @@ class AppSession:
         self.card = self.session.until(lambda s: s['cards'], seconds=20)['cards'][0]
         await_value(self.controls, bool, seconds=10)
         time.sleep(.6)
+        self.settle()
         self.mouse.focus()
         return self
 
@@ -71,15 +72,19 @@ class AppSession:
         self.settle()
 
     def settle(self):
-        """Until the controls stay where they are: on a busy computer the keyboard may
-        still be opening, and a touch would miss what moves up for it."""
-        before = self.controls()
-        for _ in range(10):
+        """Until the controls stay where they are, in the app and on the screen: on a busy
+        computer the card or the keyboard may still be opening. A touch goes to what is
+        shown at that moment, so it would miss what is still moving."""
+        def now():
+            status = self.session.status()
+            return self.controls(), status and status.get('presentation')
+        before = now()
+        for _ in range(20):
             time.sleep(.4)
-            now = self.controls()
-            if now == before:
+            after = now()
+            if after == before and after[1]:
                 return
-            before = now
+            before = after
 
     def capture(self, name):
         time.sleep(.5)

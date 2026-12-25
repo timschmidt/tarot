@@ -172,6 +172,10 @@ class ModemFixture:
         self.bus.emit_signal(None, path, 'org.freedesktop.ModemManager1.Call', 'StateChanged',
                              GLib.Variant('(iiu)', (old, state, 0)))
 
+    def last_state(self):
+        """What a call changed to last, or None before the first change."""
+        return self.log[-1][1] if self.log else None
+
     def add_sms(self, number, text, received):
         self.counter += 1
         path = f'{ROOT}/SMS/{self.counter}'

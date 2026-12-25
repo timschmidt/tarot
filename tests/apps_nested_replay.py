@@ -47,7 +47,7 @@ def main():
                 phone.tap('Call')
                 await_value(lambda: [call['number'] for call in modem.calls.values()], lambda n: n == ['5550109999'])
                 modem.answered_by_other_side()
-                await_value(lambda: modem.log[-1][1], lambda state: state == 4)
+                await_value(modem.last_state, lambda state: state == 4)
                 time.sleep(1.5)
                 phone.tap('Speaker')
                 await_value(lambda: modem.speaker, bool)
@@ -55,15 +55,15 @@ def main():
                 time.sleep(1)
                 phone.capture('phone-talking')
                 phone.tap('End call')
-                await_value(lambda: modem.log[-1][1], lambda state: state == 7)
+                await_value(modem.last_state, lambda state: state == 7)
 
                 modem.ring(NUMBER)
                 phone.tap('Answer')
-                await_value(lambda: modem.log[-1][1], lambda state: state == 4)
+                await_value(modem.last_state, lambda state: state == 4)
                 time.sleep(1.5)
                 phone.capture('phone-answered')
                 phone.tap('End call')
-                await_value(lambda: modem.log[-1][1], lambda state: state == 7)
+                await_value(modem.last_state, lambda state: state == 7)
 
                 modem.ring(NUMBER)
                 ringing = await_value(lambda: [p for p, c in modem.calls.items() if c['state'] == 3], bool)[0]
