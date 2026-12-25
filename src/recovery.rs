@@ -28,6 +28,15 @@ pub enum View {
     Startup(Option<&'static str>),
 }
 
+#[derive(Clone, Copy)]
+pub struct Picture {
+    pub view: View,
+    /// Another number starts afresh.
+    pub generation: u64,
+    /// Keep the pixels for the frame audit.
+    pub verify: bool,
+}
+
 pub struct Renderer {
     view: View,
     /// Every pixel of the last picture, sorted, when frames are verified.
@@ -61,12 +70,15 @@ impl Renderer {
         renderer: &mut GlowRenderer,
         physical: Size<i32, Physical>,
         scale: Scale,
-        view: View,
-        verify: bool,
-        generation: u64,
+        picture: Picture,
         events: Vec<egui::Event>,
         capture: Option<&std::path::Path>,
     ) -> Result<(bool, Duration, bool)> {
+        let Picture {
+            view,
+            generation,
+            verify,
+        } = picture;
         let said = self.view != view;
         self.view = view;
         let changed = self.extent != Some((physical, scale)) || self.generation != Some(generation);

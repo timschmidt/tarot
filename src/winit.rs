@@ -337,9 +337,11 @@ fn uncovered_scene(
                 renderer,
                 canvas,
                 state.scale,
-                crate::recovery::View::Recovery,
-                false,
-                state.protection.gate.generation,
+                crate::recovery::Picture {
+                    view: crate::recovery::View::Recovery,
+                    generation: state.protection.gate.generation,
+                    verify: false,
+                },
                 std::mem::take(&mut state.protection.recovery_events),
                 capture.as_deref(),
             )?;
@@ -374,10 +376,12 @@ fn uncovered_scene(
                 renderer,
                 canvas,
                 state.scale,
-                crate::recovery::View::Startup(message.ok()),
-                state.protection.verify_blank,
-                // One picture for the whole start, whatever the lock's steps are.
-                u64::MAX,
+                crate::recovery::Picture {
+                    view: crate::recovery::View::Startup(message.ok()),
+                    // One picture for the whole start, whatever the lock's steps are.
+                    generation: u64::MAX,
+                    verify: state.protection.verify_blank,
+                },
                 Vec::new(),
                 None,
             )?;

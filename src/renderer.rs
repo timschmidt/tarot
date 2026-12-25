@@ -246,17 +246,13 @@ impl ShellRenderer {
         renderer: &mut GlowRenderer,
         physical: Size<i32, Physical>,
         scale: Scale,
-        view: crate::recovery::View,
-        verify: bool,
-        generation: u64,
+        picture: crate::recovery::Picture,
         events: Vec<egui::Event>,
         capture: Option<&std::path::Path>,
     ) -> Result<(bool, Duration, bool)> {
         self.recovery
             .get_or_insert_with(crate::recovery::Renderer::new)
-            .update(
-                renderer, physical, scale, view, verify, generation, events, capture,
-            )
+            .update(renderer, physical, scale, picture, events, capture)
     }
     /// The pixels of the start-up picture, sorted; only while frames are verified.
     pub fn startup_pixels(&self) -> Option<&[[u8; 4]]> {
