@@ -24,6 +24,7 @@ mod handlers;
 mod hardware;
 mod icons;
 mod idle;
+mod idle_notify;
 mod input;
 mod input_method_process;
 mod keyboard;
@@ -583,6 +584,7 @@ fn main() -> Result<()> {
         data.state.sync_app_menu();
         data.state.hardware_tick();
         data.state.idle_tick();
+        data.state.idle_notify_tick();
         data.state.drag_tick();
         // The panel may have just gone off or on, which the lights follow.
         data.state.refresh_lights();

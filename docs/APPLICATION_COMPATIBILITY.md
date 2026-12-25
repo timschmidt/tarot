@@ -89,4 +89,16 @@ With a locker configured, ordinary application mapping can occur behind startup 
 
 `zwp_idle_inhibit_manager_v1` is now available to ordinary Wayland clients. Actual protocol tests cover two objects for one surface, explicit release, hidden/restored windows, an opaque child fully covering its parent, unmapping and abrupt client death. Inhibition requires a mapped surface with nonzero renderer-visible area on the active output. A late inhibitor cannot wake an already idled panel or override explicit locking/sleep preparation. Resource handles are retired even with automatic idle disabled. Objects/counts are not exposed in protected diagnostics. Native evidence and limits are recorded in the [idle/panel checkpoint](IMPLEMENTATION_STATUS.md#idle-locking-and-panel-power).
 
-This is surface-scoped idle inhibition, not general media/background scheduling. `ext-idle-notify`, D-Bus ScreenSaver/portal inhibition, audio/call inhibitors, proximity and automatic suspend policy remain separate work. Renderer visibility uses declared opaque regions; arbitrary translucent overlays and all toolkit-specific media behaviors still need broader coverage.
+This is surface-scoped idle inhibition, not general media/background scheduling. D-Bus ScreenSaver/portal inhibition, audio/call inhibitors, proximity and automatic suspend policy remain separate work. Renderer visibility uses declared opaque regions; arbitrary translucent overlays and all toolkit-specific media behaviors still need broader coverage.
+
+## Idle notification
+
+`ext_idle_notifier_v1` version 2 tells an app when nobody has used the phone for the time it
+asked for, and when somebody uses it again. It hears of the same touches, keys and pointer
+movements as Tarot's own idle policy, whether or not one is set. A visible idle inhibitor
+holds back the ordinary notification, not the one for input alone.
+
+Activity only writes down the time. One timer waits for the earliest notification that is
+due, so an app that waits costs a phone in use one wake-up per timeout at most, and a phone
+that lies still none. Under the lock an app learns the same two things and nothing else: the
+phone is used, or it is not. `tests/idle_notify_replay.py` checks all of this.

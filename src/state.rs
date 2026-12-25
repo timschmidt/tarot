@@ -70,6 +70,7 @@ pub struct Compositor {
     pub protection: crate::lock::Protection,
     pub sleep: crate::sleep::State,
     pub idle: crate::idle::State,
+    pub idle_notify: crate::idle_notify::State,
     pub session_idle: crate::session_idle_host::State,
     pub session_idle_worker: Option<tarot::session_idle::Worker>,
     pub boot_settings: Option<crate::boot_settings::Server>,
@@ -240,6 +241,7 @@ impl Compositor {
         let mut shell = ShellModel::default();
         shell.advance_menus(std::time::Duration::ZERO);
         let app_menus = crate::app_menus::State::new(&dh, event_loop.handle());
+        let idle_notify = crate::idle_notify::State::new(&dh);
         Self {
             app_menus,
             start_time,
@@ -267,6 +269,7 @@ impl Compositor {
             protection: Default::default(),
             sleep: Default::default(),
             idle: Default::default(),
+            idle_notify,
             session_idle: Default::default(),
             session_idle_worker: None,
             boot_settings: None,
