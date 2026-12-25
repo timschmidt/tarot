@@ -139,8 +139,8 @@ impl Stage {
                 Pos2::ZERO,
                 vec2(size[0] as f32, size[1] as f32),
             ));
-            for corners in mesh.indices.chunks_exact(3) {
-                let corners = [corners[0], corners[1], corners[2]].map(|i| {
+            for corners in mesh.indices.as_chunks::<3>().0 {
+                let corners = corners.map(|i| {
                     let vertex = mesh.vertices[i as usize];
                     (vertex.pos * scale, vertex.uv, vertex.color)
                 });
