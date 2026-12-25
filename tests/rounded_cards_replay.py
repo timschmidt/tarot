@@ -70,7 +70,7 @@ def main():
         for name,color,extra in [('red','e91d31',['--no-child']),('blue','2255dd',['--corner-child','--refuse-close'])]:
             app=subprocess.Popen([str(root/'target/debug/examples/input-probe'),'--fit-output','--solid-color',color,'--report',str(out/(name+'.jsonl')),'--exit-after-seconds','180',*(['--opaque'] if args.opaque else []),*extra],env=native_env,stdout=log(name+'.log'),stderr=subprocess.STDOUT)
             children.append(app);apps[name]=app
-            s=state(name+'-mapped',lambda s:len(s['cards'])==len(ids)+1 and s['presentation']['windows'][-1]['opacity']==1.0)
+            s=state(name+'-mapped',lambda s:len(s['cards'])==len(ids)+1 and s['presentation']['windows'] and s['presentation']['windows'][-1]['opacity']==1.0)
             ids.append(next(c['id'] for c in s['cards'] if c['id'] not in ids))
         red,blue=ids
         request(socket,'overview');s=state('overview',lambda s:s['view']=='Overview' and s['presentation']['overview']==1.0)

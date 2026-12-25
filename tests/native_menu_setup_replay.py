@@ -15,7 +15,7 @@ p.add_argument('--fault',choices=['auth','hello','auth-flood','auth-fds','oversi
 out=a.output.resolve();out.mkdir(parents=True,exist_ok=False);root=Path.cwd()
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 r={'passed':False,'phone_tested':False,'fault':a.fault,'cancel':a.cancel,'compositor_sha256':sha(a.compositor),'producer_sha256':sha(a.producer),'sources':{str(p):sha(p) for p in Path('tests').glob('*.py')},'observations':{},'server':{},'memory':[],'targets':[]}
-children=[];logs=[];mouse=None;server=None;stop=threading.Event();injected=threading.Event();eof=threading.Event();listener=None;filler=None
+children=[];logs=[];mouse=None;server=None;stop=threading.Event();injected=threading.Event();armed=threading.Event();eof=threading.Event();listener=None;filler=None
 with tempfile.TemporaryDirectory(prefix='tarot-menu-setup-') as temporary:
  work=Path(temporary);control=work/'control.sock'
  for n in ['runtime','data','config','empty']:(work/n).mkdir(mode=0o700)
@@ -43,8 +43,11 @@ with tempfile.TemporaryDirectory(prefix='tarot-menu-setup-') as temporary:
   try:
    listener.settimeout(.1)
    while not stop.is_set():
-    try:conn,_=listener.accept();break
+    try:conn,_=listener.accept()
     except socket.timeout:continue
+    # The shell looks for screen readers on this bus first; only its menus are tested here.
+    if armed.is_set():break
+    conn.close()
    else:return
    with conn:
     conn.settimeout(.05);data=b''
@@ -106,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix='tarot-menu-setup-') as temporary:
   ready=state('ready');mouse=PrivateInput(compositor.pid,xvfb,env['DISPLAY']);await_value(mouse.find,bool)
   native=dict(env,DBUS_SESSION_BUS_ADDRESS=real,WAYLAND_DISPLAY=ready['wayland_display']);native.pop('DISPLAY',None)
   fixture=subprocess.Popen([str(a.producer.resolve()),'--qa-stdin','--no-claim','--report',str(out/'fixture.jsonl')],env=native,stdin=subprocess.PIPE,text=True,stdout=log('fixture.log'),stderr=subprocess.STDOUT);children.append(fixture)
-  state('mapped',lambda s:len(s['cards'])==1 and isinstance(s['view'],dict) and s['presentation']['windows'][0]['opacity']==1);time.sleep(.4);baseline=memory();command('claim-self')
+  state('mapped',lambda s:len(s['cards'])==1 and isinstance(s['view'],dict) and s['presentation']['windows'][0]['opacity']==1);time.sleep(.4);baseline=memory();armed.set();command('claim-self')
   if a.fault=='backlog':r['server']['injected_monotonic']=time.monotonic();injected.set()
   assert injected.wait(timeout=4) and 'error' not in r['server'],r['server']
   if a.cancel:

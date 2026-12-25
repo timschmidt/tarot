@@ -2439,16 +2439,22 @@ fn notification_well_keeps_oversized_client_input_and_popup_alignment() {
         !latest_states(c, &root).contains(&2) && number(visual(s), "y") == 32.0
     });
     identifier = notify(&bus, identifier);
-    control(json!({"command":"notifications","open":true}));
-    wait(
-        &mut queue,
-        &mut client,
-        "dashboard moving before protection",
-        |_, s| {
+    // The movement is short, and a busy computer may miss it: then open it again.
+    let moving = (0..20).any(|_| {
+        control(json!({"command":"notifications","open":true}));
+        let s = wait(&mut queue, &mut client, "dashboard opens", |_, s| {
             number(&s["notifications"]["well"], "height") > 48.0
-                && number(&s["notifications"]["well"], "height") < 112.0
-        },
-    );
+        });
+        let moving = number(&s["notifications"]["well"], "height") < 112.0;
+        if !moving {
+            control(json!({"command":"notifications","open":false}));
+            wait(&mut queue, &mut client, "dashboard closes", |_, s| {
+                number(&s["notifications"]["well"], "height") <= 48.0
+            });
+        }
+        moving
+    });
+    assert!(moving, "the dashboard was never seen moving");
     drive(json!({"command":"lock"}));
     notify(&bus, identifier);
     sync(&mut queue, &mut client);

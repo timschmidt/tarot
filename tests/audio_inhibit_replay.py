@@ -82,8 +82,12 @@ def main():
         def blocks(): return [e['id'] for e in authority.events() if e['event']=='inhibit' and e['mode']=='block']
         def closed(identifier, fixture=None):
             return any(e['event']=='closed' and e['id']==identifier and e['eof'] for e in (fixture or authority).events())
+        def listening(s):
+            # Commands from before it is ready are not seen by the stand-in lock screen.
+            lines = [json.loads(line) for line in report.read_text().splitlines()] if report.exists() else []
+            return any(e['event']=='ready' and e['pid']==s['lock']['locker']['pid'] for e in lines)
         def unlock(label):
-            status(label+'-owner', lambda s: s['lock']['locker']['pid'] is not None)
+            status(label+'-owner', listening)
             append(commands, 'lock')
             status(label+'-locked', lambda s: s['lock']['phase']=='Locked')
             append(commands, 'unlock')
@@ -159,7 +163,7 @@ def main():
             # panel-off is DRM-only and must be verified on the phone.
             gui = start_gui('gui-idle', True); await_value(lambda: len(blocks())>0 and not closed(blocks()[-1]), bool)
             current = blocks()[-1]
-            status('idle-requests-protection', lambda s: s['lock']['phase']!='Unlocked' and s['lock']['locker']['pid'] is not None)
+            status('idle-requests-protection', lambda s: s['lock']['phase']!='Unlocked' and listening(s))
             append(commands, 'lock')
             protected = status('audio-does-not-prevent-auto-lock', lambda s: s['lock']['phase']=='Locked' and not s['lock']['idle']['policy']['inhibited'])
             assert set(protected)=={'ok','pid','lock'} and not closed(current)

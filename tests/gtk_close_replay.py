@@ -33,8 +33,8 @@ def main():
     (out/'replay-source.py').write_bytes(Path(__file__).read_bytes())
     def log(name):
         f=(out/name).open('w');logs.append(f);return f
-    def state(label,condition=lambda s:True):
-        s=await_value(lambda:request(control,'status'),condition,seconds=10);records[label]=s;return s
+    def state(label,condition=lambda s:True,seconds=10):
+        s=await_value(lambda:request(control,'status'),condition,seconds=seconds);records[label]=s;return s
     def capture(label):
         request(control,'capture',path=str(out/(label+'.png')))
         state(label,lambda s:not s['capture_pending'] and not s['capture_error'])
@@ -75,7 +75,7 @@ def main():
         document=work/'tarot-close-test.txt';original=b'Original Tarot test document\n';document.write_bytes(original)
         app=subprocess.Popen([args.editor,'--ignore-session',str(document)],env=native,stdout=log('editor.log'),stderr=subprocess.STDOUT,start_new_session=True)
         children.append(app);groups.append(app)
-        s=state('editor-mapped',lambda s:len(s['cards'])==1 and isinstance(s['view'],dict) and s['presentation']['windows'][0]['rect']==s['app_area'])
+        s=state('editor-mapped',lambda s:len(s['cards'])==1 and isinstance(s['view'],dict) and s['presentation']['windows'][0]['rect']==s['app_area'],seconds=45)  # The computer's own portal services start first.
         identifier=s['cards'][0]['id'];time.sleep(.4)
         def original_word():
             capture('editor-ready')
@@ -95,6 +95,7 @@ def main():
         capture('close-requested-card')
         v=s['presentation']['windows'][0]['rect'];click(v['x']+v['width']/2,v['y']+v['height']/2)
         state('close-prompt-active',lambda s:s['view']=={'App':identifier} and s['presentation']['windows'][0]['rect']==s['app_area'])
+        time.sleep(1.5)  # The dialog comes after its card is open.
         capture('close-confirmation')
         button('close-confirmation','Cancel');time.sleep(.3)
         assert document.read_bytes()==original and app.poll() is None
