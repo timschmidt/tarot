@@ -83,8 +83,8 @@ fn plain(line: &str) -> String {
 
 fn clean(line: &str, words: &Words) -> Option<String> {
     let line: String = line.chars().take(LONGEST).collect();
-    if line.starts_with("{\"event\":\"") {
-        return event(&line);
+    if line.starts_with('{') {
+        return event(&line, words);
     }
     if OURS.iter().any(|start| line.starts_with(start)) {
         return Some(words.clean(&line));
@@ -105,23 +105,28 @@ fn clean(line: &str, words: &Words) -> Option<String> {
     (timed && known).then(|| format!("{time} {level} {}", words.clean(message)))
 }
 
-/// The session starter's own entries, of which only what is known to be harmless.
-fn event(line: &str) -> Option<String> {
+/// What the session starter writes down. Apps may print such lines too.
+const EVENTS: [&str; 8] = [
+    "session-start",
+    "compositor-start",
+    "compositor-exit",
+    "session-stop-request",
+    "audio-service",
+    "audio-service-error",
+    "diagnostic-cleanup-error",
+    "log-shortened",
+];
+
+fn event(line: &str, words: &Words) -> Option<String> {
     let event: serde_json::Value = serde_json::from_str(line).ok()?;
     let name = event["event"].as_str()?;
-    let plain = name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
-    let mut out = format!("event {}", if plain { name } else { "?" });
-    for key in [
-        "pid",
-        "code",
-        "signal",
-        "success",
-        "compositor_success",
-        "managed",
-        "scale",
-    ] {
-        if let Some(value) = event.get(key).filter(|v| v.is_number() || v.is_boolean()) {
+    let mut out = format!("event {}", EVENTS.iter().find(|known| **known == name)?);
+    // Of the login only what is told apart from the person.
+    for (key, value) in event.as_object()? {
+        if value.is_number() || value.is_boolean() {
             out += &format!(" {key}={value}");
+        } else if let ("error", Some(error)) = (key.as_str(), value.as_str()) {
+            out += &format!(" error={}", words.clean(error));
         }
     }
     Some(out)
@@ -135,12 +140,13 @@ mod tests {
     fn only_tarots_own_lines_are_shown_and_cleaned() {
         let mut words = Words::default();
         words.add("HomeNet");
-        let text = "{\"event\":\"session-start\",\"session\":{\"uid\":1000,\"id\":\"c1\"},\"scale\":1.5}\n\
+        let text = "{\"event\":\"session-start\",\"scale\":1.5,\"session\":{\"uid\":1000,\"id\":\"c1\"}}\n\
              \u{1b}[2m2026-12-24T21:30:00.123456Z\u{1b}[0m \u{1b}[33m WARN\u{1b}[0m \u{1b}[2mtarot::network\u{1b}[0m\u{1b}[2m:\u{1b}[0m lost HomeNet \u{1b}[3merror\u{1b}[0m\u{1b}[2m=\u{1b}[0mno \"Other\"\n\
              Meet Ann at noon\n\
              2026-12-24T21:30:01.000000Z  INFO browser: visiting secret pages\n\
              Phone service: no answer from +15550100123\n\
-             {\"event\":\"compositor-exit\",\"code\":null,\"signal\":9}\n";
+             {\"code\":null,\"event\":\"compositor-exit\",\"signal\":9}\n\
+             {\"event\":\"meeting-ann\",\"signal\":9}\n";
         let (ours, others) = select(text, &words);
         assert_eq!(
             ours,
@@ -151,6 +157,6 @@ mod tests {
                 "event compositor-exit signal=9",
             ]
         );
-        assert_eq!(others, 2);
+        assert_eq!(others, 3);
     }
 }

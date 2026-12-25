@@ -61,7 +61,9 @@ others stay. Tests kill the writers at random moments.
 | Phone service, chat helper, other programs started at login | The same delays; then every ten minutes. A program that ends without an error, or is not installed, is left alone |
 | PipeWire and its two helpers | The same delays, all three together, as none works without the others |
 
-Thirty seconds without a crash reset the count. When memory runs out, the kernel ends
+`tests/session_crash_container.py` crashes the shell under the packaged `tarot-session`;
+`tests/supervision_replay.py`, `lock_policy_replay.py` and `locker_session_replay.py`
+crash the others. Thirty seconds without a crash reset the count. When memory runs out, the kernel ends
 apps first, then helpers, and the shell last.
 
 ## A report for finding a fault

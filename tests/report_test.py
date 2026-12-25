@@ -37,7 +37,7 @@ PRIVATE = [SAVED, NEAR, HEADPHONES, PERSON, 'Annika', 'Settergren', NUMBER, NUMB
            ACCOUNT, 'Hafen', 'org.example.Tagebuch', 'Geheimes', 'geheim.example', '6ba7b810-9dad-11d1-80b4-00c04fd430c8',
            'AA:BB:CC:00:11:22', 'AA_BB_CC_00_11_22', '192.168.7.31', 'fe80::1c2a:ff:fe00:1', '356938035643809', 'Unbekanntes Netz']
 
-LOG = f'''{{"event":"session-start","session":{{"id":"c1","uid":1000}},"device":{{"codename":"test"}},"scale":1.5}}
+LOG = f'''{{"device":{{"codename":"test"}},"event":"session-start","scale":1.5,"session":{{"id":"c1","uid":1000}}}}
 2026-12-24T21:30:00.000001Z  INFO tarot: Tarot Wayland session ready socket="wayland-1"
 2026-12-24T21:30:01.000000Z  WARN tarot::network: joining {SAVED} failed error=Timeout for {NEAR.upper()}
 2026-12-24T21:30:01.100000Z  WARN tarot::network: joining 'Unbekanntes Netz' failed
@@ -51,7 +51,7 @@ Browser: opening https://geheim.example/Geheimes for {MAIL}
 {TEXT}
 thread 'main' panicked at src/state.rs:12:5:
 called `Result::unwrap()` on an `Err` value: {TEXT}
-{{"event":"compositor-exit","code":null,"signal":11}}
+{{"code":null,"event":"compositor-exit","signal":11}}
 '''
 
 
