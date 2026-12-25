@@ -32,7 +32,24 @@ pub enum ToShell {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ToPortal {
     Locked(bool),
+    Look(Look),
     Answer { id: u64, answer: Answer },
+}
+
+/// What apps are told of the chosen theme and text size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Look {
+    pub accent: [u8; 3],
+    pub text_percent: u16,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            accent: crate::design::NOCTURNE_ACCENT_COLOR,
+            text_percent: 100,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

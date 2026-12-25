@@ -9,7 +9,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
-use tarot_core::portal::{Answer, PACKET, Question, SOCKET, ToPortal, ToShell, Wish};
+use tarot_core::portal::{Answer, Look, PACKET, Question, SOCKET, ToPortal, ToShell, Wish};
 
 /// The socket that Tarot left open for this program.
 pub fn inherited() -> Option<OwnedFd> {
@@ -38,6 +38,8 @@ pub struct Shell {
     locked: AtomicBool,
     /// Rings when the lock changes. One ring is enough for several changes.
     ring: (Sender<()>, Receiver<()>),
+    look: Mutex<Look>,
+    look_ring: (Sender<()>, Receiver<()>),
 }
 
 /// Takes the question back if nobody waits for its answer any more.
@@ -70,6 +72,8 @@ impl Shell {
             // Until Tarot says otherwise.
             locked: AtomicBool::new(true),
             ring: async_channel::bounded(1),
+            look: Mutex::default(),
+            look_ring: async_channel::bounded(1),
         }
     }
 
@@ -79,6 +83,14 @@ impl Shell {
 
     pub async fn lock_changed(&self) {
         let _ = self.ring.1.recv().await;
+    }
+
+    pub fn look(&self) -> Look {
+        *self.look.lock().unwrap()
+    }
+
+    pub async fn look_changed(&self) {
+        let _ = self.look_ring.1.recv().await;
     }
 
     fn tell(&self, message: &ToShell) -> bool {
@@ -127,6 +139,10 @@ impl Shell {
                 ToPortal::Locked(locked) => {
                     self.locked.store(locked, Ordering::Release);
                     let _ = self.ring.0.try_send(());
+                }
+                ToPortal::Look(look) => {
+                    *self.look.lock().unwrap() = look;
+                    let _ = self.look_ring.0.try_send(());
                 }
                 ToPortal::Answer { id, answer } => {
                     if let Some(waiting) = self.answers.lock().unwrap().remove(&id) {
