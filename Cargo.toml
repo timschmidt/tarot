@@ -52,6 +52,9 @@ tarot-ui = { path = "crates/tarot-ui" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 xkbcommon = "=0.8.0"
+# Not used here. 1.7.0 keeps an idle thread of zbus for good, and that wakes up twice a
+# second in every program that uses a bus; tests/performance_replay.py notices.
+blocking = ">=1.6.2, <1.7"
 zbus = "=5.16.0"
 zeroize = "=1.8.2"
 

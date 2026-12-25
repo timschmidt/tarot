@@ -81,12 +81,18 @@ jobs:
       - run: cargo build --locked --workspace --bins --examples
       - name: Nested sessions
         run: |
-          for replay in device_geometry sensor proximity airplane phone_trouble; do
+          for replay in device_geometry sensor proximity airplane phone_trouble supervision performance; do
             echo "::group::$replay"
             python3 tests/with_xvfb.py --log "replays/$replay.log" -- \
               python3 "tests/${replay}_replay.py" --output "$PWD/replays/$replay"
             echo "::endgroup::"
           done
+      - name: Nothing private in a report
+        run: python3 tests/report_test.py --output "$PWD/replays/report"
+      - name: Nothing grows
+        run: >-
+          python3 tests/with_xvfb.py --log replays/endurance.log --
+          python3 tests/endurance_replay.py --rounds 25 --crash-every 8 --output "$PWD/replays/endurance"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

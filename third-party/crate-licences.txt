@@ -459,7 +459,7 @@ async-signal 0.2.14
 async-task 4.7.1
 async-trait 0.1.92
 atomic-waker 1.1.2
-blocking 1.7.0
+blocking 1.6.2
 concurrent-queue 2.5.0
 displaydoc 0.2.7
 endi 1.1.1
@@ -551,7 +551,7 @@ bit-set 0.8.0
 bit-vec 0.8.0
 bitflags 2.13.2
 block-buffer 0.10.4
-blocking 1.7.0
+blocking 1.6.2
 bstr 1.13.1
 bumpalo 3.20.3
 bytemuck 1.25.2

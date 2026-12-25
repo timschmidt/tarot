@@ -199,6 +199,10 @@ impl ShellRenderer {
         Ok((commands, repaint))
     }
 
+    pub fn textures(&self) -> usize {
+        self.context.tex_manager().read().num_allocated()
+    }
+
     pub fn element(&self) -> Option<PixelElement<TextureRenderElement<GlesTexture>>> {
         self.texture.as_ref().map(|texture| {
             PixelElement(TextureRenderElement::from_texture_render_buffer(
