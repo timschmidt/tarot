@@ -666,6 +666,7 @@ fn main() -> Result<()> {
     backend.shutdown();
     run_result?;
     if let Some(error) = data.state.fatal_error {
+        tracing::error!(%error, "the session ends");
         anyhow::bail!(error);
     }
     if let Some(error) = data.state.snapshot_error {

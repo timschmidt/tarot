@@ -3334,6 +3334,7 @@ dependencies = [
  "freedesktop-desktop-entry",
  "futures-core",
  "glow",
+ "jiff",
  "libc",
  "libpulse-sys",
  "png",
