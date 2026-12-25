@@ -17,6 +17,7 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from urllib.parse import unquote, urlparse
 
@@ -85,6 +86,15 @@ class Replay:
             (self.desk.home/name).mkdir()
 
     def __enter__(self):
+        self.input = None
+        try:
+            return self.begin()
+        except BaseException:
+            # Python does not call __exit__ then, and the bus daemons would stay.
+            self.close(*sys.exc_info())
+            raise
+
+    def begin(self):
         self.session.__enter__()
         self.input = PrivateInput(self.session.process.pid, self.desk.children[0], os.environ['DISPLAY'])
         await_value(self.input.find, bool)
@@ -106,9 +116,15 @@ class Replay:
                 self.capture('failed')
             except (AssertionError, OSError, ValueError):
                 pass
-        self.input.close()
-        self.session.__exit__(*error)
-        self.desk.close()
+        self.close(*error)
+
+    def close(self, *error):
+        try:
+            if self.input:
+                self.input.close()
+            self.session.__exit__(*error)
+        finally:
+            self.desk.close()
 
     # The shell
 
