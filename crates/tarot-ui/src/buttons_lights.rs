@@ -119,5 +119,12 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, commands: &mut Vec<Command>) 
                     commands.push(Command::ButtonsLights(Change::Lamp(name.clone(), mode)));
                 }
             }
+            for part in &has.missing {
+                ui.label(
+                    egui::RichText::new(format!("{part}: not found on this phone"))
+                        .size(15.0)
+                        .color(crate::theme::roles().secondary),
+                );
+            }
         });
 }

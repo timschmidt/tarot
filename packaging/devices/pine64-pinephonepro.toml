@@ -1,7 +1,12 @@
 # PinePhone Pro: 5.99-inch 720x1440 panel, shown as 360x720.
 name = "PinePhone Pro"
+verified = ["touchscreen", "graphics", "brightness", "battery", "wake-clock"]
+
+[build]
+architecture = "aarch64"
 
 [display]
+panel = [720, 1440]
 scale = 2
 
 [audio]

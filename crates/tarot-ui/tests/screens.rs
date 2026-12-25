@@ -115,6 +115,7 @@ fn base() -> ShellModel {
         flashlight: true,
         notification_light: true,
         lamps: vec![("lampbelt".into(), "Lamp belt".into())],
+        missing: vec!["Side light".into()],
     };
     model.android.available = true;
     model.android.settings_available = true;

@@ -166,6 +166,9 @@ pub struct Options {
     /// Another light the person may switch, as NAME=LABEL; repeatable.
     #[arg(long = "light", value_name = "NAME=LABEL")]
     lights: Vec<String>,
+    /// Something the device profile promised and the phone does not have; repeatable.
+    #[arg(long = "missing-part", value_name = "LABEL")]
+    missing_parts: Vec<String>,
     /// Publish protected panel-off readiness to this GUI session's idle hint (opt-in).
     #[arg(long, requires = "sleep_coordination")]
     session_idle: bool,
@@ -297,12 +300,13 @@ fn main() -> Result<()> {
     };
     data.state.idle.policy = idle_policy;
     data.state.hardware.enabled = options.hardware_keys;
-    let (buttons_lights, capabilities) = buttons_lights::State::new(
+    let (buttons_lights, mut capabilities) = buttons_lights::State::new(
         options.programmable_key,
         options.flashlight_command.clone(),
         options.notification_light.as_deref(),
         &options.lights,
     );
+    capabilities.missing = options.missing_parts.clone();
     data.state.buttons_lights = buttons_lights;
     data.state.shell.buttons_lights.capabilities = capabilities;
     data.state.shell.display.panel_power_available = physical;

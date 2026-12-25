@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Tarot at each supported phone's real panel size and scale, nested on a host.
+"""Tarot at each phone's panel size and scale, nested on a host: the supported ones and
+those of tests/devices, which only have a drawing or no phone at all.
 
 For every device the real locker must be presented at full size in all four
 orientations, which requires its buffer to match the output's exact scale. The
-shell's main views are then captured, and each capture must be painted to every
-edge. Run it through tests/with_xvfb.py; it needs the debug binaries.
+shell's main views are then captured in every theme, with ordinary and with the largest
+text, and each capture must be painted to every edge. Run it through tests/with_xvfb.py; it needs the debug binaries.
 """
 import argparse
 import json
@@ -14,6 +15,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+import tomllib
 
 from PIL import Image
 
@@ -24,9 +26,14 @@ DEVICES = {
     'pinephone-pro': dict(width=720, height=1440, scale=2),
     'unihertz-jellystar': dict(width=480, height=854, scale=1.5),
 }
+for described in sorted((Path(__file__).parent/'devices').glob('*.toml')):
+    display = tomllib.loads(described.read_text())['display']
+    DEVICES[described.stem] = dict(zip(('width', 'height'), display['panel']), scale=display['scale'])
+# Themes change colours and text changes sizes, so these cover all combinations' layouts.
+LOOKS = (('nocturne', 1), ('nocturne', 1.3), ('gold', 1.3), ('heritage', 1.3), ('vellum', 1.3))
 ORIENTATIONS = ('normal', 'left-up', 'bottom-up', 'right-up')
 VIEWS = (('home', 'Home'), ('launcher', 'Launcher'), ('overview', 'Overview'))
-PAGES = ('Device', 'Power', 'Wifi', 'Audio', 'Bluetooth')
+PAGES = ('Device', 'Power', 'Wifi', 'Audio', 'Bluetooth', 'Appearance')
 
 
 def programs():
@@ -82,7 +89,8 @@ class Session:
 
 def check_geometry(output, device):
     assert (output['physical_width'], output['physical_height']) == (device['width'], device['height']), output
-    assert output['scale'] == device['scale'], output
+    # Scales are 120ths, such as 1.33333 for the Pre3.
+    assert abs(output['scale']-device['scale']) < 1e-6, output
 
 
 def check_lock(folder, device, orientation):
@@ -121,34 +129,47 @@ def check_capture(path, pixels, device):
     assert difference < 48, (path, 'bottom edge', difference)
 
 
-def capture_shell(folder, device, app):
-    with Session(folder/'shell.log', device, *(['--', *app] if app else [])) as session:
+def capture_shell(folder, device, looks, app):
+    with Session(folder/'shell.log', device, *(['--', *app] if app else []), seconds=60+90*len(looks)) as session:
         check_geometry(session.until(lambda s: s.get('output') or s['lock'])['lock']['output'], device)
 
         def capture(name):
             time.sleep(.8)
-            path = folder/f'{name}.png'
+            path = folder/f'{look}-{name}.png'
             session.request('capture', path=str(path))
             check_capture(path, await_value(lambda: load(path), lambda image: image is not None, seconds=10), device)
         if app:
             session.until(lambda s: s['cards'], seconds=20)
             time.sleep(1.5)
-            capture('app')
-        # Card view closes at once when there is no card.
-        for command, view in VIEWS if app else VIEWS[:2]:
-            session.request(command)
-            session.until(lambda s: s['view'] == view)
-            capture(command)
-        session.request('system_menu', open=True)
-        for page in PAGES:
-            session.request('system_page', page=page)
-            capture(f'menu-{page.lower()}')
+        for theme, text in looks:
+            look = f'{theme}-{text}'
+            session.request('appearance', settings=dict(theme=theme, text_scale=text))
+            capture_views(session, capture, app)
+
+
+def capture_views(session, capture, app):
+    if app:
+        card = session.request('status')['cards'][0]['id']
+        session.request('activate', id=card)
+        session.until(lambda s: s['view'] not in ('Home', 'Overview', 'Launcher'))
+        capture('app')
+    # Card view closes at once when there is no card.
+    for command, view in VIEWS if app else VIEWS[:2]:
+        session.request(command)
+        session.until(lambda s: s['view'] == view)
+        capture(command)
+    session.request('system_menu', open=True)
+    for page in PAGES:
+        session.request('system_page', page=page)
+        capture(f'menu-{page.lower()}')
+    session.request('system_menu', open=False)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--device', choices=sorted(DEVICES), action='append')
+    parser.add_argument('--theme', choices=sorted({theme for theme, _ in LOOKS}), action='append')
     parser.add_argument('app', nargs='*', help='Native client to show as a card, after --')
     args = parser.parse_args()
     out = args.output.resolve()
@@ -158,8 +179,9 @@ def main():
         folder.mkdir()
         for orientation in ORIENTATIONS:
             check_lock(folder, DEVICES[name], orientation)
-        capture_shell(folder, DEVICES[name], args.app)
-        print(f'PASS: {name}: locker in {len(ORIENTATIONS)} orientations; shell captured')
+        looks = [look for look in LOOKS if not args.theme or look[0] in args.theme]
+        capture_shell(folder, DEVICES[name], looks, args.app)
+        print(f'PASS: {name}: locker in {len(ORIENTATIONS)} orientations; shell in {len(looks)} looks')
     (out/'result.json').write_text(json.dumps(dict(passed=True, devices=args.device or sorted(DEVICES)))+'\n')
 
 

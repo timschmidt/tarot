@@ -38,7 +38,10 @@ Replays that take `--xvfb` start their own X server. Run the others through
   xwayland-satellite: titles, a menu, a dialog, typing, the clipboard, closing, a
   crash, the lock and stopping when unused. See [X11 programs](X11_APPS.md).
 - `device_geometry_replay.py`: the locker in every orientation and the shell's
-  views at each supported phone's panel size and scale.
+  views at each [phone's](DEVICES.md) panel size and scale, in every theme and with the
+  largest text. It also takes the made-up phones in `tests/devices`.
+- `theme_replay.py`: [the theme and text size](THEMES.md#checks) changed in a running
+  session, by touch too, and that everybody is still again afterwards.
 - `swipe_replay.py`: [gesture typing](GESTURE_TYPING.md) into a real client.
 - `drag_replay.py`: [drag and drop](DRAG_AND_DROP.md) within and between real GTK 4
   windows, by touch and mouse, and every way to end it.
