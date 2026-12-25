@@ -1,0 +1,82 @@
+# What a change must pass before it is merged. The same commands work on a developer's
+# computer; docs/TESTING.md describes them, and the phone tests that cannot run here.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  PACKAGES: >-
+    clang pkg-config libxkbcommon-dev libwayland-dev libegl1-mesa-dev libgbm-dev libinput-dev
+    libseat-dev libudev-dev libdrm-dev libpulse-dev libpam0g-dev
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $PACKAGES
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: test-${{ hashFiles('Cargo.lock') }}
+      - run: cargo fmt --check
+      - run: python3 scripts/licences.py --check
+      - run: cargo clippy --locked --workspace --all-targets
+      - run: cargo test --locked --workspace
+      # The phone's own display path.
+      - run: cargo check --locked --features drm
+
+  oldest-rust:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $PACKAGES
+      # As rust-version in Cargo.toml.
+      - run: rustup toolchain install 1.89 --profile minimal
+      - run: cargo +1.89 check --locked --workspace --features drm
+
+  sessions:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends $PACKAGES
+          xvfb dbus dbus-bin libgl1-mesa-dri libegl-mesa0 libgles2 libx11-6 libx11-xcb1 libxcursor1
+          libxi6 libxrandr2 libxkbcommon-x11-0 libxtst6 python3-gi python3-pil gir1.2-glib-2.0
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: sessions-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --locked --workspace --bins --examples
+      - name: Nested sessions
+        run: |
+          for replay in device_geometry sensor proximity airplane phone_trouble; do
+            echo "::group::$replay"
+            python3 tests/with_xvfb.py --log "replays/$replay.log" -- \
+              python3 "tests/${replay}_replay.py" --output "$PWD/replays/$replay"
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: replays
+          path: replays

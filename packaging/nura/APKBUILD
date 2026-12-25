@@ -74,6 +74,7 @@ package() {
 	install -Dm644 third-party/gtk/COPYING "$pkgdir/usr/share/licenses/tarot/GTK-COPYING"
 	install -Dm644 third-party/Smithay-MIT.txt "$pkgdir/usr/share/licenses/tarot/Smithay-MIT.txt"
 	install -Dm644 third-party/native-icons-NOTICES.txt "$pkgdir/usr/share/licenses/tarot/native-icons-NOTICES.txt"
+	install -Dm644 third-party/crate-licences.txt "$pkgdir/usr/share/licenses/tarot/crate-licences.txt"
 	install -Dm644 crates/tarot-ui/assets/fonts/Lato-OFL.txt "$pkgdir/usr/share/licenses/tarot/Lato-OFL.txt"
 	install -Dm644 crates/tarot-ui/assets/fonts/InstrumentSerif-OFL.txt "$pkgdir/usr/share/licenses/tarot/InstrumentSerif-OFL.txt"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/tarot/README.md"
