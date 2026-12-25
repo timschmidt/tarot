@@ -36,12 +36,23 @@ r80, except for the sleep, which needs the cable out
 | Buttons & lights | The red key's press, double press and hold each do what the device menu says (flashlight, camera, music, silent, lock); while locked only the safe ones work. The RGB light shows notifications with the panel off and charging; the lamp belt can follow either or stay on |
 | Fingerprints | Tarot's Fingerprints app works through the port's fprintd-compatible service; starting and cancelling an enrollment work, no finger enrolled yet |
 | Firefox | Opens as a card, fitted to the small screen by `mobile-config-firefox`, and types with Tarot's keyboard |
+| Lock screen (r111) | The puck by touch, the password on the keyboard or the number pad through PAM, wrong digits first, also after the panel was off |
+| Themes (r109) | All four, with larger text, in the shell |
+| X11 programs (r111) | xterm has a card after 0.5 seconds; Xwayland starts for it and stops afterwards |
+| KDE's calculator (r111) | A card after 0.3 seconds, its menus in Tarot's application menu |
+| Screenshot (r109) | Power and volume down together; the sandbox portal answers |
+| Repeated use (r109) | 40 rounds with 280 app starts, turning, locking and crashed helpers: nothing grows, no answer takes longer than 0.11 seconds |
 
 All touches in these tests are simulated: they enter through the kernel's input
 layer, as a second touchscreen. The owner has unlocked the phone and opened a terminal
 with real fingers. That showed what the simulated ones had missed: Tarot dropped every
 press that drifted by 0.7 mm, and the terminal took no swipes. Revision 98 fixes both
 and has not been tried by hand yet.
+
+Tarot r111 at rest, locked with the panel off, on the cable for ten minutes: `tarot` uses
+0.05% of one core and wakes 4 times a second (r108: 0.15% and 16), `NetworkManager` 0.11%
+(0.26%) and the system bus 0.13% (0.26%). Most of what is left is the port's telephony
+service with 0.44%.
 
 Not checked yet: standby for hours and what it costs, incoming
 calls, a call answered at the other end, texts in either direction, and daily battery life. Sound was measured
@@ -52,6 +63,14 @@ Once, during an app test on December 5, the kernel stopped in
 audio SRAM, which faults. The port's sound configuration already keeps the main
 playback buffer out of SRAM for this reason. The saved log does not say which
 program asked for the silence, and the same test passed four times afterwards.
+
+It happened again on December 25, during the acceptance test with Tarot r111, and the
+phone restarted. The saved log now shows the cause: `memset` clears the buffer with the
+instruction `dc zva`, which arm64 does not allow on device memory, and the audio SRAM is
+mapped as such (`Oops 96000061`, 9,600 bytes from offset 0x780). The sound configuration's
+setting was in force after the restart, so some stream still gets a buffer there. The
+cure belongs in the port's kernel driver: map the SRAM write-combined, or fill silence
+with `memset_io`. The same test passed right before and after.
 
 The kernel refuses suspend while USB is attached. The port's
 `diagnostics/suspend-stages.sh` runs every phase except the hardware's own sleep

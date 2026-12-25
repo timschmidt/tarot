@@ -50,7 +50,9 @@ The existing [Tarot cross builder](../../../docs/PACKAGING.md) can also supply
 `TAROT_SYSROOT` and `TAROT_GCC_RUNTIME`. The recipe adds a Meson SDK overlay and
 uses [the clang driver](cross-cc.sh); the SDK must include signature-verified
 target Expat, GLib, X11/SM/ICE development dependencies, Linux/libc headers and
-GCC runtime objects. Keep that SDK separate from the ordinary Rust phone SDK.
+GCC runtime objects. Keep that SDK separate from the ordinary Rust phone SDK: a copy of
+`target/phone-sysroot` with `usr/lib/glib-2.0/include` from the target's `glib-dev` package
+is enough, and the ordinary builder image holds the tools.
 Cross builds skip execution of the target test suite; building its binaries does
 not establish that its tests passed.
 

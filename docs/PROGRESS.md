@@ -21,6 +21,11 @@ all the time, and each round made the shell read every access point nearby. With
 closed, the bus now sends only what the status bar needs, and opening the page reads everything
 again. On the unlocked Jelly Star at rest, `tarot` wakes 5 times a second instead of 18 and uses
 0.08% of one core instead of 0.26%. What is left is the battery's reports while the cable is in.
+Locked with the panel off it is 4 times a second instead of 16, and 0.05% instead of 0.15%.
+
+**The session bus no longer holds the system's D-Bus back** (`tarot-session-bus` 1.16.2-r1). It
+asked for exactly one version of `dbus`, which would have kept a phone from updating it. The new
+package is on the Jelly Star, hands over process credentials, and the acceptance test passes on it.
 
 **Use without growth on a phone.** 40 rounds on the Jelly Star, with 280 app starts, menus,
 turning, locking, unlocking with the password and crashed helpers, left memory, open files,
