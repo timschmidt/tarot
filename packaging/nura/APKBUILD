@@ -11,6 +11,7 @@ depends="dbus tarot-session-bus elogind linux-pam polkit-elogind pulseaudio blue
 makedepends="cargo clang lld pkgconf libinput-dev libseat-dev mesa-dev
 	wayland-dev libxkbcommon-dev eudev-dev pulseaudio-dev"
 subpackages="$pkgname-automatic-sleep:_automatic_sleep:noarch $pkgname-android $pkgname-apps:_apps"
+install="$pkgname.pre-deinstall"
 source="tarot-$pkgver.tar.gz"
 builddir="$srcdir/tarot-$pkgver"
 _rust_target=${TAROT_RUST_TARGET:-aarch64-alpine-linux-musl}
@@ -35,7 +36,7 @@ check() {
 
 package() {
 	local program
-	for program in tarot tarot-session tarot-keyboard tarot-lock; do
+	for program in tarot tarot-session tarot-keyboard tarot-lock tarot-report; do
 		install -Dm755 "target/$_rust_target/release/$program" "$pkgdir/usr/bin/$program"
 	done
 	# elogind runs this around every system sleep; it only unbinds detached gadgets.

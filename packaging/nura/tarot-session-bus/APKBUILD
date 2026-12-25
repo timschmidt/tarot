@@ -1,12 +1,14 @@
 # Session-only D-Bus dependency; never replaces the distribution system bus.
 pkgname=tarot-session-bus
 pkgver=1.16.2
-pkgrel=0
+pkgrel=1
 pkgdesc="D-Bus session daemon with Linux process credentials for Tarot"
 url="https://www.freedesktop.org/wiki/Software/dbus/"
 arch="aarch64"
 license="AFL-2.1 OR GPL-2.0-or-later"
-depends="dbus~$pkgver"
+# For the tools and the session's configuration. Any version: the daemon holds its own
+# libdbus, and a fixed one would keep the phone from updating dbus.
+depends="dbus"
 makedepends="expat-dev glib-dev libsm-dev libx11-dev linux-headers meson"
 source="https://dbus.freedesktop.org/releases/dbus/dbus-$pkgver.tar.xz
 	0001-linux-process-fd.patch

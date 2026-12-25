@@ -54,7 +54,7 @@ fn write(room: &Path) {
     if people.people.is_empty() {
         people.import(card).unwrap();
     }
-    for round in from.. {
+    for round in from..usize::MAX {
         calls.add(&call(round)).unwrap();
         messages.add(&message(round)).unwrap();
         // As when a conversation is deleted: the older half goes.

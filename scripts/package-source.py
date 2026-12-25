@@ -12,8 +12,16 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tarfile
 import tomllib
+
+
+def commit(repo):
+    """What was built, as far as git knows; '-dirty' with changes on top of it."""
+    named = subprocess.run(['git', '-C', repo, 'describe', '--always', '--abbrev=40', '--exclude=*', '--dirty'],
+                           capture_output=True, text=True)
+    return named.stdout.strip() or None
 
 
 def main():
@@ -78,7 +86,9 @@ def main():
     checksum = hashlib.sha512(data).hexdigest()
     recipe = (repo/'packaging/nura/APKBUILD').read_text()+f'\nsha512sums="\n{checksum}  {archive.name}\n"\n'
     (out/'APKBUILD').write_text(recipe)
-    record = {'version': version, 'epoch': epoch, 'source_sha256': hashlib.sha256(data).hexdigest(), 'source_sha512': checksum, 'registry_package_count': len(packages), 'project_source_sha256': sources, 'apkbuild_sha256': hashlib.sha256(recipe.encode()).hexdigest()}
+    for script in sorted((repo/'packaging/nura').glob('tarot.p*-*')):
+        (out/script.name).write_bytes(script.read_bytes())
+    record = {'version': version, 'commit': commit(repo), 'epoch': epoch, 'source_sha256': hashlib.sha256(data).hexdigest(), 'source_sha512': checksum, 'registry_package_count': len(packages), 'project_source_sha256': sources, 'apkbuild_sha256': hashlib.sha256(recipe.encode()).hexdigest()}
     (out/'source-manifest.json').write_text(json.dumps(record, indent=2)+'\n')
     print(f'Staged {archive.name}: {len(packages)} locked registry packages, SHA-256 {record["source_sha256"]}')
 

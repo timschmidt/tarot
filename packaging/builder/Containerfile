@@ -1,0 +1,44 @@
+# The image that scripts/build-package.sh builds Tarot's AArch64 packages in, on an
+# x86-64 computer. scripts/make-builder.sh makes it; docs/PACKAGING.md explains it.
+FROM docker.io/amd64/alpine:3.24
+
+RUN apk add --no-cache \
+    abuild alpine-sdk cargo clang coreutils linux-headers lld llvm make meson musl-utils pkgconf
+
+# For the target, unpacked but never run. Each comes from Alpine's signed repository
+# at the version of the tools above; Rust's libraries must match its compiler.
+RUN set -eu; \
+    target() { \
+        root=$1; shift; \
+        mkdir -p "$root/etc/apk"; \
+        cp /etc/apk/repositories "$root/etc/apk/"; \
+        cp -rL /usr/share/apk/keys/aarch64 "$root/etc/apk/keys"; \
+        apk --root "$root" --arch aarch64 --initdb --no-scripts --no-cache --quiet add "$@"; \
+    }; \
+    # The packages whose libraries Tarot links to: abuild looks up here which package \
+    # each library belongs to. \
+    target /opt/aarch64-root \
+        eudev-libs libgcc libinput libpulse libseat libxkbcommon mesa-egl mesa-gbm mesa-gles \
+        musl wayland-libs-client wayland-libs-egl wayland-libs-server; \
+    # Rust's libraries for the target. \
+    target /tmp/rust rust; \
+    mv /tmp/rust/usr/lib/rustlib/aarch64-alpine-linux-musl /usr/lib/rustlib/; \
+    # The start files and libgcc.a for linking, at a path without a version. \
+    target /tmp/gcc gcc libgcc-static; \
+    mkdir -p /opt/gcc-runtime; \
+    find /tmp/gcc/usr/lib/gcc/aarch64-alpine-linux-musl -maxdepth 2 -type f \
+        \( -name 'crt*.o' -o -name 'lib*.a' \) -exec cp -t /opt/gcc-runtime {} +; \
+    rm -rf /tmp/rust /tmp/gcc; \
+    [ -f /opt/gcc-runtime/crtbeginS.o ] && [ -f /opt/gcc-runtime/libgcc.a ]
+
+# abuild asks for the strip program of the target; LLVM's knows every one.
+RUN ln -s llvm-strip /usr/bin/aarch64-alpine-linux-musl-strip
+
+# A key of this image alone. Phones do not trust it; give build-package.sh another with
+# TAROT_SIGNING_KEY for packages that are to be trusted.
+RUN adduser -D -G abuild builder && su builder -c 'abuild-keygen -a -n -q' && \
+    cp /home/builder/.abuild/*.rsa.pub /etc/apk/keys/
+
+# What made a package, kept beside it by build-package.sh.
+RUN { apk list -I; apk --root /opt/aarch64-root --arch aarch64 list -I; } 2>/dev/null \
+    | sort -u > /etc/tarot-builder-packages

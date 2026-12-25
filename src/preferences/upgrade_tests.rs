@@ -92,7 +92,7 @@ fn killed_while_writing_the_last_saved_settings_are_there() {
     const CHILD: &str = "TAROT_TEST_SETTINGS_WRITER";
     if let Some(path) = std::env::var_os(CHILD) {
         let mut store = Store::load(path.into());
-        for step in 0.. {
+        for step in 0..u32::MAX {
             let mut next = store.current.clone();
             next.display.idle.lock_after_seconds = 60 + step % 3000;
             next.display.idle.screen_off_enabled = false;
@@ -123,7 +123,7 @@ fn killed_while_writing_the_last_saved_settings_are_there() {
                 (last, count) = (value, count + 1);
             }
         }
-        std::thread::sleep(Duration::from_micros(u64::from(round) * 137));
+        std::thread::sleep(Duration::from_micros(round * 137));
         child.kill().unwrap();
         child.wait().unwrap();
         // What was written before the end, but only read now.

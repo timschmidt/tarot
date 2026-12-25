@@ -91,7 +91,7 @@ impl Store {
             },
             Err(Unusable { reason, understood }) => Self {
                 path,
-                current: understood,
+                current: *understood,
                 error: Some(format!(
                     "Cannot load shell settings: {reason}. Original file preserved."
                 )),
@@ -124,13 +124,13 @@ impl Store {
 /// A file that must not be replaced, and what can be used of it meanwhile.
 struct Unusable {
     reason: anyhow::Error,
-    understood: Preferences,
+    understood: Box<Preferences>,
 }
 impl<E: Into<anyhow::Error>> From<E> for Unusable {
     fn from(reason: E) -> Self {
         Self {
             reason: reason.into(),
-            understood: Preferences::default(),
+            understood: Box::default(),
         }
     }
 }
@@ -141,7 +141,7 @@ fn read(path: &Path) -> Result<Option<Preferences>, Unusable> {
     };
     parse(&text).map(Some).map_err(|reason| Unusable {
         reason,
-        understood: salvage::understood(&text),
+        understood: Box::new(salvage::understood(&text)),
     })
 }
 
