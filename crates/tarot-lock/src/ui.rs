@@ -1,8 +1,9 @@
 //! Lock presentation never hands the credential to egui or the clipboard.
 use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, Vec2};
 use tarot_ui::{
-    access,
+    access, identity,
     keyboard::{Action, KeyboardUi},
+    lock_cover, lock_pad,
     theme::roles,
 };
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -16,6 +17,8 @@ pub enum Status {
 pub struct View {
     pub editing: bool,
     pub keyboard: bool,
+    /// The password is typed on the number pad, where there is room for it.
+    pub pad: bool,
     keys: KeyboardUi,
     /// What the call panel asked for in the last frame.
     pub call_wish: Option<crate::calls::Wish>,
@@ -33,12 +36,40 @@ pub struct Frame<'a> {
     pub acknowledged: bool,
     pub clock: &'a str,
     pub date: &'a str,
+    pub notifications: u32,
     pub call: Option<&'a crate::calls::Shown>,
+}
+fn message(frame: &Frame<'_>, secret: &str) -> String {
+    if !frame.acknowledged {
+        return "Securing display…".into();
+    }
+    if frame.retry_seconds > 0 {
+        return format!("Try again in {}s", frame.retry_seconds);
+    }
+    match frame.status {
+        Status::Ready => "Enter your device password".into(),
+        Status::Checking => "Checking…".into(),
+        Status::Rejected => format!("{secret} not accepted. Try again."),
+        Status::Unavailable => "Authentication unavailable. Try again.".into(),
+    }
+}
+/// What a screen reader says for it. The seconds are not for reading aloud one after the other.
+fn spoken(frame: &Frame<'_>, secret: &str) -> String {
+    if frame.acknowledged && frame.retry_seconds > 0 {
+        return format!("{secret} not accepted. Wait a moment.");
+    }
+    message(frame, secret)
 }
 /// A call takes the lower part of the lock screen, as the design packet shows it.
 const CALL_HEIGHT: f32 = 210.0;
 
 impl View {
+    pub fn new(pad: bool) -> Self {
+        Self {
+            pad,
+            ..Default::default()
+        }
+    }
     fn call_panel(&mut self, ctx: &egui::Context, call: &crate::calls::Shown) {
         egui::TopBottomPanel::bottom("lock_call")
             .exact_height(CALL_HEIGHT.min(ctx.content_rect().height() * 0.5))
@@ -101,7 +132,7 @@ impl View {
         self.swipe = None;
         self.keys.reset();
     }
-    /// The password keyboard is on screen.
+    /// The password keyboard or the number pad is on screen.
     pub fn typing(&self) -> bool {
         self.editing && self.keyboard
     }
@@ -113,7 +144,13 @@ impl View {
         let mut actions = Vec::new();
         let ready =
             frame.acknowledged && frame.status != Status::Checking && frame.retry_seconds == 0;
-        if self.typing() {
+        let mut room = ctx.content_rect().size();
+        if frame.call.is_some() {
+            room.y -= CALL_HEIGHT.min(room.y * 0.5);
+        }
+        let pad_fits = lock_pad::fits(room);
+        let pad = self.editing && self.pad && pad_fits;
+        if self.typing() && !pad {
             egui::TopBottomPanel::bottom("private_lock_keyboard")
                 .exact_height(240.0_f32.min(ctx.content_rect().height() * 0.5))
                 .frame(egui::Frame::new().fill(roles().keys).inner_margin(5.0))
@@ -128,13 +165,15 @@ impl View {
             .show(ctx, |ui| {
                 let rect = ui.max_rect();
                 let painter = ui.painter().clone();
+                let shade = roles().lock_shade;
+                identity::backdrop(ctx, &painter, ctx.content_rect().size(), shade);
                 let center = rect.center().x;
                 let compact = self.editing && rect.height() < 430.0;
                 let compact_clock = rect.height() >= 156.0;
                 let line = |y| {
                     Rect::from_center_size(egui::pos2(center, y), Vec2::new(rect.width(), 28.0))
                 };
-                if !compact || compact_clock {
+                if self.editing && !pad && (!compact || compact_clock) {
                     painter.text(
                         egui::pos2(center, rect.top() + if compact { 20.0 } else { 100.0 }),
                         Align2::CENTER_CENTER,
@@ -145,7 +184,7 @@ impl View {
                     let at = rect.top() + if compact { 20.0 } else { 100.0 };
                     access::text(ui, "clock", line(at), frame.clock);
                 }
-                if !compact {
+                if self.editing && !pad && !compact {
                     painter.text(
                         egui::pos2(center, rect.top() + 148.0),
                         Align2::CENTER_CENTER,
@@ -155,7 +194,26 @@ impl View {
                     );
                     access::text(ui, "date", line(rect.top() + 148.0), frame.date);
                 }
-                if self.editing {
+                if pad {
+                    let message = if frame.status == Status::Ready && ready {
+                        String::new()
+                    } else {
+                        message(&frame, "PIN")
+                    };
+                    let look = lock_pad::Pad {
+                        count: frame.count,
+                        message: &message,
+                        spoken: &if message.is_empty() {
+                            String::new()
+                        } else {
+                            spoken(&frame, "PIN")
+                        },
+                        ready,
+                    };
+                    if lock_pad::show(ui, rect, &look, &mut actions) {
+                        self.pad = false;
+                    }
+                } else if self.editing {
                     let field = Rect::from_center_size(
                         egui::pos2(
                             center,
@@ -198,35 +256,17 @@ impl View {
                     if response.clicked() && ready {
                         self.keyboard = true;
                     }
-                    let message = if !frame.acknowledged {
-                        "Securing display…".to_owned()
-                    } else if frame.retry_seconds > 0 {
-                        format!("Try again in {}s", frame.retry_seconds)
-                    } else {
-                        match frame.status {
-                            Status::Ready => "Enter your device password".into(),
-                            Status::Checking => "Checking…".into(),
-                            Status::Rejected => "Password not accepted. Try again.".into(),
-                            Status::Unavailable => "Authentication unavailable. Try again.".into(),
-                        }
-                    };
                     let at = rect.top()
                         + if compact {
                             if compact_clock { 99.0 } else { 52.0 }
                         } else {
                             268.0
                         };
-                    // The seconds are not for reading aloud one after the other.
-                    let spoken = if frame.acknowledged && frame.retry_seconds > 0 {
-                        "Password not accepted. Wait a moment."
-                    } else {
-                        &message
-                    };
-                    access::news(ui, "message", line(at), spoken);
+                    access::news(ui, "message", line(at), &spoken(&frame, "Password"));
                     painter.text(
                         egui::pos2(center, at),
                         Align2::CENTER_CENTER,
-                        message,
+                        message(&frame, "Password"),
                         FontId::proportional(if compact { 12.0 } else { 14.0 }),
                         roles().lock_message,
                     );
@@ -255,15 +295,32 @@ impl View {
                     {
                         actions.push(Action::Hide);
                     }
+                    if pad_fits
+                        && rect.height() >= 230.0
+                        && lock_pad::text_button(
+                            ui,
+                            Rect::from_center_size(
+                                egui::pos2(
+                                    center,
+                                    if compact {
+                                        rect.bottom() - 76.0
+                                    } else {
+                                        rect.top() + 428.0
+                                    },
+                                ),
+                                Vec2::new(200.0, 36.0),
+                            ),
+                            "Use the number pad",
+                        )
+                    {
+                        self.pad = true;
+                    }
                 } else {
                     // A swipe up may start anywhere on the lock screen; the
                     // lock itself also takes a tap. Both only open entry.
                     let screen = ui.interact(rect, ui.id().with("swipe"), Sense::drag());
-                    let puck = Rect::from_center_size(
-                        egui::pos2(center, rect.bottom() - 112.0),
-                        Vec2::splat(78.0),
-                    );
-                    let response = ui.allocate_rect(puck, Sense::click_and_drag());
+                    let response =
+                        ui.allocate_rect(lock_cover::puck(rect), Sense::click_and_drag());
                     response.widget_info(|| {
                         egui::WidgetInfo::labeled(egui::WidgetType::Button, ready, "Unlock")
                     });
@@ -278,27 +335,16 @@ impl View {
                             swiped |= self.swipe.take().is_some_and(|up| up >= SWIPE_TRAVEL);
                         }
                     }
-                    painter.circle_filled(puck.center(), 39.0, roles().lock_target);
-                    let body = Rect::from_center_size(
-                        puck.center() + egui::vec2(0.0, 7.0),
-                        egui::vec2(24.0, 20.0),
-                    );
-                    painter.rect_filled(body, 3.0, roles().lock_glyph);
-                    painter.rect_stroke(
-                        Rect::from_center_size(
-                            puck.center() - egui::vec2(0.0, 8.0),
-                            egui::vec2(18.0, 24.0),
-                        ),
-                        8.0,
-                        Stroke::new(3.0_f32, roles().lock_glyph),
-                        egui::StrokeKind::Inside,
-                    );
-                    painter.text(
-                        egui::pos2(center, rect.bottom() - 46.0),
-                        Align2::CENTER_CENTER,
-                        "Swipe up or tap to unlock",
-                        FontId::proportional(15.0),
-                        roles().lock_hint,
+                    lock_cover::show(
+                        ui,
+                        rect,
+                        &lock_cover::Cover {
+                            clock: frame.clock,
+                            date: frame.date,
+                            notifications: frame.notifications,
+                            up: self.swipe.unwrap_or(0.0),
+                            travel: SWIPE_TRAVEL,
+                        },
                     );
                     if ready && (response.clicked() || swiped) {
                         self.editing = true;
@@ -395,6 +441,7 @@ mod tests {
                                 acknowledged: ack,
                                 clock: "12:34",
                                 date: "Tuesday",
+                                notifications: 0,
                                 call: None,
                             },
                         );
@@ -409,7 +456,13 @@ mod tests {
         }
     }
 
-    fn pointer(ctx: &egui::Context, view: &mut View, events: Vec<egui::Event>, ready: bool) {
+    fn pointer(
+        ctx: &egui::Context,
+        view: &mut View,
+        events: Vec<egui::Event>,
+        ready: bool,
+    ) -> Vec<Action> {
+        let mut actions = Vec::new();
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -419,7 +472,7 @@ mod tests {
             ..Default::default()
         };
         let _ = ctx.run(input, |ctx| {
-            view.show(
+            actions = view.show(
                 ctx,
                 Frame {
                     count: 0,
@@ -428,10 +481,12 @@ mod tests {
                     acknowledged: ready,
                     clock: "12:34",
                     date: "Tuesday",
+                    notifications: 2,
                     call: None,
                 },
             );
         });
+        actions
     }
 
     fn swipe(from: egui::Pos2, dy: f32, ready: bool) -> bool {
@@ -461,8 +516,43 @@ mod tests {
     }
 
     #[test]
+    fn the_number_pad_types_deletes_and_leaves_for_the_keyboard() {
+        let ctx = egui::Context::default();
+        let mut view = View {
+            editing: true,
+            keyboard: true,
+            pad: true,
+            ..Default::default()
+        };
+        let tap = |view: &mut View, at: egui::Pos2, ready: bool| {
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            pointer(&ctx, view, vec![], ready);
+            pointer(
+                &ctx,
+                view,
+                vec![egui::Event::PointerMoved(at), button(true)],
+                ready,
+            );
+            pointer(&ctx, view, vec![button(false)], ready)
+        };
+        let five = egui::pos2(180.0, 330.0);
+        let typed = tap(&mut view, five, true);
+        assert!(matches!(&typed[..], [Action::Text(text)] if text == "5"));
+        let deleted = tap(&mut view, egui::pos2(284.0, 482.0), true);
+        assert!(matches!(deleted[..], [Action::Backspace]));
+        // The locker itself refuses what is typed too early; the pad stays usable to leave.
+        tap(&mut view, egui::pos2(180.0, 601.0), true);
+        assert!(!view.pad && view.editing);
+    }
+
+    #[test]
     fn swiping_up_opens_password_entry_like_a_tap() {
-        let lock = egui::pos2(180.0, 720.0 - 112.0);
+        let lock = egui::pos2(180.0, 720.0 - 126.0);
         assert!(swipe(lock, -120.0, true), "swipe up from the lock");
         assert!(
             swipe(egui::pos2(90.0, 500.0), -120.0, true),
@@ -501,6 +591,7 @@ mod tests {
                         acknowledged: true,
                         clock: "9:41",
                         date: "Thursday",
+                        notifications: 3,
                         call: None,
                     },
                 );
@@ -513,6 +604,8 @@ mod tests {
         };
         let locked = show(vec![]);
         assert!(locked.iter().any(|(_, node)| node.value() == Some("9:41")));
+        let says = |text| locked.iter().any(|(_, node)| node.value() == Some(text));
+        assert!(says("Thursday") && says("3 notifications"));
         let (unlock, _) = find(&locked, "Unlock");
         show(vec![egui::Event::AccessKitActionRequest(ActionRequest {
             action: Ask::Click,
@@ -523,6 +616,17 @@ mod tests {
         assert_eq!(field.role(), Role::PasswordInput);
         assert_eq!(field.value(), None);
         assert_eq!(field.description(), Some("7 characters"));
+        // The number pad says as little.
+        let (pad, _) = find(&show(vec![]), "Use the number pad");
+        show(vec![egui::Event::AccessKitActionRequest(ActionRequest {
+            action: Ask::Click,
+            target: pad,
+            data: None,
+        })]);
+        let (_, field) = find(&show(vec![]), "PIN");
+        assert_eq!(field.role(), Role::PasswordInput);
+        assert_eq!(field.value(), None);
+        assert_eq!(field.description(), Some("7 characters"));
     }
 
     fn screens() -> Vec<(&'static str, View, Status, u64, Option<crate::calls::Shown>)> {
@@ -530,6 +634,10 @@ mod tests {
             editing: true,
             keyboard,
             ..Default::default()
+        };
+        let pad = || View {
+            pad: true,
+            ..open(true)
         };
         let call = |ringing| {
             Some(crate::calls::Shown {
@@ -554,6 +662,8 @@ mod tests {
             ("lock-rejected", open(true), Status::Rejected, 4, None),
             ("lock-checking", open(true), Status::Checking, 0, None),
             ("lock-unavailable", open(true), Status::Unavailable, 0, None),
+            ("lock-pad", pad(), Status::Ready, 0, None),
+            ("lock-pad-rejected", pad(), Status::Rejected, 4, None),
         ]
     }
 
@@ -571,6 +681,7 @@ mod tests {
                     acknowledged: true,
                     clock: "12:48",
                     date: "Wednesday, September 30",
+                    notifications: 3,
                     call: screen.4.as_ref(),
                 },
             );
@@ -586,13 +697,18 @@ mod tests {
                 text,
                 ..Default::default()
             });
-            for (panel, [width, height], scale) in PANELS {
+            // The lock turns with the phone.
+            let turned =
+                PANELS.map(|(panel, [width, height], scale)| (panel, [height, width], scale));
+            for (panel, [width, height], scale) in PANELS.into_iter().chain(turned) {
                 for screen in screens() {
                     let name = screen.0;
                     let mut stage = Stage::new(width, height, scale);
                     draw(&mut stage, screen);
                     for fault in stage.misplaced() {
-                        faults.push(format!("{panel} {name} {text:?}: {fault:?}"));
+                        faults.push(format!(
+                            "{panel} {width}x{height} {name} {text:?}: {fault:?}"
+                        ));
                     }
                 }
             }

@@ -31,6 +31,16 @@ impl Decoder {
         match path.extension()?.to_str()? {
             "png" => self.png(&bytes, pixels),
             "svg" => self.svg(&bytes, pixels),
+            "xpm" => {
+                let picture = super::xpm::read(&bytes)?;
+                // A pixel is opaque or nothing, so its color needs no change for the alpha.
+                fit(
+                    picture.rgba,
+                    picture.width as u32,
+                    picture.height as u32,
+                    pixels,
+                )
+            }
             _ => None,
         }
     }
@@ -109,26 +119,30 @@ impl Decoder {
             }
             rgba.push(a);
         }
-        let source = sk::Pixmap::from_vec(rgba, sk::IntSize::from_wh(info.width, info.height)?)?;
-        let mut output = sk::Pixmap::new(pixels, pixels)?;
-        let scale = (pixels as f32 / info.width as f32).min(pixels as f32 / info.height as f32);
-        output.draw_pixmap(
-            0,
-            0,
-            source.as_ref(),
-            &sk::PixmapPaint {
-                quality: sk::FilterQuality::Bilinear,
-                ..Default::default()
-            },
-            sk::Transform::from_translate(
-                (pixels as f32 - info.width as f32 * scale) * 0.5,
-                (pixels as f32 - info.height as f32 * scale) * 0.5,
-            )
-            .pre_scale(scale, scale),
-            None,
-        );
-        raster(output)
+        fit(rgba, info.width, info.height, pixels)
     }
+}
+/// Premultiplied pixels, in the middle of a square.
+fn fit(rgba: Vec<u8>, width: u32, height: u32, pixels: u32) -> Option<Raster> {
+    let source = sk::Pixmap::from_vec(rgba, sk::IntSize::from_wh(width, height)?)?;
+    let mut output = sk::Pixmap::new(pixels, pixels)?;
+    let scale = (pixels as f32 / width as f32).min(pixels as f32 / height as f32);
+    output.draw_pixmap(
+        0,
+        0,
+        source.as_ref(),
+        &sk::PixmapPaint {
+            quality: sk::FilterQuality::Bilinear,
+            ..Default::default()
+        },
+        sk::Transform::from_translate(
+            (pixels as f32 - width as f32 * scale) * 0.5,
+            (pixels as f32 - height as f32 * scale) * 0.5,
+        )
+        .pre_scale(scale, scale),
+        None,
+    );
+    raster(output)
 }
 fn raster(pixmap: sk::Pixmap) -> Option<Raster> {
     let size = [pixmap.width() as usize, pixmap.height() as usize];

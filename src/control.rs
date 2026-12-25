@@ -325,6 +325,9 @@ pub fn start(path: &Path, handle: &LoopHandle<'_, CalloopData>) -> Result<Contro
                 "dmabuf_enabled": state.dmabuf_global.is_some(),
                 "launch_feedback": state.shell.launch_feedback,
             });
+            response["just_type"]["people"] = json!(state.shell.search.found.people.len());
+            response["just_type"]["conversations"] =
+                json!(state.shell.search.found.conversations.len());
             response["airplane"] = json!(state.shell.airplane);
             response["portal"] = json!(state.portal.as_ref().map(|portal| portal.status()));
             response["xwayland"] = state.xwayland.status();

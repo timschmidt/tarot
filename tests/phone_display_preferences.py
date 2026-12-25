@@ -87,11 +87,11 @@ def main():
         expected_pose=geometry['orientation'];auth_generation=lock['generation']
         landscape=expected_pose in ['left-up','right-up'];width,height=(720,360) if landscape else (360,720)
         if lock['idle']['output_off']:
-            tap(width/2,height-112,geometry)
+            tap(*((width*.77,height/2-8) if landscape else (width/2,height-126)),geometry)
             covered=state(label+'-wake',lambda s:s['lock']['phase']=='Locked' and not s['lock']['idle']['output_off'] and s['lock']['last_presented_surface'] is True)
         covered=state(label+'-awake',lambda s:s['lock']['phase']=='Locked' and s['lock']['idle']['policy']['phase']=='Awake' and not s['lock']['idle']['output_off'] and s['lock']['last_presented_surface'] is True and s['lock']['generation']==s['lock']['last_presented_generation'])
         typing=True
-        tap(width/2,height-112,geometry)
+        tap(*((width*.77,height/2-8) if landscape else (width/2,height-126)),geometry)
         covered=state(label+'-entry',lambda s:s['lock']['presented_frames']>covered['lock']['presented_frames'])
         template=layouts[landscape];sw,sh=template['logical_size'];old_height=min(240,sh/2);new_height=min(240,height/2)
 

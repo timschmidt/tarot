@@ -1,4 +1,6 @@
 //! The packet's local-first search sheet. Providers run only after selection.
+mod people;
+
 use crate::{access, favorite_drag, launcher, theme};
 use egui::{Align2, FontId, Id, Pos2, Rect, Sense, Stroke, Vec2};
 use tarot_core::{
@@ -10,9 +12,13 @@ fn action(commands: &mut Vec<Command>, value: Action) {
     commands.push(Command::JustType(value));
 }
 
+pub(crate) fn affordance_rect(layout: Layout) -> Rect {
+    Rect::from_min_size(Pos2::new(9.0, 40.0), Vec2::new(layout.width - 18.0, 40.0))
+}
+
 pub(crate) fn affordance(ui: &mut egui::Ui, layout: Layout, commands: &mut Vec<Command>) {
     // Packet 16: an outlined pill, italic hint at the left, magnifier right.
-    let rect = Rect::from_min_size(Pos2::new(9.0, 40.0), Vec2::new(layout.width - 18.0, 40.0));
+    let rect = affordance_rect(layout);
     let response = ui.interact(rect, ui.id().with("just_type_affordance"), Sense::click());
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Just type…"));
@@ -174,13 +180,13 @@ pub(crate) fn show(
             ui.set_min_width(bounds.width());
             let origin = ui.max_rect().min;
             let mut y = 0.0;
-            if let Some(feedback) = &model.launch_feedback {
+            if let Some(line) = model.launch_line() {
                 let r = Rect::from_min_size(origin, Vec2::new(layout.width, 58.0));
                 ui.painter().rect_filled(r, 0.0, theme::roles().divider);
                 ui.put(
                     Rect::from_min_max(r.min + Vec2::new(12.0, 4.0), r.max - Vec2::new(48.0, 4.0)),
                     egui::Label::new(
-                        egui::RichText::new(&feedback.message)
+                        egui::RichText::new(line)
                             .size(15.0)
                             .color(theme::roles().page_text),
                     )
@@ -308,6 +314,14 @@ pub(crate) fn show(
                 }
                 y += rows as f32 * height + 8.0;
             }
+            let mut column = people::Column {
+                origin,
+                y,
+                layout,
+                compact,
+            };
+            people::found(ui, model, &mut column, commands);
+            y = column.y;
             if !settings.is_empty() {
                 if !compact || y > 0.0 {
                     header(ui, origin, y, "SETTINGS", layout.width);
@@ -369,26 +383,9 @@ pub(crate) fn show(
                 }
                 y += 8.0;
             }
-            if search::website(&model.launcher_query).is_some() {
-                if !compact || y > 0.0 {
-                    header(ui, origin, y, "ACTIONS", layout.width);
-                    y += theme::grow(25.0);
-                }
-                let height = theme::grow(if compact { 56.0 } else { 64.0 });
-                row(
-                    ui,
-                    model,
-                    Target::OpenWebsite,
-                    Rect::from_min_size(
-                        origin + Vec2::new(0.0, y),
-                        Vec2::new(layout.width, height),
-                    ),
-                    "Open website",
-                    "Use the default browser",
-                    commands,
-                );
-                y += height + 8.0;
-            }
+            column.y = y;
+            people::actions(ui, model, &mut column, commands);
+            y = column.y;
             if !words.is_empty() {
                 if !compact || y > 0.0 {
                     header(ui, origin, y, "SEARCH USING", layout.width);

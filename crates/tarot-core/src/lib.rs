@@ -21,6 +21,7 @@ pub mod gesture;
 pub mod hardware;
 pub mod icons;
 pub mod idle;
+pub mod launch;
 pub mod launcher;
 pub mod media;
 pub mod menu;
@@ -28,6 +29,7 @@ pub mod motion;
 pub mod network;
 pub mod notifications;
 pub mod orientation;
+pub mod people;
 pub mod portal;
 pub mod power;
 pub mod quick_launch;
@@ -71,14 +73,6 @@ pub struct Application {
     pub icon: Option<String>,
     pub keywords: Vec<String>,
     pub unavailable: Option<String>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct LaunchFeedback {
-    pub generation: u64,
-    pub application_id: String,
-    pub message: String,
-    pub pending: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -140,6 +134,7 @@ pub enum Command {
     Favorite(quick_launch::Edit),
     EditFavorites(bool),
     DismissLaunchFeedback,
+    RetryLaunch,
     Activate(WindowId),
     BrowseCards(i32),
     Close(WindowId),
@@ -218,6 +213,11 @@ pub enum Effect {
     Focus(Option<WindowId>),
     RequestClose(WindowId),
     Launch(String),
+    /// Start an application and tell it what to open.
+    LaunchWith {
+        id: String,
+        arguments: Vec<String>,
+    },
     Favorites(quick_launch::Favorites),
     OpenUri {
         generation: u64,
@@ -291,7 +291,7 @@ pub struct ShellModel {
     pub system_page: SystemPage,
     pub network_input: Option<network::Input>,
     retired_secret_request: u64,
-    pub launch_feedback: Option<LaunchFeedback>,
+    pub launch_feedback: Option<launch::LaunchFeedback>,
     launch_generation: u64,
     next_stack: u64,
 }
@@ -336,6 +336,14 @@ impl ShellModel {
     /// Search results built from the old catalog are discarded.
     pub fn set_applications(&mut self, applications: Vec<Application>) {
         if self.applications != applications {
+            for old in &self.applications {
+                let new = applications.iter().find(|new| new.id == old.id);
+                let icon = new.and_then(|new| new.icon.as_ref());
+                if icon != old.icon.as_ref() {
+                    let usable = icon.is_some_and(|s| !s.is_empty() && s.len() <= 4096);
+                    self.icons.changed(&old.id, usable);
+                }
+            }
             self.applications = applications;
             self.search.invalidate();
         }
@@ -348,8 +356,24 @@ impl ShellModel {
             && !self.editing_favorites
     }
 
+    /// People and conversations for the words typed now.
+    pub fn search_found(&mut self, found: people::Found) {
+        if !self.just_type_active() || self.search.found == found {
+            return;
+        }
+        self.search.found = found;
+        // The rows moved: a finger on an old one must not choose another.
+        self.search.revision = self.search.revision.wrapping_add(1);
+        if let Some(selected) = &self.search.selected
+            && !search::targets(self).contains(selected)
+        {
+            self.search.selected = None;
+        }
+    }
+
     fn clear_search(&mut self) {
         self.search.origin = None;
+        self.search.found = Default::default();
         self.search.invalidate();
         self.launcher_query.clear();
     }
@@ -396,6 +420,7 @@ impl ShellModel {
             Action::Clear => {
                 self.notifications_open = false;
                 self.launcher_query.clear();
+                self.search.found = Default::default();
                 self.search.invalidate();
                 self.launcher.menu_open = false;
                 self.shell_text_focus = true;
@@ -424,11 +449,11 @@ impl ShellModel {
                 }
                 // Enter can accept the first local result; a remote provider always
                 // requires explicit selection, including arrow selection plus Enter.
-                let target = self.search.selected.clone().or_else(|| {
-                    search::targets(self)
-                        .into_iter()
-                        .find(|t| !matches!(t, Target::DuckDuckGo | Target::OpenWebsite))
-                });
+                let target = self
+                    .search
+                    .selected
+                    .clone()
+                    .or_else(|| search::targets(self).into_iter().find(Target::found));
                 target.map_or_else(Vec::new, |target| {
                     self.just_type(Action::Choose {
                         revision: self.search.revision,
@@ -443,6 +468,17 @@ impl ShellModel {
                 self.search.selection_revision = self.search.selection_revision.wrapping_add(1);
                 self.search.selected = Some(target.clone());
                 match target {
+                    Target::Call { .. }
+                    | Target::Text { .. }
+                    | Target::Conversation(_)
+                    | Target::NewMessage
+                    | Target::NewContact => {
+                        let Some((id, arguments)) = people::launch(&target, &self.launcher_query)
+                        else {
+                            return Vec::new();
+                        };
+                        self.launch(id.to_owned(), arguments)
+                    }
                     Target::Application(id) => {
                         let app_id = id.strip_suffix(".desktop").unwrap_or(&id);
                         let existing = self
@@ -501,11 +537,14 @@ impl ShellModel {
                         };
                         self.notifications_open = false;
                         self.launch_generation += 1;
-                        self.launch_feedback = Some(LaunchFeedback {
+                        self.launch_feedback = Some(launch::LaunchFeedback {
                             generation: self.launch_generation,
                             application_id: "@just-type-web".into(),
                             message: "Opening the default browser…".into(),
                             pending: true,
+                            running: false,
+                            left: false,
+                            arguments: Vec::new(),
                         });
                         vec![Effect::OpenUri {
                             generation: self.launch_generation,
@@ -599,7 +638,11 @@ impl ShellModel {
             }
             return Vec::new();
         }
+        let behind = self.launched_behind(&app_id);
         self.add_window_in_background(id, title, app_id);
+        if behind {
+            return Vec::new();
+        }
         if self.system_menu_open || self.notifications_open {
             return Vec::new();
         }
@@ -768,6 +811,15 @@ impl ShellModel {
     }
 
     pub fn apply(&mut self, command: Command) -> Vec<Effect> {
+        let home = self.view == View::Home;
+        let effects = self.apply_command(command);
+        if home && self.view != View::Home {
+            self.left_home();
+        }
+        effects
+    }
+
+    fn apply_command(&mut self, command: Command) -> Vec<Effect> {
         if matches!(
             command,
             Command::Home
@@ -1340,6 +1392,7 @@ impl ShellModel {
                     return Vec::new();
                 }
                 if self.launcher_query != query {
+                    self.search.found.narrow(&query);
                     self.search.invalidate();
                 }
                 self.launcher_query = query;
@@ -1352,34 +1405,8 @@ impl ShellModel {
                 self.launch_feedback = None;
                 return Vec::new();
             }
-            Command::Launch(id) => {
-                if self
-                    .launch_feedback
-                    .as_ref()
-                    .is_some_and(|feedback| feedback.pending && feedback.application_id == id)
-                {
-                    return Vec::new();
-                }
-                let Some(application) = self.applications.iter().find(|app| app.id == id) else {
-                    return Vec::new();
-                };
-                self.notifications_open = false;
-                self.launch_generation += 1;
-                self.launch_feedback = Some(LaunchFeedback {
-                    generation: self.launch_generation,
-                    application_id: id.clone(),
-                    message: application
-                        .unavailable
-                        .clone()
-                        .unwrap_or_else(|| format!("Opening {}…", application.name)),
-                    pending: application.unavailable.is_none(),
-                });
-                return if application.unavailable.is_none() {
-                    vec![Effect::Launch(id)]
-                } else {
-                    Vec::new()
-                };
-            }
+            Command::Launch(id) => return self.launch(id, Vec::new()),
+            Command::RetryLaunch => return self.retry_launch(),
             Command::Activate(id) => {
                 let Some(card) = self.cards.iter_mut().find(|card| card.id == id) else {
                     return Vec::new();

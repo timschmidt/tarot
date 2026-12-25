@@ -55,7 +55,16 @@ pub fn alpha(color: Color32, alpha: u8) -> Color32 {
 }
 
 pub fn bold(ctx: &egui::Context, size: f32) -> FontId {
-    let family = FontFamily::Name("tarot-bold".into());
+    named(ctx, "tarot-bold", size)
+}
+
+/// For Tarot's own name.
+pub fn brand(ctx: &egui::Context, size: f32) -> FontId {
+    named(ctx, "tarot-brand", size)
+}
+
+fn named(ctx: &egui::Context, name: &str, size: f32) -> FontId {
+    let family = FontFamily::Name(name.into());
     // set_fonts is consumed at the next frame boundary. Direct users of the
     // shared view can still draw their first frame before that boundary.
     if ctx.fonts(|f| f.families().contains(&family)) {
@@ -247,6 +256,8 @@ fn decode(bytes: &[u8]) -> egui::ColorImage {
 }
 
 pub fn prepare_art(ctx: &egui::Context) {
+    // The compositor draws the wallpaper after it took this frame's textures.
+    scene(ctx);
     let key = egui::Id::new("tarot_original_nocturne_art");
     if ctx.data_mut(|d| d.get_temp::<Art>(key)).is_some() {
         return;
@@ -316,12 +327,16 @@ fn scene(ctx: &egui::Context) -> Scene {
 }
 
 pub fn wallpaper(ctx: &egui::Context, layout: tarot_core::Layout) -> egui::Shape {
+    backdrop(ctx, Vec2::new(layout.width, layout.height))
+}
+
+/// The wallpaper alone, for screens that need none of the other artwork.
+pub fn backdrop(ctx: &egui::Context, size: Vec2) -> egui::Shape {
     let picture = scene(ctx).wallpaper;
     let id = picture.id();
     let mut mesh = egui::Mesh::with_texture(id);
-    let extent = Vec2::new(layout.width, layout.height);
     // Cover without distorting the original portrait artwork in landscape.
-    let aspect = layout.width / layout.height.max(1.0);
+    let aspect = size.x / size.y.max(1.0);
     let own = picture.aspect_ratio();
     let uv = if aspect > own {
         let height = own / aspect;
@@ -337,7 +352,7 @@ pub fn wallpaper(ctx: &egui::Context, layout: tarot_core::Layout) -> egui::Shape
         )
     };
     mesh.add_rect_with_uv(
-        egui::Rect::from_min_size(egui::Pos2::ZERO, extent),
+        egui::Rect::from_min_size(egui::Pos2::ZERO, size),
         uv,
         Color32::WHITE,
     );

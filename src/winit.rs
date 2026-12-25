@@ -342,7 +342,11 @@ fn uncovered_scene(
                 renderer,
                 canvas,
                 state.scale,
-                state.protection.gate.generation,
+                crate::recovery::Picture {
+                    view: crate::recovery::View::Recovery,
+                    generation: state.protection.gate.generation,
+                    verify: false,
+                },
                 std::mem::take(&mut state.protection.recovery_events),
                 capture.as_deref(),
                 state.access.as_ref(),
@@ -372,6 +376,38 @@ fn uncovered_scene(
             };
             return Ok((scene, commands));
         }
+        if state.startup_visible() {
+            let message = state.startup_message();
+            let (_, repaint, _) = shell.update_recovery(
+                renderer,
+                canvas,
+                state.scale,
+                crate::recovery::Picture {
+                    view: crate::recovery::View::Startup(message.ok()),
+                    // One picture for the whole start, whatever the lock's steps are.
+                    generation: u64::MAX,
+                    verify: state.protection.verify_blank,
+                },
+                Vec::new(),
+                None,
+                // Assistive programs are told "Locked" meanwhile.
+                None,
+            )?;
+            let repaint = message.err().map_or(repaint, |left| repaint.min(left));
+            if repaint < Duration::from_secs(60)
+                && let Some(deadline) = std::time::Instant::now().checked_add(repaint)
+            {
+                state.repaint_at = Some(state.repaint_at.map_or(deadline, |old| old.min(deadline)));
+            }
+            let scene = shell
+                .recovery_element()
+                .into_iter()
+                .map(RecoveryElement::Texture)
+                .map(SceneElement::Recovery)
+                .collect();
+            return Ok((scene, commands));
+        }
+        shell.release_recovery(renderer);
         let scene = state
             .active_lock_surface()
             .map(|surface| {
@@ -726,6 +762,25 @@ pub fn complete_frame(state: &mut Compositor, output: &Output, commands: Vec<tar
     }
 }
 
+/// Whether a frame has no pixel that the picture does not have. Colors are counted and not
+/// compared by place, because the panel may be turned. At a scale such as 1.5 the picture is
+/// a line larger than the panel, so some may be left over.
+fn taken_from(frame: &[[u8; 4]], picture: &[[u8; 4]], spare: usize) -> bool {
+    let color = |p: &[u8; 4]| usize::from(p[0]) << 16 | usize::from(p[1]) << 8 | usize::from(p[2]);
+    // Most of it is never touched, so it takes little memory.
+    let mut left = vec![0u32; 1 << 24];
+    for pixel in picture {
+        left[color(pixel)] += 1;
+    }
+    picture.len() <= frame.len() + spare
+        && frame.iter().all(|pixel| {
+            let left = &mut left[color(pixel)];
+            let there = *left > 0 && pixel[3] == 255;
+            *left = left.saturating_sub(1);
+            there
+        })
+}
+
 pub fn audit_lock_blank(
     state: &mut Compositor,
     shell: &ShellRenderer,
@@ -749,6 +804,22 @@ pub fn audit_lock_blank(
             let valid = opaque && text;
             state.protection.recovery_verified = Some(valid);
             anyhow::ensure!(valid, "Protected recovery frame audit failed");
+            return Ok(());
+        }
+        if state.startup_visible() {
+            // The frame must be Tarot's own picture and nothing else.
+            let pixels = shell.capture_current_framebuffer(size)?;
+            let pixels = pixels.as_chunks::<4>().0;
+            let valid = shell
+                .startup_pixels()
+                .is_some_and(|own| taken_from(pixels, own, (size.w + size.h) as usize));
+            if preparing {
+                state.protection.blank_verified = Some(valid);
+                state.protection.blank_verified_generation = Some(state.protection.gate.generation);
+            } else {
+                state.protection.fallback_verified = Some(valid);
+            }
+            anyhow::ensure!(valid, "Start-up frame audit failed");
             return Ok(());
         }
         let expected = if surface {
@@ -825,4 +896,23 @@ fn write_capture(
     encoder.write_header()?.write_image_data(&rgba)?;
     tracing::info!(path = %path.display(), "captured Tarot framebuffer");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::taken_from;
+    #[test]
+    fn a_foreign_pixel_in_the_start_up_frame_is_found() {
+        let [a, b, c] = [[1, 1, 1, 255], [2, 2, 2, 255], [3, 3, 3, 255]];
+        assert!(taken_from(&[a, b, b], &[a, b, b], 0));
+        assert!(taken_from(&[a, b], &[a, b, b], 1));
+        assert!(!taken_from(&[a, b], &[a, b, b], 0), "a part of the picture");
+        assert!(!taken_from(&[a, b, c], &[a, b, b], 1));
+        assert!(
+            !taken_from(&[a, a, b], &[a, b, b], 1),
+            "one more than there are"
+        );
+        assert!(!taken_from(&[a], &[], 9));
+        assert!(!taken_from(&[[1, 1, 1, 254]], &[a], 0), "seen through");
+    }
 }

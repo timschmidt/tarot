@@ -325,7 +325,7 @@ pub fn launch_feedback(
     layout: Layout,
     commands: &mut Vec<Command>,
 ) {
-    let Some(feedback) = &model.launch_feedback else {
+    let Some(line) = model.launch_line() else {
         return;
     };
     let bounds = layout.launch_feedback();
@@ -345,7 +345,7 @@ pub fn launch_feedback(
             ui.put(
                 Rect::from_min_max(rect.min + Vec2::splat(6.0), rect.max - Vec2::new(58.0, 6.0)),
                 |ui: &mut egui::Ui| {
-                    let text = egui::RichText::new(&feedback.message)
+                    let text = egui::RichText::new(line)
                         .size(17.0)
                         .color(crate::theme::roles().bright);
                     crate::theme::centered(ui, ui.available_size(), text, 2)

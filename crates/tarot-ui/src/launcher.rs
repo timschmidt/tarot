@@ -388,7 +388,7 @@ pub(crate) fn show(
             commands,
         );
     }
-    if let Some(feedback) = &model.launch_feedback {
+    if let Some(line) = model.launch_line() {
         let bottom = if model.shell_text_focus {
             layout.keyboard().y - 12.0
         } else {
@@ -405,7 +405,7 @@ pub(crate) fn show(
         );
         ui.put(
             Rect::from_min_max(r.min + Vec2::splat(8.0), r.max - Vec2::new(44.0, 4.0)),
-            egui::Label::new(&feedback.message).wrap(),
+            egui::Label::new(line).wrap(),
         );
         if ui
             .put(
@@ -492,11 +492,13 @@ fn grid(
     let mut contents = |ui: &mut egui::Ui, rows: std::ops::Range<usize>| {
         if apps.is_empty() {
             ui.add_space(12.0);
-            ui.label(if search {
+            let text = if search {
                 "No matching applications"
             } else {
                 "No applications on this page"
-            });
+            };
+            let text = egui::RichText::new(text).color(crate::theme::roles().secondary);
+            ui.vertical_centered(|ui| ui.label(text));
         }
         let width = (bounds.width() - 16.0) / 3.0;
         egui::Grid::new(("launcher_grid",page.0,search)).num_columns(3).spacing(Vec2::new(8.0,8.0)).show(ui,|ui| {

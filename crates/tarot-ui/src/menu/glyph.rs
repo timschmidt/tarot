@@ -1,7 +1,7 @@
 //! Menu roles use vector strokes so their meaning does not depend on font coverage.
 use egui::{Color32, Painter, Pos2, Stroke, Vec2};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Glyph {
     Wifi,
     Sound,
@@ -23,6 +23,9 @@ pub(crate) enum Glyph {
     /// A circle, half of it filled.
     Appearance,
     Search,
+    // The apps' glyphs (tarot-apps' kit), on their 28-unit grid.
+    Phone,
+    Message,
 }
 
 pub(crate) fn paint(p: &Painter, center: Pos2, glyph: Glyph, color: Color32) {
@@ -56,6 +59,15 @@ pub(crate) fn paint_scaled(p: &Painter, center: Pos2, glyph: Glyph, color: Color
                     let angle = start + (end - start) * i as f32 / 16.0;
                     origin + Vec2::new(angle.cos(), angle.sin()) * radius * scale
                 })
+                .collect(),
+            stroke,
+        ));
+    };
+    let kit = |points: &[(f32, f32)]| {
+        p.add(egui::Shape::line(
+            points
+                .iter()
+                .map(|&(x, y)| at((x - 14.0) * 0.9, (y - 14.0) * 0.9))
                 .collect(),
             stroke,
         ));
@@ -178,6 +190,31 @@ pub(crate) fn paint_scaled(p: &Painter, center: Pos2, glyph: Glyph, color: Color
             p.circle_stroke(at(-2.0 * 0.85, -2.0 * 0.85), 6.6 * 0.85 * scale, stroke);
             grid(&[(15.0, 15.0), (22.0, 22.0)]);
         }
+        Glyph::Phone => kit(&[
+            (8.0, 5.0),
+            (5.5, 7.5),
+            (6.6, 12.9),
+            (10.2, 17.8),
+            (15.1, 21.4),
+            (20.5, 22.5),
+            (23.0, 20.0),
+            (18.5, 16.0),
+            (15.5, 18.0),
+            (12.4, 15.6),
+            (10.0, 12.5),
+            (12.0, 9.5),
+            (8.0, 5.0),
+        ]),
+        Glyph::Message => kit(&[
+            (5.0, 6.0),
+            (23.0, 6.0),
+            (23.0, 19.0),
+            (13.0, 19.0),
+            (9.0, 23.0),
+            (9.0, 19.0),
+            (5.0, 19.0),
+            (5.0, 6.0),
+        ]),
         Glyph::Sun => {
             p.circle_stroke(center, 5.0 * scale, stroke);
             for i in 0..8 {

@@ -5,7 +5,7 @@ use tarot_core::appearance::{Settings, TextSize};
 use tarot_core::portal::{Question, Wish};
 use tarot_core::{Command, Layout, ShellModel, SystemPage, View, WindowId};
 use tarot_ui::{
-    check::{PANELS, Stage, looks},
+    check::{Fault, PANELS, Stage, looks},
     theme,
 };
 
@@ -46,6 +46,18 @@ fn notification(
         urgent: false,
         live: true,
         orphaned: false,
+    }
+}
+
+fn launch(id: &str, message: &str, pending: bool) -> tarot_core::launch::LaunchFeedback {
+    tarot_core::launch::LaunchFeedback {
+        generation: 1,
+        application_id: id.into(),
+        message: message.into(),
+        pending,
+        running: false,
+        left: false,
+        arguments: vec![],
     }
 }
 
@@ -217,8 +229,79 @@ fn with_cards(mut model: ShellModel) -> ShellModel {
     model
 }
 
+fn phone_apps(model: &mut ShellModel) {
+    use tarot_core::people;
+    for (id, name) in [
+        (people::PHONE, "Phone"),
+        (people::MESSAGES, "Messages"),
+        (people::CONTACTS, "Contacts"),
+    ] {
+        let mut app = application(id, name);
+        app.id = id.into();
+        model.applications.push(app);
+    }
+}
+
+fn found() -> tarot_core::people::Found {
+    use tarot_core::people::{Conversation, Found, Person, Thread};
+    let person = |card: &str, name: &str| Person {
+        card: card.into(),
+        name: name.into(),
+        number: "+15550109999".into(),
+        detail: "Mobile · +1 555 010 9999".into(),
+    };
+    Found {
+        people: vec![
+            person("1", "Mara Ellis"),
+            person("2", "Maralinde Featherstonehaugh-Cholmondeley"),
+        ],
+        conversations: vec![Conversation {
+            thread: Thread {
+                service: "sms".into(),
+                account: String::new(),
+                peer: "+15550109999".into(),
+            },
+            name: "Mara Ellis".into(),
+            text: "The orchid needs water on Friday, and the fern does not".into(),
+        }],
+    }
+}
+
+/// As a program sends it, over GTK's protocol or KDE's.
+fn own_menu() -> tarot_core::app_menu::State {
+    use tarot_core::app_menu::{Kind, Node, Stamp, State, Status};
+    let node = |id, label: &str, enabled, checked, kind| Node {
+        id,
+        label: label.into(),
+        enabled,
+        checked,
+        kind,
+    };
+    State {
+        owner: Some(WindowId(1)),
+        stamp: Stamp {
+            source: 1,
+            revision: 1,
+        },
+        status: Status::Available,
+        nodes: vec![
+            node(1, "File", true, false, Kind::Submenu(vec![])),
+            node(2, "Show the toolbar", true, true, Kind::Action),
+            node(3, "Undo", false, false, Kind::Action),
+            node(
+                4,
+                "Compare with the newest saved version of this document",
+                true,
+                false,
+                Kind::Action,
+            ),
+        ],
+    }
+}
+
 fn screens() -> Vec<Screen> {
     let mut screens = Vec::new();
+    let mut screens_of_people = Vec::new();
     let mut add = |name, commands: Vec<Command>, change: &dyn Fn(&mut ShellModel)| {
         let mut model = base();
         change(&mut model);
@@ -304,6 +387,30 @@ fn screens() -> Vec<Screen> {
         ],
         &keep,
     );
+    let typed = |text: &str| {
+        vec![
+            Command::JustType(tarot_core::search::Action::Open),
+            Command::SearchApplications(text.into()),
+        ]
+    };
+    for (name, text) in [("search-people", "mara"), ("search-number", "555 010 9999")] {
+        let mut model = base();
+        phone_apps(&mut model);
+        for command in typed(text) {
+            model.apply(command);
+        }
+        if name == "search-people" {
+            model.search.found = found();
+        }
+        screens_of_people.push(Screen {
+            name,
+            model,
+            keyboard: false,
+        });
+    }
+    add("launcher-empty", vec![Command::Launcher], &|model| {
+        model.applications.clear();
+    });
     add("menu-device", vec![Command::Menu(menu.clone())], &keep);
     add(
         "menu-activity",
@@ -317,12 +424,17 @@ fn screens() -> Vec<Screen> {
             pending: false,
             failed: false,
         });
-        model.launch_feedback = Some(tarot_core::LaunchFeedback {
-            generation: 1,
-            application_id: "a".into(),
-            message: "Document Reader could not be started".into(),
-            pending: false,
-        });
+        model.launch_feedback = Some(launch("a", "Document Reader could not be started", false));
+    });
+    add("launch-pending", vec![], &|model| {
+        model.launch_feedback = Some(launch("org.example.geary.desktop", "", true));
+    });
+    add("launch-failed", vec![], &|model| {
+        model.launch_feedback = Some(launch(
+            "org.example.firefox.desktop",
+            "Its program is missing: /usr/lib/example/web-browser",
+            false,
+        ));
     });
     for (name, page) in [
         ("menu-power", SystemPage::Power),
@@ -394,12 +506,22 @@ fn screens() -> Vec<Screen> {
         model: model.clone(),
         keyboard: false,
     });
+    let mut own = model.clone();
+    own.update_app_menu(own_menu());
     model.apply(Command::Menu(tarot_core::menu::Action::ToggleActivity));
     screens.push(Screen {
         name: "app-menu",
         model,
         keyboard: false,
     });
+    own.apply(Command::Menu(tarot_core::menu::Action::ToggleActivity));
+    assert!(own.app_menu_current());
+    screens.push(Screen {
+        name: "app-own-menu",
+        model: own,
+        keyboard: false,
+    });
+    screens.extend(screens_of_people);
     screens
 }
 
@@ -438,7 +560,25 @@ fn each(size: [u32; 2], scale: f32, mut look: impl FnMut(&str, &Stage)) {
         stage.show(|ctx| {
             tarot_ui::show(ctx, &screen.model, layout);
         });
+        // A screen without what it is here for would pass every check.
+        let wanted = match screen.name {
+            "search-people" => "+1 555 010 9999",
+            "search-number" => "Open Messages with this number",
+            "app-own-menu" => "Undo",
+            _ => "",
+        };
+        let there = |line: &tarot_ui::check::Line| line.text.contains(wanted);
+        assert!(stage.lines().iter().any(there), "{}: {wanted}", screen.name);
         look(screen.name, &stage);
+    }
+    for (name, message) in [
+        ("start", None),
+        ("start-again", Some("Starting the lock screen again…")),
+    ] {
+        let mut stage = Stage::new(size[0], size[1], scale);
+        let units = stage.units();
+        stage.show(|ctx| tarot_ui::identity::show(ctx, units, message));
+        look(name, &stage);
     }
     for (name, terminal, numeric) in [
         ("keyboard", false, false),
@@ -486,6 +626,10 @@ fn text_can_be_read_in_every_theme() {
         let (_, size, scale) = PANELS[1];
         each(size, scale, |screen, stage| {
             for fault in stage.faint() {
+                // A command that does not work now is asked for 3, as in the roles' own test.
+                if matches!(&fault, Fault::Faint(text, found) if text == "Undo" && *found >= 3.0) {
+                    continue;
+                }
                 faults.push(format!("{screen} {look:?}: {fault:?}"));
             }
         });

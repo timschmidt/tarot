@@ -20,7 +20,27 @@ use smithay::{
 use std::time::{Duration, Instant};
 use tarot_core::scale::Scale;
 
+/// What a protected frame of the compositor's own shows.
+#[derive(Clone, Copy, PartialEq)]
+pub enum View {
+    Recovery,
+    /// The start-up picture, with a message when it takes long.
+    Startup(Option<&'static str>),
+}
+
+#[derive(Clone, Copy)]
+pub struct Picture {
+    pub view: View,
+    /// Another number starts afresh.
+    pub generation: u64,
+    /// Keep the pixels for the frame audit.
+    pub verify: bool,
+}
+
 pub struct Renderer {
+    view: View,
+    /// Every pixel of the last picture, when frames are verified.
+    pub pixels: Option<Vec<[u8; 4]>>,
     context: egui::Context,
     painter: Option<egui_glow::Painter>,
     texture: Option<TextureRenderBuffer<GlesTexture>>,
@@ -35,6 +55,8 @@ pub struct Renderer {
 impl Renderer {
     pub fn new() -> Self {
         Self {
+            view: View::Recovery,
+            pixels: None,
             context: egui::Context::default(),
             painter: None,
             texture: None,
@@ -52,17 +74,25 @@ impl Renderer {
         renderer: &mut GlowRenderer,
         physical: Size<i32, Physical>,
         scale: Scale,
-        generation: u64,
+        picture: Picture,
         mut events: Vec<egui::Event>,
         capture: Option<&std::path::Path>,
         access: Option<&tarot_access::Access>,
     ) -> Result<(bool, Duration, bool)> {
+        let Picture {
+            view,
+            generation,
+            verify,
+        } = picture;
+        let said = self.view != view;
+        self.view = view;
         let described = access.is_some_and(|access| access.enabled());
         if let Some(access) = access {
             events.extend(access.request());
         }
         let changed = self.extent != Some((physical, scale)) || self.generation != Some(generation);
         if !changed
+            && !said
             && described == self.described
             && events.is_empty()
             && self.repaint_at.is_none_or(|d| d > Instant::now())
@@ -121,8 +151,11 @@ impl Renderer {
             access.prepare(&self.context);
         }
         self.described = described;
-        let mut output = self.context.run(input, |ctx| {
-            retry = tarot_ui::lock_recovery::show(ctx, width, height);
+        let mut output = self.context.run(input, |ctx| match view {
+            View::Recovery => retry = tarot_ui::lock_recovery::show(ctx, width, height),
+            View::Startup(message) => {
+                tarot_ui::identity::show(ctx, egui::vec2(width, height), message)
+            }
         });
         if let Some(access) = access {
             access.publish_locked(&mut output);
@@ -152,6 +185,11 @@ impl Renderer {
             &primitives,
             &output.textures_delta,
         )?;
+        self.pixels = None;
+        if verify {
+            let pixels = self.read(renderer, physical)?;
+            self.pixels = Some(pixels.as_chunks::<4>().0.to_vec());
+        }
         let mut capture_error = false;
         if let Some(path) = capture
             && let Err(error) = self.capture(renderer, physical, path)
@@ -161,13 +199,7 @@ impl Renderer {
         }
         Ok((retry, repaint, capture_error))
     }
-    fn capture(
-        &mut self,
-        renderer: &mut GlowRenderer,
-        size: Size<i32, Physical>,
-        path: &std::path::Path,
-    ) -> Result<()> {
-        use std::os::unix::fs::OpenOptionsExt;
+    fn read(&mut self, renderer: &mut GlowRenderer, size: Size<i32, Physical>) -> Result<Vec<u8>> {
         anyhow::ensure!(
             size.w <= 4096 && size.h <= 4096,
             "recovery capture size exceeds diagnostic bound"
@@ -185,7 +217,16 @@ impl Renderer {
             let _completion = frame.finish()?;
             Ok::<_, GlesError>(Vec::new())
         })?;
-        let mut pixels = pixels.context("no own-view readback")??;
+        pixels.context("no own-view readback")?
+    }
+    fn capture(
+        &mut self,
+        renderer: &mut GlowRenderer,
+        size: Size<i32, Physical>,
+        path: &std::path::Path,
+    ) -> Result<()> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut pixels = self.read(renderer, size)?;
         let stride = size.w as usize * 4;
         for y in 0..size.h as usize / 2 {
             let (top, bottom) = pixels.split_at_mut((size.h as usize - 1 - y) * stride);

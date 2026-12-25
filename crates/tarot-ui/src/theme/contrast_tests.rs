@@ -65,7 +65,11 @@ fn pairs(r: &Roles) -> Vec<Pair> {
 
     let lock = [r.lock_text, r.lock_date, r.lock_message, r.lock_hint];
     on("lock", &[r.lock], &lock, TEXT);
-    on("lock glyph", &[r.lock_target], &[r.lock_glyph], SIGN);
+    // On wallpaper and shade, the drawn screens are measured.
+    let puck = [r.lock_puck[0], r.lock_puck[1]];
+    on("lock glyph", &puck, &[r.lock_glyph], SIGN);
+    on("lock row", &[r.lock_row], &[r.lock_text], TEXT);
+    on("brand", &[r.brand_card], &[r.brand_mark], SIGN);
     on("lock field", &[r.lock_field], &[r.lock_text], TEXT);
     on("lock edge", &[r.lock], &[r.lock_field_edge], SIGN);
     on("call", &[r.call], &[r.lock_text, r.call_state], TEXT);

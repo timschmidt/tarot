@@ -1,6 +1,8 @@
 //! Trusted same-user Rust/egui locker. Launch only over Tarot's private socket.
 mod auth;
 mod calls;
+mod count;
+mod pad_choice;
 mod ui;
 use anyhow::{Context, Result, ensure};
 use calloop::EventLoop;
@@ -86,13 +88,15 @@ struct Locker {
     frame_gate: FrameGate,
     repaint_at: Option<Instant>,
     warmup: u8,
-    painted_view: Option<(bool, bool)>,
+    painted_view: Option<(bool, bool, bool)>,
     start: Instant,
     closed: bool,
     unlocked: bool,
     capture_dir: Option<PathBuf>,
     /// The call to answer or end, if any.
     call: Option<calls::Shown>,
+    /// How many notifications wait; the compositor tells nothing else of them.
+    notifications: u32,
     call_wishes: Option<std::sync::mpsc::Sender<calls::Wish>>,
     captured: HashSet<&'static str>,
 }
@@ -191,6 +195,7 @@ impl Locker {
                 self.connection.roundtrip()?;
                 self.unlocked = true;
                 self.closed = true;
+                pad_choice::keep(self.view.pad);
             }
             _ => {
                 self.failures = self.failures.saturating_add(1);
@@ -245,7 +250,7 @@ impl Locker {
         let retry_seconds = self.retry_at.map_or(0, |d| {
             d.saturating_duration_since(Instant::now()).as_secs() + 1
         });
-        let previous_view = (self.view.editing, self.view.keyboard);
+        let previous_view = (self.view.editing, self.view.keyboard, self.view.pad);
         if self.painted_view != Some(previous_view) {
             self.warmup = 0;
         }
@@ -260,6 +265,7 @@ impl Locker {
                     acknowledged: self.acknowledged,
                     clock: &clock,
                     date: &date,
+                    notifications: self.notifications,
                     call: self.call.as_ref(),
                 },
             );
@@ -287,7 +293,7 @@ impl Locker {
             self.warmup += 1;
             self.repaint_at = Some(Instant::now());
         }
-        let stable_view = previous_view == (self.view.editing, self.view.keyboard);
+        let stable_view = previous_view == (self.view.editing, self.view.keyboard, self.view.pad);
         if !stable_view {
             self.repaint_at = Some(Instant::now());
         }
@@ -301,6 +307,8 @@ impl Locker {
                 ui::Status::Rejected => "rejected",
                 ui::Status::Unavailable => "unavailable",
                 ui::Status::Ready if !self.view.editing => "cover",
+                ui::Status::Ready if self.view.pad && self.entry.count() == 0 => "pad-empty",
+                ui::Status::Ready if self.view.pad => "pad-masked",
                 ui::Status::Ready if self.entry.count() == 0 => "entry-empty",
                 ui::Status::Ready => "entry-masked",
             },
@@ -394,6 +402,8 @@ fn main() -> Result<()> {
         std::env::var_os("WAYLAND_SOCKET").is_some(),
         "launch through Tarot's --lock-client option"
     );
+    // Before anything can start a child, which must not inherit it.
+    let counts = count::take();
     let connection = Connection::connect_to_env()?;
     let mut queue = connection.new_event_queue();
     let qh = queue.handle();
@@ -411,7 +421,7 @@ fn main() -> Result<()> {
         graphics: None,
         context: egui::Context::default(),
         access: None,
-        view: ui::View::default(),
+        view: ui::View::new(pad_choice::kept()),
         entry: auth::Entry::default(),
         attempt: None,
         status: ui::Status::Ready,
@@ -437,6 +447,7 @@ fn main() -> Result<()> {
         capture_dir,
         captured: HashSet::new(),
         call: None,
+        notifications: 0,
         call_wishes: None,
     };
     queue.roundtrip(&mut state)?;
@@ -478,6 +489,9 @@ fn main() -> Result<()> {
     WaylandSource::new(connection, queue)
         .insert(event_loop.handle())
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+    if let Some(counts) = counts {
+        count::follow(&event_loop.handle(), counts)?;
+    }
     let (told, heard) = calloop::channel::channel();
     event_loop
         .handle()

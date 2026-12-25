@@ -88,7 +88,8 @@ def main():
                     mouse.button(True);time.sleep(.07);mouse.button(False);time.sleep(.1)
 
                 await_value(lambda:(captures/f'{locker}-cover.png').exists(),bool)
-                tap(width/2,height-112)
+                # Where the puck is: at the bottom, or at the right of a wide panel.
+                tap(*((width*.77,height/2-8) if width>height else (width/2,height-126)))
                 empty=captures/f'{locker}-entry-empty.png'
                 image=await_value(lambda:loaded_image(empty),lambda image:image is not None)
                 assert image.size==(width,height)

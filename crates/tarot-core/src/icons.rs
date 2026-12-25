@@ -1,6 +1,6 @@
 //! Session-only, bounded application icon cache. Rasters never enter preferences.
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     sync::Arc,
 };
 
@@ -29,7 +29,8 @@ impl Raster {
 
 #[derive(Clone, Debug)]
 enum Entry {
-    Pending,
+    /// With the image that is shown until the new one is there.
+    Pending(Option<Arc<Raster>>),
     Complete(Option<Arc<Raster>>),
 }
 
@@ -39,6 +40,8 @@ pub struct State {
     completed: VecDeque<String>,
     bytes: usize,
     pending: usize,
+    /// To be looked up again.
+    stale: BTreeSet<String>,
 }
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct Stats {
@@ -63,31 +66,72 @@ impl State {
     }
     pub fn image(&self, id: &str) -> Option<&Arc<Raster>> {
         match self.entries.get(id) {
-            Some(Entry::Complete(image)) => image.as_ref(),
-            _ => None,
+            Some(Entry::Complete(image) | Entry::Pending(image)) => image.as_ref(),
+            None => None,
         }
     }
     pub fn needs_load(&self, id: &str) -> bool {
-        !self.entries.contains_key(id) && self.pending < MAX_PENDING
+        self.pending < MAX_PENDING
+            && match self.entries.get(id) {
+                None => true,
+                Some(Entry::Complete(_)) => self.stale.contains(id),
+                Some(Entry::Pending(_)) => false,
+            }
     }
     pub fn begin(&mut self, id: &str) -> bool {
         if !self.needs_load(id) {
             return false;
         }
+        self.stale.remove(id);
+        let old = match self.entries.remove(id) {
+            Some(Entry::Complete(old)) => {
+                self.completed.retain(|done| done != id);
+                old
+            }
+            _ => None,
+        };
         while self.entries.len() >= MAX_ENTRIES {
             self.evict();
         }
-        self.entries.insert(id.to_owned(), Entry::Pending);
+        self.entries.insert(id.to_owned(), Entry::Pending(old));
         self.pending += 1;
         true
     }
+    /// Icon files changed: all are looked up again, those under way too.
+    pub fn expire(&mut self) {
+        self.stale.extend(self.entries.keys().cloned());
+    }
+    /// One application's entry names another icon now, or none.
+    pub(crate) fn changed(&mut self, id: &str, has_icon: bool) {
+        match self.entries.get(id) {
+            None => {}
+            Some(Entry::Complete(image)) if !has_icon => {
+                self.bytes -= image.as_ref().map_or(0, |r| r.rgba.len());
+                self.entries.remove(id);
+                self.completed.retain(|done| done != id);
+                self.stale.remove(id);
+            }
+            Some(_) => {
+                self.stale.insert(id.to_owned());
+            }
+        }
+    }
+    pub fn stale(&self) -> impl Iterator<Item = &String> {
+        self.stale.iter().filter(|id| self.needs_load(id))
+    }
     /// Only the matching outstanding request may install a result.
     pub fn complete(&mut self, id: String, image: Option<Raster>) {
-        if !matches!(self.entries.get(&id), Some(Entry::Pending)) {
+        let Some(Entry::Pending(old)) = self.entries.get_mut(&id) else {
             return;
-        }
+        };
+        let old = old.take();
         self.pending -= 1;
-        let image = image.map(Arc::new);
+        self.bytes -= old.as_ref().map_or(0, |r| r.rgba.len());
+        // The same picture stays the same object, so that nothing is uploaded again.
+        let image = image.map(|new| match old {
+            Some(old) if *old == new => old,
+            _ => Arc::new(new),
+        });
         let bytes = image.as_ref().map_or(0, |r| r.rgba.len());
         while self.bytes + bytes > MAX_BYTES {
             self.evict();
@@ -101,6 +145,7 @@ impl State {
             && let Some(Entry::Complete(image)) = self.entries.remove(&id)
         {
             self.bytes -= image.map_or(0, |r| r.rgba.len());
+            self.stale.remove(&id);
         }
     }
 }
@@ -108,6 +153,48 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn red() -> Option<Raster> {
+        Raster::new([1, 1], vec![255, 0, 0, 255])
+    }
+    #[test]
+    fn an_expired_icon_is_shown_until_its_successor_is_there() {
+        let mut s = State::default();
+        for id in ["a", "b", "late"] {
+            assert!(s.begin(id));
+        }
+        s.complete("a".into(), red());
+        s.complete("b".into(), None);
+        let shown = s.image("a").unwrap().clone();
+        s.expire();
+        assert!(!s.needs_load("late"), "it is under way");
+        s.complete("late".into(), red());
+        assert_eq!(s.stale().collect::<Vec<_>>(), ["a", "b", "late"]);
+        assert!(s.begin("a"));
+        assert!(Arc::ptr_eq(s.image("a").unwrap(), &shown));
+        s.complete("a".into(), red());
+        assert!(
+            Arc::ptr_eq(s.image("a").unwrap(), &shown),
+            "the same picture"
+        );
+        assert!(s.begin("late"));
+        s.complete("late".into(), None);
+        assert!(s.image("late").is_none());
+        s.changed("b", false);
+        assert_eq!(s.stale().count(), 0);
+        s.changed("a", true);
+        assert_eq!(s.stale().collect::<Vec<_>>(), ["a"]);
+        s.changed("a", false);
+        let stats = s.stats();
+        assert_eq!(
+            (
+                stats.ready,
+                stats.missing,
+                stats.pending,
+                stats.raster_bytes
+            ),
+            (0, 1, 0, 0)
+        );
+    }
     #[test]
     fn bounded_requests_negative_cache_and_eviction() {
         let mut s = State::default();

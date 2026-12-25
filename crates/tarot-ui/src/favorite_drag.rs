@@ -491,6 +491,11 @@ mod tests {
             );
             m.apply(Command::Launch("app2.desktop".into()));
             render(0.3, vec![], &m);
+            // An app that starts is shown on Home; only one that cannot start stays here.
+            assert_eq!(m.launch_card().is_some(), !unavailable);
+            if !unavailable {
+                continue;
+            }
             assert!(
                 ctx.data_mut(|data| data.get_temp::<Memory>(key()))
                     .unwrap()

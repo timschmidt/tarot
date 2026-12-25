@@ -11,6 +11,15 @@ const fn hex(c: u32) -> Color32 {
     Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
 
+/// A colour that lets some of what is under it through.
+const fn veil(c: u32, alpha: u8) -> Color32 {
+    const fn part(c: u32, alpha: u8) -> u8 {
+        ((c & 0xFF) * alpha as u32 / 255) as u8
+    }
+    let [r, g, b] = [part(c >> 16, alpha), part(c >> 8, alpha), part(c, alpha)];
+    Color32::from_rgba_premultiplied(r, g, b, alpha)
+}
+
 /// A material that is shaded from its first colour at the top to its second at the bottom.
 pub type Shade = [Color32; 2];
 
@@ -99,14 +108,32 @@ pub struct Roles {
     pub lock_date: Color32,
     pub lock_message: Color32,
     pub lock_hint: Color32,
-    pub lock_target: Color32,
+    /// Darkens the wallpaper behind the lock, as much as that wallpaper needs.
+    pub lock_shade: Color32,
+    /// Drawn translucent, like the ring.
+    pub lock_row: Color32,
+    pub lock_row_edge: Color32,
+    /// The ring that the puck is dragged up in.
+    pub lock_ring: Color32,
+    pub lock_ring_edge: Color32,
+    pub lock_puck: Shade,
+    pub lock_puck_edge: Color32,
     pub lock_glyph: Color32,
     pub lock_field: Color32,
     pub lock_field_edge: Color32,
+    /// The number pad's keys. Drawn translucent.
+    pub pad_key: Shade,
+    pub pad_key_edge: Color32,
     pub call: Color32,
     pub call_state: Color32,
     pub call_answer: Color32,
     pub call_decline: Color32,
+
+    // Tarot's mark and name while it starts.
+    pub brand_mark: Color32,
+    pub brand_card: Color32,
+    pub brand_name: Color32,
+    pub brand_shade: Color32,
 
     // The keyboard.
     pub keys: Color32,
@@ -185,6 +212,7 @@ pub static HERITAGE: Roles = Roles {
     accent: hex(0x3C7C96),
     focus: hex(0xA9D9E6),
     launcher_scrim: PACKET_SCRIM,
+    lock_shade: veil(0x102327, 128),
     ..NOCTURNE_ROLES
 };
 
@@ -193,6 +221,7 @@ pub static VELLUM: Roles = Roles {
     accent: hex(0x934C4C),
     focus: hex(0xE0BF95),
     launcher_scrim: PACKET_SCRIM,
+    lock_shade: veil(0x102327, 128),
     ..NOCTURNE_ROLES
 };
 
@@ -269,14 +298,27 @@ pub static GOLD: Roles = Roles {
     lock_date: hex(0xF3ECDD),
     lock_message: hex(0xF3ECDD),
     lock_hint: hex(0xF3ECDD),
-    lock_target: hex(0x302719),
+    lock_shade: veil(0x211B12, 128),
+    lock_row: hex(0x302719),
+    lock_row_edge: hex(0x8B754F),
+    lock_ring: hex(0x302719),
+    lock_ring_edge: hex(0xE3C581),
+    lock_puck: [hex(0x49402E), hex(0x242016)],
+    lock_puck_edge: hex(0xD2BC89),
     lock_glyph: hex(0xFFF8E8),
     lock_field: hex(0x302719),
     lock_field_edge: hex(0xD2BC89),
+    pad_key: [hex(0xFFF7E1), hex(0x2B2418)],
+    pad_key_edge: hex(0xD2BC89),
     call: hex(0x302719),
     call_state: hex(0xE0D0AE),
     call_answer: hex(0x386A32),
     call_decline: hex(0x93372E),
+
+    brand_mark: hex(0xE3C581),
+    brand_card: hex(0x211B12),
+    brand_name: hex(0xFFF8E8),
+    brand_shade: veil(0x211B12, 128),
 
     keys: hex(0xB5AA92),
     key: hex(0xE8DCC3),
@@ -409,18 +451,31 @@ const NOCTURNE_ROLES: Roles = Roles {
     switch_off_label: APP_TEXT,
 
     lock: Color32::from_rgb(20, 29, 34),
-    lock_text: WHITE,
-    lock_date: Color32::from_gray(195),
+    lock_text: Color32::from_rgb(245, 244, 232),
+    lock_date: Color32::from_rgb(212, 222, 208),
     lock_message: Color32::from_gray(210),
-    lock_hint: Color32::from_gray(220),
-    lock_target: Color32::from_rgb(63, 76, 82),
-    lock_glyph: Color32::from_gray(225),
+    lock_hint: Color32::from_rgb(197, 210, 193),
+    lock_shade: veil(0x010B10, 46),
+    lock_row: Color32::from_rgb(18, 38, 41),
+    lock_row_edge: Color32::from_rgb(83, 108, 102),
+    lock_ring: Color32::from_rgb(16, 30, 35),
+    lock_ring_edge: Color32::from_rgb(207, 216, 197),
+    lock_puck: [Color32::from_rgb(72, 76, 77), Color32::from_rgb(32, 37, 39)],
+    lock_puck_edge: Color32::from_rgb(195, 207, 194),
+    lock_glyph: Color32::from_rgb(228, 234, 219),
     lock_field: Color32::from_rgb(45, 56, 62),
     lock_field_edge: Color32::from_rgb(132, 166, 177),
+    pad_key: [WHITE, Color32::from_rgb(23, 29, 32)],
+    pad_key_edge: Color32::from_rgb(170, 187, 168),
     call: Color32::from_rgb(38, 44, 46),
     call_state: Color32::from_gray(200),
     call_answer: Color32::from_rgb(62, 130, 56),
     call_decline: Color32::from_rgb(185, 64, 52),
+
+    brand_mark: Color32::from_rgb(205, 185, 139),
+    brand_card: Color32::from_rgb(11, 35, 42),
+    brand_name: Color32::from_rgb(240, 233, 212),
+    brand_shade: veil(0x06121A, 128),
 
     keys: Color32::from_rgb(159, 168, 162),
     key: Color32::from_rgb(224, 228, 217),

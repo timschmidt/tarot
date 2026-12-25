@@ -176,13 +176,15 @@ fn states() -> Vec<(String, ShellModel)> {
         m.apply(Command::Overview);
     });
     add("launch message", &|m| {
-        m.launch_feedback = Some(tarot_core::LaunchFeedback {
-            generation: 1,
-            application_id: "a.desktop".into(),
-            message: "Notes did not open".into(),
-            pending: false,
-        });
+        m.launch_feedback = Some(launch(false))
     });
+    for (name, pending) in [("opening", true), ("did not open", false)] {
+        add(name, &|m| {
+            m.view = View::Home;
+            m.launch_feedback = Some(launch(pending));
+        });
+    }
+    add("people", &people);
     add("volume key", &|m| {
         m.volume_feedback = Some(tarot_core::audio::KeyFeedback {
             percent: Some(40),
@@ -244,6 +246,77 @@ fn states() -> Vec<(String, ShellModel)> {
     add("Bluetooth PIN", &bluetooth_pin);
     add("authentication", &|m| authentication(m, false));
     states
+}
+
+fn launch(pending: bool) -> tarot_core::launch::LaunchFeedback {
+    tarot_core::launch::LaunchFeedback {
+        generation: 1,
+        application_id: "a.desktop".into(),
+        message: "It ended with an error.".into(),
+        pending,
+        running: false,
+        left: false,
+        arguments: vec![],
+    }
+}
+
+fn people(m: &mut ShellModel) {
+    use tarot_core::people;
+    for id in [people::PHONE, people::MESSAGES, people::CONTACTS] {
+        m.applications.push(Application {
+            id: id.into(),
+            name: id.into(),
+            description: String::new(),
+            icon: None,
+            keywords: vec![],
+            unavailable: None,
+        });
+    }
+    m.apply(Command::Overview);
+    m.apply(Command::JustType(tarot_core::search::Action::Open));
+    m.apply(Command::SearchApplications("ada".into()));
+    m.search.found = people::Found {
+        people: vec![people::Person {
+            card: "1".into(),
+            name: "Ada".into(),
+            number: "5550109999".into(),
+            detail: "Mobile · 555 010 9999".into(),
+        }],
+        conversations: vec![people::Conversation {
+            thread: people::Thread {
+                service: "sms".into(),
+                account: String::new(),
+                peer: "5550109999".into(),
+            },
+            name: "Ada".into(),
+            text: "See you at noon".into(),
+        }],
+    };
+}
+
+#[test]
+fn a_start_and_people_are_described() {
+    let ctx = egui::Context::default();
+    let mut m = model();
+    m.view = View::Home;
+    m.launch_feedback = Some(launch(true));
+    let news = settled(&ctx, &m).get("Opening Notes");
+    assert_eq!(news.node.live(), Some(Live::Polite));
+    m.launch_feedback = Some(launch(false));
+    let tree = settled(&ctx, &m);
+    let said = "Notes did not open. It ended with an error.";
+    assert!(tree.find(said).is_some(), "{tree}");
+    let commands = press(&ctx, &mut m, "Try again");
+    assert!(commands.contains(&Command::RetryLaunch), "{commands:?}");
+
+    let mut m = model();
+    people(&mut m);
+    let ctx = egui::Context::default();
+    let commands = press(&ctx, &mut m, "Write to Ada");
+    assert!(
+        commands.iter().any(|c| matches!(c, Command::JustType(_))),
+        "{commands:?}"
+    );
 }
 
 fn questions() -> [(&'static str, Wish); 3] {

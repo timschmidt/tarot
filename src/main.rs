@@ -29,13 +29,16 @@ mod idle;
 mod idle_notify;
 mod input;
 mod input_method_process;
+mod kde_app_menus;
 mod keyboard;
 mod lock;
 mod media;
+mod menu_registrar;
 mod metrics;
 mod network;
 mod notifications;
 mod output;
+mod people;
 mod pixel_element;
 mod popups;
 mod portal;
@@ -144,6 +147,9 @@ pub struct Options {
     /// Own the notification service on this launcher's explicitly private session bus.
     #[arg(long, requires = "publish_session_environment")]
     notifications: bool,
+    /// Let Qt and KDE applications move their menu bar into Tarot's application menu.
+    #[arg(long, requires = "publish_session_environment")]
+    qt_menus: bool,
     /// Override the versioned shell settings file (defaults to XDG_CONFIG_HOME).
     #[arg(long)]
     config_file: Option<std::path::PathBuf>,
@@ -393,6 +399,10 @@ fn main() -> Result<()> {
     if options.publish_session_environment && !options.notifications {
         apps::publish_activation_environment(&data.state.socket_name)?;
     }
+    let _menu_registrar = options.qt_menus.then(|| {
+        menu_registrar::start()
+            .inspect_err(|error| tracing::warn!(%error, "Qt menus stay in their windows"))
+    });
     apps::init(event_loop.handle(), &mut data.state)?;
     // Android is managed only by a session with the real system services;
     // diagnostic fixtures on a private platform bus never start it.
@@ -400,6 +410,7 @@ fn main() -> Result<()> {
         apps::android::init(&mut data.state);
     }
     icons::start(event_loop.handle(), &mut data.state)?;
+    people::start(event_loop.handle(), &mut data.state)?;
     screenshots::start(&event_loop.handle(), &mut data.state)?;
     clock::start(event_loop.handle(), &mut data.state)?;
     data.state.protection.verify_blank = options.verify_lock_blank;
@@ -614,8 +625,10 @@ fn main() -> Result<()> {
     }
 
     let handle = event_loop.handle();
+    let mut repaint_timer = None;
     let run_result = event_loop.run(None, &mut data, |data| {
         data.state.sync_app_menu();
+        data.state.sync_people();
         data.state.hardware_tick();
         data.state.idle_tick();
         data.state.portal_tick(&handle);
@@ -641,16 +654,24 @@ fn main() -> Result<()> {
                 data.state.loop_signal.stop();
             }
         }
-        if let Some(deadline) = data.state.repaint_at.take() {
+        // One timer for the next repaint: each repaint asks for the one after it, so a second
+        // timer would never end.
+        if let Some(deadline) = data.state.repaint_at.take()
+            && !repaint_timer.is_some_and(|(at, _)| at > Instant::now() && at <= deadline)
+        {
+            if let Some((_, token)) = repaint_timer.take() {
+                handle.remove(token);
+            }
             let delay = deadline
                 .saturating_duration_since(Instant::now())
                 .max(Duration::from_millis(1));
-            if let Err(error) = handle.insert_source(Timer::from_duration(delay), |_, _, data| {
+            match handle.insert_source(Timer::from_duration(delay), |_, _, data| {
                 data.state.redraw = true;
                 data.state.ui_dirty = true;
                 TimeoutAction::Drop
             }) {
-                tracing::warn!(%error, "could not schedule shell repaint");
+                Ok(token) => repaint_timer = Some((deadline, token)),
+                Err(error) => tracing::warn!(%error, "could not schedule shell repaint"),
             }
         }
         if let Some(deadline) = data.state.frame_callback_at.take()

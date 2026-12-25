@@ -10,7 +10,6 @@ import ctypes as c
 import json
 import os
 from pathlib import Path
-import select
 import signal
 import subprocess
 import tempfile
@@ -19,6 +18,7 @@ import time
 from lock_replay import append, events, any_request
 from notification_replay import await_value
 from phone_gesture_replay import request
+from with_xvfb import read_display_number
 from x11_replay_input import X11Input
 
 
@@ -140,9 +140,8 @@ def main():
             children.append(xvfb)
             os.close(write_fd)
             write_fd = None
-            assert select.select([read_fd], [], [], 8)[0], 'Private Xvfb startup timed out'
-            number = os.read(read_fd, 32).decode().strip()
-            assert number.isdigit() and xvfb.poll() is None
+            number = read_display_number(read_fd)
+            assert xvfb.poll() is None
         finally:
             os.close(read_fd)
             if write_fd is not None:

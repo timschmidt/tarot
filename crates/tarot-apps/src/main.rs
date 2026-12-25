@@ -32,18 +32,19 @@ fn open(app: &str) -> Option<anyhow::Result<()>> {
         "camera" => kit::run(&camera::IDENTITY, |ctx| Box::new(camera::Camera::new(ctx))),
         "choose-file" => choose::run(),
         "contacts" => {
+            let start = after("--new", 1).map(|mut texts| texts.remove(0));
             let open = std::env::args()
                 .skip(1)
-                .find(|argument| argument.ends_with(".vcf"));
+                .find(|argument| start.is_none() && argument.ends_with(".vcf"));
             kit::run(&contacts::IDENTITY, move |_| {
-                Box::new(contacts::Contacts::new(open))
+                Box::new(contacts::Contacts::new(open, start))
             })
         }
         "fingerprints" => kit::run(&fingerprints::IDENTITY, |ctx| {
             Box::new(fingerprints::Fingerprints::new(ctx))
         }),
         "messages" => kit::run(&messages::IDENTITY, |ctx| {
-            Box::new(messages::Messages::new(ctx, number(), body()))
+            Box::new(messages::Messages::new(ctx, conversation(), body()))
         }),
         "music" => kit::run(&music::IDENTITY, |ctx| Box::new(music::Music::new(ctx))),
         "podcasts" => kit::run(&podcasts::IDENTITY, |ctx| {
@@ -65,6 +66,30 @@ fn number() -> Option<String> {
     std::env::args()
         .skip(1)
         .find_map(|argument| link(&argument).0)
+}
+
+/// The arguments that follow this one, when there are as many.
+fn after(name: &str, count: usize) -> Option<Vec<String>> {
+    let mut arguments = std::env::args().skip_while(|argument| argument != name);
+    arguments.next()?;
+    let texts: Vec<String> = arguments.take(count).collect();
+    (texts.len() == count).then_some(texts)
+}
+
+/// The conversation to open, by its service, account and person, or by a number.
+fn conversation() -> Option<messages::Thread> {
+    match after("--conversation", 3) {
+        Some(mut names) => {
+            let peer = names.pop()?;
+            let account = names.pop()?;
+            Some(messages::Thread {
+                service: names.pop()?,
+                account,
+                peer,
+            })
+        }
+        None => number().map(messages::Thread::sms),
+    }
 }
 
 /// The message an sms: link brings with it.

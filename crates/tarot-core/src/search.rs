@@ -1,5 +1,5 @@
 //! Just Type uses local snapshots. Only selecting an external target produces a URI.
-use crate::{Application, ShellModel, SystemPage, View, notifications};
+use crate::{Application, ShellModel, SystemPage, View, notifications, people};
 use serde::{Deserialize, Serialize};
 
 pub const QUERY_CHARS: usize = 1024;
@@ -83,9 +83,37 @@ impl Setting {
 pub enum Target {
     Application(String),
     Setting(Setting),
-    Notification { id: u32, revision: u64 },
+    Notification {
+        id: u32,
+        revision: u64,
+    },
+    /// Open Phone with the number. `card` is empty for a number that was typed.
+    Call {
+        card: String,
+        number: String,
+    },
+    /// Open Messages with the number.
+    Text {
+        card: String,
+        number: String,
+    },
+    Conversation(people::Thread),
+    /// Start a message with the typed text.
+    NewMessage,
+    /// Start a card with the typed name or number.
+    NewContact,
     OpenWebsite,
     DuckDuckGo,
+}
+
+impl Target {
+    /// Enter alone may open what was found. It never starts something new.
+    pub fn found(&self) -> bool {
+        !matches!(
+            self,
+            Self::DuckDuckGo | Self::OpenWebsite | Self::NewMessage | Self::NewContact
+        ) && !matches!(self, Self::Call { card, .. } | Self::Text { card, .. } if card.is_empty())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -105,6 +133,7 @@ pub struct State {
     /// Every validated selection, including selecting the same retained record again.
     pub selection_revision: u64,
     pub selected: Option<Target>,
+    pub found: people::Found,
 }
 
 impl State {
@@ -155,9 +184,38 @@ pub fn notification_matches(
     }
 }
 
+/// The actions for the typed text, in the order they are shown.
+pub fn actions(model: &ShellModel) -> Vec<Target> {
+    let query = &model.launcher_query;
+    let has = |id| people::installed(&model.applications, id);
+    let mut result = Vec::new();
+    let number = people::typed_number(query);
+    if website(query).is_some() {
+        result.push(Target::OpenWebsite);
+    } else if let Some(number) = number {
+        let card = String::new();
+        if has(people::PHONE) {
+            result.push(Target::Call {
+                card: card.clone(),
+                number: number.clone(),
+            });
+        }
+        if has(people::MESSAGES) {
+            result.push(Target::Text { card, number });
+        }
+    } else if !query.trim().is_empty() && has(people::MESSAGES) {
+        result.push(Target::NewMessage);
+    }
+    if people::may_be_name(query) && has(people::CONTACTS) {
+        result.push(Target::NewContact);
+    }
+    result
+}
+
 pub fn targets(model: &ShellModel) -> Vec<Target> {
     let words = words(&model.launcher_query);
     let mut result = Vec::new();
+    let has = |id| people::installed(&model.applications, id);
     if !words.is_empty() {
         result.extend(
             model
@@ -166,6 +224,28 @@ pub fn targets(model: &ShellModel) -> Vec<Target> {
                 .filter(|a| application_matches(&words, a))
                 .map(|a| Target::Application(a.id.clone())),
         );
+        for person in &model.search.found.people {
+            let (card, number) = (person.card.clone(), person.number.clone());
+            if has(people::PHONE) {
+                result.push(Target::Call {
+                    card: card.clone(),
+                    number: number.clone(),
+                });
+            }
+            if has(people::MESSAGES) {
+                result.push(Target::Text { card, number });
+            }
+        }
+        if has(people::MESSAGES) {
+            result.extend(
+                model
+                    .search
+                    .found
+                    .conversations
+                    .iter()
+                    .map(|c| Target::Conversation(c.thread.clone())),
+            );
+        }
     }
     result.extend(
         Setting::ALL
@@ -185,9 +265,7 @@ pub fn targets(model: &ShellModel) -> Vec<Target> {
                     revision: n.revision,
                 }),
         );
-        if website(&model.launcher_query).is_some() {
-            result.push(Target::OpenWebsite);
-        }
+        result.extend(actions(model));
         result.push(Target::DuckDuckGo);
     }
     result
@@ -282,7 +360,10 @@ mod tests {
         assert!(targets(&m).contains(&Target::Application("org.example.Calc.desktop".into())));
         assert_eq!(
             m.apply(Command::JustType(Action::Submit)),
-            vec![Effect::Launch("org.example.Calc.desktop".into())]
+            vec![
+                Effect::Focus(None),
+                Effect::Launch("org.example.Calc.desktop".into())
+            ]
         );
         open(&mut m, "no-local-match & λ=one");
         assert_eq!(targets(&m), [Target::DuckDuckGo]);

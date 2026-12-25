@@ -31,7 +31,7 @@ struct Surface {
     modal: bool,
     claim: Option<Claim>,
 }
-struct Claim {
+pub(crate) struct Claim {
     id: u64,
     export: Export,
     authority: Authority,
@@ -46,6 +46,7 @@ struct Active {
 }
 pub struct State {
     surfaces: HashMap<WlSurface, Surface>,
+    pub(crate) kde: crate::kde_app_menus::Surfaces,
     xdg_modal: HashSet<WlSurface>,
     next: u64,
     active: Option<Active>,
@@ -55,12 +56,14 @@ pub struct State {
 impl State {
     pub fn new(dh: &DisplayHandle, handle: LoopHandle<'_, CalloopData>) -> Self {
         dh.create_global::<Compositor, gtk_shell1::GtkShell1, _>(4, ());
+        crate::kde_app_menus::create_global(dh);
         let (ping, source) = make_ping().expect("native menu event source");
         handle
             .insert_source(source, |_, _, data| data.state.sync_app_menu())
             .expect("native menu events");
         Self {
             surfaces: HashMap::new(),
+            kde: Default::default(),
             xdg_modal: HashSet::new(),
             next: 0,
             active: None,
@@ -71,6 +74,21 @@ impl State {
     fn next(&mut self) -> u64 {
         self.next = self.next.wrapping_add(1);
         self.next
+    }
+    /// What a window says about its menus: GTK's way first, then KDE's.
+    fn claim(&self, surface: &WlSurface) -> Option<&Claim> {
+        self.surfaces
+            .get(surface)
+            .and_then(|s| s.claim.as_ref())
+            .or_else(|| self.kde.claim(surface))
+    }
+    pub(crate) fn new_claim(&mut self, export: Export) -> Claim {
+        Claim {
+            id: self.next(),
+            export,
+            authority: Default::default(),
+            epoch: Default::default(),
+        }
     }
 }
 impl Compositor {
@@ -87,6 +105,7 @@ impl Compositor {
         // Dead resources retire their claim authority before any worker can
         // publish or activate a former surface's choice.
         self.app_menus.surfaces.retain(|s, _| s.is_alive());
+        self.app_menus.kde.retain_alive();
         self.app_menus.xdg_modal.retain(Resource::is_alive);
         if self.app_menus.retired.as_ref().is_some_and(Watch::finished) {
             self.app_menus.retired.take();
@@ -97,11 +116,8 @@ impl Compositor {
                     .and_then(|w| w.toplevel().map(|t| t.wl_surface().clone()))
                     .filter(|s| self.native_id(s).is_some_and(|id| self.families.mapped(id)))
                     .and_then(|surface| {
-                        self.app_menus
-                            .surfaces
-                            .get(&surface)
-                            .and_then(|s| s.claim.as_ref())
-                            .map(|c| (owner, surface, c.id))
+                        let id = self.app_menus.claim(&surface)?.id;
+                        Some((owner, surface, id))
                     })
             } else {
                 None
@@ -127,11 +143,7 @@ impl Compositor {
             && self.app_menus.retired.is_none()
             && let Some((owner, surface, claim_id)) = desired
             && let Some((peer, client_lease)) = self.native_export_peer(&surface)
-            && let Some(claim) = self
-                .app_menus
-                .surfaces
-                .get(&surface)
-                .and_then(|s| s.claim.as_ref())
+            && let Some(claim) = self.app_menus.claim(&surface)
             && let Ok(lease) = client_lease.intersect(&claim.authority.lease())
         {
             let export = claim.export.clone();
@@ -189,9 +201,7 @@ impl Compositor {
             && active.source == stamp.source
             && self
                 .app_menus
-                .surfaces
-                .get(&active.surface)
-                .and_then(|s| s.claim.as_ref())
+                .claim(&active.surface)
                 .is_some_and(|c| c.id == active.claim)
             && self.native_export_peer(&active.surface).is_some()
             && self
@@ -310,14 +320,8 @@ impl Dispatch<gtk_surface1::GtkSurface1, WlSurface> for Compositor {
                         )
                         .ok()
                     });
-                let id = state.app_menus.next();
-                state.app_menus.surfaces.get_mut(surface).unwrap().claim =
-                    export.map(|export| Claim {
-                        id,
-                        export,
-                        authority: Default::default(),
-                        epoch: Default::default(),
-                    });
+                let claim = export.map(|export| state.app_menus.new_claim(export));
+                state.app_menus.surfaces.get_mut(surface).unwrap().claim = claim;
                 state.sync_app_menu();
             }
             gtk_surface1::Request::SetModal | gtk_surface1::Request::UnsetModal => {

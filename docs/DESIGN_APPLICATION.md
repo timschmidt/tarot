@@ -32,7 +32,7 @@ The update also fixes diagnostic preference isolation: native DRM diagnostic ses
 | --- | --- | --- |
 | 01 Card view / Nocturne | Wallpaper, shared scale/anchor, live native cards and tray; rounded mask/shadow passes desktop GLES and native Panfrost | Title treatment and continuity comparison |
 | 02 Card stack | Real member identity, grouping, extraction and independent close; native-verified fan angles, shared corner/input mask and shadows | Native fan reorder/extraction, lift, gesture calibration and reference comparison |
-| 03 Launcher | Native revision-34 component passes named persistent pages/menu/placement; revision-35 PNG/SVG native artwork passes rotation/PAM/favorite/restart checks while retaining role art, three columns, two-line labels and no ordinary tray | XPM/imported-image SVG and live refresh, physical gesture calibration, text enlargement and reference comparison; broader browser input gate remains open |
+| 03 Launcher | Native revision-34 component passes named persistent pages/menu/placement; revision-35 PNG/SVG native artwork passes rotation/PAM/favorite/restart checks while retaining role art, three columns, two-line labels and no ordinary tray | Imported-image SVG, physical gesture calibration, text enlargement and reference comparison; broader browser input gate remains open |
 | 04 Email | Ordinary native mail clients may run in cards | Cooperative Rust app styling/navigation; do not repaint a foreign client’s content |
 | 05 Banner | Revision-44 shared reserved well and accessible 48-unit banner; native DND-off client/input/keyboard/rotation/PAM component passes | Physical banner/action usability, enlarged text, packet-H/reference comparison and timing calibration |
 | 06 Dashboard | Reserved non-modal bottom expansion, 56-unit collapsed rows, real actions/settings and source groups; native component passes | Verified artwork, media integration, durable history, enlarged text and physical/reference/privacy review |
@@ -40,20 +40,20 @@ The update also fixes diagnostic preference isolation: native DRM diagnostic ses
 | 08 Device menu | Revision-42 anchored root/details, proposed presented-frame motion, vector glyphs and separated rail pass scoped native touch/rotation/PAM, both held-key directions and exact brightness/volume restoration | Enlarged text and physical/timing packet-G calibration; Bluetooth and remaining permissions/submenu work |
 | 09 App menu | Revision-42 distinct activity/card controls and page hierarchy, vector selection mark/pinned headings and proposed motion; native accepting/refusing close, owner death, both held-key directions and saved page restart pass | Physical/timing comparison, enlarged text, actual exported actions and cooperating Rust-app spike |
 | 10 Just Type | Revision-38 Card/Home/attached-keyboard entry, actual application/settings/retained-notification results, aliases and explicit HTTP(S)/provider actions; rendered and native reselection/URI/orientation/PAM/restart gates pass, with qualitative owner usability | Contacts/messages/documents, creation actions, provider configuration, matching/locales, keyboard/accessibility/performance and reference comparison |
-| 11 Lock | Real protected compositor boundary and PAM locker | Packet lock composition, drag-to-authentication affordance, counts-only privacy and notifications |
-| 12 PIN/authentication | Private masked touch/physical password entry through PAM | Explicit credential policy and packet layout; do not assume the account uses a numeric PIN |
+| 11 Lock | Real protected compositor boundary and PAM locker in the packet's composition, see [lock screen](LOCK_SCREEN.md): clock, number of notifications, puck to drag up | Status bar on the lock screen; the packet's row for each application, which would show a name that the application chose |
+| 12 PIN/authentication | Private masked touch/physical password entry through PAM; the packet's number pad on request | Emergency call, which needs its own policy and checks |
 | 13 Incoming call | Not implemented | ModemManager state machine, service failure, urgent presentation, routes and authorized carrier/device tests |
 | 14 Active call | Not implemented | Rust call UI, route readiness independent of connection, proximity/inhibitors, hang-up/error handling |
 | 15 Settings | Functional shell control pages and versioned atomic preferences | Reusable dimensional light chrome, full Settings app, accessible rows and asynchronous state variants |
-| 16 Empty Card view | Live original wallpaper, status, tray and Just type affordance | Final empty-state spacing and reference comparison |
+| 16 Empty Card view | Live original wallpaper, status, tray and Just type affordance; checked by `tests/empty_states_replay.py` | Reference comparison |
 | 17 Heritage | Original assets retained in packet | Theme selection after Nocturne acceptance; identical geometry and semantic action colors |
 | 18 Vellum | Original assets retained in packet | Same theme gate; contrast and readability on actual panel |
 | 19 Messaging | Not implemented | Rust conversations/editor and ModemManager SMS; contacts, storage, failure/retry and privacy |
-| 20 Boot | Secure existing session startup | Original identity mark/wordmark and bounded truthful startup/readiness feedback |
+| 20 Boot | The packet's mark and name from the first frame until the lock screen is there, with a word when it takes long | A session without a locker starts straight at Home |
 | 21 Calendar | Native app compatibility; illustrative supplied icon | Live local icon date verified on the phone; cooperative Rust calendar and data integration remain |
 | 22 Notification rail | Reserved source rail, bounded overflow and notification button/count; revision-44 native notification component passes | Broader compatibility, verified artwork, text enlargement and physical/reference calibration |
-| 23 Launch pending | Pending identity/feedback and duplicate launch suppression | Packet pending card, real timeout/reconciliation and focus semantics |
-| 24 Launch failed | Recoverable message preserves original app/input | Packet failure composition and retry; truthful application-specific explanation |
+| 23 Launch pending | The packet's card on Home, see [starting an application](#starting-an-application) | Motion from the icon to the card and to the window |
+| 24 Launch failed | The packet's card with the reason and Try again; an app in use stays, with a message | |
 | 25 Locked incoming call | Not implemented | Urgent trusted call surface without exposing app data or bypassing lock; suspend/wake/carrier tests |
 
 Revision 32 established the last accepted complete scoped native checkpoint, including saved restart and favorite/card/stack/editor checks. Later revision-34 return-key and revision-36 fullscreen input failures leave current browser reliability open. Revision-35 follow-ups also expose and correct large QA checkpoints prolonging held card-edge gestures, with an unchanged-runtime 13-component pass afterward. Keep this runtime evidence separate from design conformance. [Current status and limits](IMPLEMENTATION_STATUS.md) · [Input ordering diagnosis](recordings/r36/README.md).
@@ -121,3 +121,18 @@ Verification outcomes and exact package identity belong in [implementation statu
 Revision 41 corrects the retained menu-entry held-key failure on the host and phone. Both native runs stop at a separate rotated Just Type scrolling failure after seven passing components; paced QA input does not resolve it. Exact restoration/normal/Panfrost audits pass. Search drag ownership and wheel polarity remain open alongside visual/timing calibration. [Evidence and identities](recordings/r41/README.md).
 
 Revision 42 corrects repeated touch scrolling, dense result drag ownership and wheel direction while preserving completed favorite/page actions and cancellation. The signed first candidate is withheld after stronger touch-release tests find dropped intents. The corrected build passes all fourteen scoped native shell components, full Launcher pages and restart, independent restoration/Panfrost audits and the owner’s landscape scrolling/selection check. Visual/timing/accessibility calibration and unfinished milestones remain open. [Evidence and identities](recordings/r42/README.md).
+
+## Starting an application
+
+`crates/tarot-core/src/launch.rs` holds the state, `crates/tarot-ui/src/launch_card.rs` draws it.
+
+- From the launcher, Just Type, card view or the tray, the shell goes to Home and shows a card with the application's icon and name. Three dots move until its window is there; with reduced motion they stand still. The window then takes the card's place.
+- From an application (the quick launch wave) that application stays in front, with a line of text, until the new window is there.
+- Going elsewhere while the card waits is allowed. The window then waits among the cards and does not take over.
+- After 20 seconds without a window the card says "has not opened yet" if the program still runs, and "did not open" if it ended. A program that fails later still changes the card.
+- A failure gives its reason: the program is missing, the error number or signal it ended with. "Try again" starts the same thing with the same arguments. The cross, or leaving Home, removes the card.
+- A program that ends well without a window may have handed over to a copy that runs already. If the application has a card, that card is shown.
+
+A window is matched to the application by its app ID. An application whose windows use another ID than its desktop entry still clears the card, but takes over even if the person went elsewhere.
+
+`tests/launch_card_replay.py` plays all of this with real programs.

@@ -50,7 +50,7 @@ fn create(app: &str, ctx: &egui::Context) -> Box<dyn App> {
         "camera" => Box::new(crate::camera::Camera::new(ctx)),
         "choose" => crate::choose::sample(ctx, Purpose::Open),
         "choose-save" => crate::choose::sample(ctx, Purpose::Save),
-        "contacts" => Box::new(crate::contacts::Contacts::new(None)),
+        "contacts" => Box::new(crate::contacts::Contacts::new(None, None)),
         "fingerprints" => Box::new(crate::fingerprints::Fingerprints::new(ctx)),
         "messages" => Box::new(crate::messages::Messages::new(ctx, None, None)),
         "music" => Box::new(crate::music::Music::new(ctx)),

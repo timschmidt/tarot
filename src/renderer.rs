@@ -166,6 +166,7 @@ impl ShellRenderer {
             .entry(egui::ViewportId::ROOT)
             .or_default()
             .native_pixels_per_point = Some(scale.factor() as f32);
+        let predicted = Duration::from_secs_f32(input.predicted_dt);
         let mut commands = Vec::new();
         let theme = tarot_ui::theme::current().theme;
         let repaper = resized || self.painted != Some(theme);
@@ -184,6 +185,12 @@ impl ShellRenderer {
             .viewport_output
             .get(&egui::ViewportId::ROOT)
             .map(|view| view.repaint_delay)
+            // egui asks a frame early. The timer is exact: woken early, a blinking caret would
+            // be drawn again and again until its time comes.
+            .map(|delay| match delay {
+                Duration::ZERO => delay,
+                _ => delay.saturating_add(predicted),
+            })
             .unwrap_or(Duration::MAX);
         let primitives = self
             .context
@@ -261,16 +268,24 @@ impl ShellRenderer {
         renderer: &mut GlowRenderer,
         physical: Size<i32, Physical>,
         scale: Scale,
-        generation: u64,
+        picture: crate::recovery::Picture,
         events: Vec<egui::Event>,
         capture: Option<&std::path::Path>,
         access: Option<&tarot_access::Access>,
     ) -> Result<(bool, Duration, bool)> {
         self.recovery
             .get_or_insert_with(crate::recovery::Renderer::new)
-            .update(
-                renderer, physical, scale, generation, events, capture, access,
-            )
+            .update(renderer, physical, scale, picture, events, capture, access)
+    }
+    /// The pixels of the start-up picture; only while frames are verified.
+    pub fn startup_pixels(&self) -> Option<&[[u8; 4]]> {
+        self.recovery.as_ref()?.pixels.as_deref()
+    }
+    /// Its wallpaper and fonts are not needed again until something fails.
+    pub fn release_recovery(&mut self, renderer: &mut GlowRenderer) {
+        if let Some(mut recovery) = self.recovery.take() {
+            recovery.destroy(renderer);
+        }
     }
     pub fn recovery_element(&self) -> Option<PixelElement<TextureRenderElement<GlesTexture>>> {
         self.recovery.as_ref().and_then(|r| r.element())

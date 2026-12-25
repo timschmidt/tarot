@@ -19,6 +19,11 @@ pub fn prune(ctx: &Context, model: &ShellModel) {
             });
     });
 }
+/// Icons whose files changed are loaded again, seen or not; the old ones stay until then.
+pub fn refresh(model: &ShellModel, commands: &mut Vec<Command>) {
+    let stale = model.icons.stale().take(tarot_core::icons::MAX_PENDING);
+    commands.extend(stale.cloned().map(Command::LoadIcon));
+}
 pub fn request(model: &ShellModel, id: &str, commands: &mut Vec<Command>) {
     if model.icons.needs_load(id)
         && model.applications.iter().any(|a| {
