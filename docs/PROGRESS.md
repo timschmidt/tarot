@@ -7,6 +7,18 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**Cards that follow the panel** (revisions 113 and 114). Moving cards on the Jelly Star was
+measured for the first time, and 8 to 21% of the frames miss a refresh, where the plan allows 1%.
+Two faults of Tarot are corrected: a card that settles now follows the panel instead of a timer,
+and an app's unfinished picture no longer makes the whole shell wait. An app's own animation no
+longer loses a frame when a refresh comes a little early. The totals are not visibly better for it: many of
+the misses come from the low processor and graphics clocks the phone chooses; see
+[Jelly Star](JELLY_STAR.md#moving-cards). A touch is visible within 53 ms in 95 of 100 cases.
+
+**A battery that is quiet** (revision 112). Small changes of the voltage no longer wake the shell.
+On the Jelly Star at rest `tarot` now wakes once a second instead of 4 times, and uses 0.013% of
+one core with the panel off. The performance check's limit of one wake a second is met, locked and unlocked.
+
 **Releases that can be repeated, and faults that can be found.** Two builds of one commit give
 the same packages apart from their signatures; this was checked for five packages of revision
 107. In a container, an upgrade cut off at any of 14 moments left every program whole, and

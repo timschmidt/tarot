@@ -49,28 +49,70 @@ with real fingers. That showed what the simulated ones had missed: Tarot dropped
 press that drifted by 0.7 mm, and the terminal took no swipes. Revision 98 fixes both
 and has not been tried by hand yet.
 
-Tarot r111 at rest, locked with the panel off, on the cable for ten minutes: `tarot` uses
-0.05% of one core and wakes 4 times a second (r108: 0.15% and 16), `NetworkManager` 0.11%
-(0.26%) and the system bus 0.13% (0.26%). Most of what is left is the port's telephony
-service with 0.44%.
+Tarot r112 at rest, locked with the panel off, on the cable for ten minutes: `tarot` uses
+0.013% of one core and wakes once a second (r111: 0.05% and 4, r108: 0.15% and 16). Unlocked,
+with an app open, it uses 0.04% and wakes less than once a second. Most of what is left is the
+port's telephony service with 0.64%.
 
 Not checked yet: standby for hours and what it costs, incoming
 calls, a call answered at the other end, texts in either direction, and daily battery life. Sound was measured
 at the sound server, not by ear.
 
-Once, during an app test on December 5, the kernel stopped in
-`snd_pcm_format_set_silence`: it was writing silence into a playback buffer in
-audio SRAM, which faults. The port's sound configuration already keeps the main
-playback buffer out of SRAM for this reason. The saved log does not say which
-program asked for the silence, and the same test passed four times afterwards.
+### Moving cards
 
-It happened again on December 25, during the acceptance test with Tarot r111, and the
-phone restarted. The saved log now shows the cause: `memset` clears the buffer with the
-instruction `dc zva`, which arm64 does not allow on device memory, and the audio SRAM is
-mapped as such (`Oops 96000061`, 9,600 bytes from offset 0x780). The sound configuration's
-setting was in force after the restart, so some stream still gets a buffer there. The
-cure belongs in the port's kernel driver: map the SRAM write-combined, or fill silence
-with `memset_io`. The same test passed right before and after.
+`tests/phone_card_motion_replay.py` swipes among three cards for a minute with a simulated finger
+and counts frames that miss a refresh. The plan allows 1%. **The phone does not meet this.**
+Its two other limits were met in one trace: 95 of 100 touches are visible within 53 ms (limit 80), and 95 of 100
+frames are ready within 15.4 ms, graphics included (limit 16.7). Both come from a trace of ten
+strokes with r112, and end at the refresh, not at the glass. In traces of r113 and r114 with high
+clocks some touches waited up to 0.4 and 0.8 seconds; the reason has not been looked for.
+
+| Frames that miss a refresh | r112 | r113 | r114 |
+| --- | --- | --- | --- |
+| As the phone is | 8–21% | 14–17% | 17–18% |
+| Graphics clock at least 711 MHz | | 10–11% | 8–10% |
+| The shell's thread asks for half the processor's speed | 10–12% | 11–12% | 9–10% |
+| Both | | 5–6% | 7% (one run) |
+
+These are runs of 20 to 60 seconds, and runs with the same settings differ a lot: in the quarter
+of an hour after a restart r112 mostly missed 8–9%, at other times 17–21%, for a reason not yet
+known. The columns therefore do not show whether a revision is better; the rows, measured in
+turns, do show that much comes from slow clocks. Drawing takes 9 ms at the clock that the kernel chooses and
+2 to 4 ms at a higher one, and the graphics chip stays at its lowest clock, 390 MHz, because the
+driver's governor sees it busy for only a third of the time.
+
+What Tarot did wrong itself is corrected. Neither change shows in the totals above:
+
+- Cards that settle after the finger lifts were moved by a timer of 16 ms, slower than the panel's
+  16.7 ms once its rounding is added. They now follow the panel (r113).
+- The shell used an app's picture before the graphics chip had finished it, and then waited with
+  it. It now waits for the picture without stopping (r114).
+
+After the finger lifts the shell still waits up to 40 ms for the graphics chip now and then, with
+r114 as before. With high clocks 2% of the refreshes are missed during a stroke and 14% while the
+cards settle, so this is the next thing to look at. Perhaps the app that becomes active keeps the
+chip busy with its own drawing.
+
+Two settings would help and belong to the port, not to Tarot: a lowest graphics clock of 711 MHz
+(`min_freq` in `/sys/class/devfreq/13000000.mali`; the chip is off when nothing is drawn), and
+speed for the shell's thread, which this kernel grants only to a program with `CAP_SYS_NICE`.
+What they cost in battery has not been measured.
+
+### Crashes of the kernel
+
+On December 5 and again on December 25 the kernel stopped in `snd_pcm_format_set_silence`:
+`memset` clears the playback buffer with the instruction `dc zva`, which arm64 does not allow on
+device memory, and the audio SRAM was mapped as such (`Oops 96000061`). Playing short silent
+clips straight to the sound device brings it about at once. **Corrected on the phone:** a rebuilt
+`snd-soc-mtk-common.ko` maps the SRAM write-combined, and 225 clips played without a fault. The
+module lies in the kernel's `updates` directory. Its patch and recipe are in the port's working
+tree (`kernel/jellystar-audio-sram-wc.patch`, `kernel/build-jellystar-audio.py`) and are not yet
+part of its image, so a newly flashed phone still has the fault.
+
+One more restart is unexplained. On December 25, while a test held the shell's thread at a high
+speed, the phone restarted; its log was lost. The reason it names, `kernel_panic`, says nothing: it
+stays the same after an ordinary restart. The same test
+then ran for ten minutes, and in further rounds, without a fault.
 
 The kernel refuses suspend while USB is attached. The port's
 `diagnostics/suspend-stages.sh` runs every phase except the hardware's own sleep

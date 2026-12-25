@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix='tarot-native-menu-') as temporary:
  try:
   read,write=os.pipe()
   try:
-   xvfb=subprocess.Popen([str(root/'target/qa-pulse-r9/root/usr/bin/Xvfb'),'-displayfd',str(write),'-nolisten','tcp','-noreset','-ac','-screen','0','1600x1600x24'],pass_fds=(write,),stdout=log('xvfb.log'),stderr=subprocess.STDOUT);children.append(xvfb);os.close(write);write=None;number=read_display_number(read)
+   xvfb=subprocess.Popen([str(root/'target/xvfb/usr/bin/Xvfb'),'-displayfd',str(write),'-nolisten','tcp','-noreset','-ac','-screen','0','1600x1600x24'],pass_fds=(write,),stdout=log('xvfb.log'),stderr=subprocess.STDOUT);children.append(xvfb);os.close(write);write=None;number=read_display_number(read)
   finally:
    os.close(read)
    if write is not None:os.close(write)

@@ -15,7 +15,9 @@ use smithay::{
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
     input::{Seat, SeatState},
     reexports::{
-        calloop::{EventLoop, Interest, LoopSignal, Mode, PostAction, generic::Generic},
+        calloop::{
+            EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, generic::Generic,
+        },
         wayland_server::{
             Display, DisplayHandle,
             backend::{ClientData, ClientId, DisconnectReason},
@@ -55,6 +57,7 @@ pub struct Compositor {
     pub space: Space<Window>,
     pub families: crate::families::Families,
     pub loop_signal: LoopSignal,
+    pub loop_handle: LoopHandle<'static, CalloopData>,
 
     // Smithay State
     pub compositor_state: CompositorState,
@@ -125,6 +128,8 @@ pub struct Compositor {
     pub ui_dirty: bool,
     pub redraw: bool,
     pub repaint_at: Option<Instant>,
+    /// Something of the shell's is on its way and looks different in the next frame.
+    pub moving: bool,
     pub frame_clock: tarot_core::frame::FrameClock,
     pub frame_callback_at: Option<Instant>,
     pub frame_callback_timer_pending: bool,
@@ -176,7 +181,7 @@ impl Compositor {
         process.is_live().ok()?.then(|| (process.clone(), lease))
     }
 
-    pub fn new(event_loop: &mut EventLoop<CalloopData>, display: Display<Self>) -> Self {
+    pub fn new(event_loop: &mut EventLoop<'static, CalloopData>, display: Display<Self>) -> Self {
         let start_time = std::time::Instant::now();
 
         let dh = display.handle();
@@ -259,6 +264,7 @@ impl Compositor {
             space,
             families: Default::default(),
             loop_signal,
+            loop_handle: event_loop.handle(),
             socket_name,
 
             compositor_state,
@@ -324,6 +330,7 @@ impl Compositor {
             ui_dirty: true,
             redraw: true,
             repaint_at: None,
+            moving: false,
             frame_clock: Default::default(),
             frame_callback_at: None,
             frame_callback_timer_pending: false,
@@ -658,7 +665,8 @@ impl Compositor {
             self.presentation = frame;
             self.ui_dirty = true;
         }
-        if moving || self.shell.menu_visual().moving {
+        self.moving = moving || self.shell.menu_visual().moving;
+        if self.moving {
             let deadline = Instant::now() + std::time::Duration::from_millis(16);
             self.repaint_at = Some(self.repaint_at.map_or(deadline, |old| old.min(deadline)));
         }

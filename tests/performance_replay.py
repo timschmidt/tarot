@@ -99,10 +99,13 @@ def nested(output, result, seconds):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--seconds', type=int, default=60, help='How long to measure each state at rest')
+    parser.add_argument('--seconds', type=int, help='How long to measure each state at rest: '
+                        '120, or 60 on a phone, which would lock itself')
     parser.add_argument('--late-percent', type=float, help='Fail when more frames than this are late')
     parser.add_argument('--control', type=Path, help='A phone session that is already running')
     args = parser.parse_args()
+    # The service looks at the modem once a minute. A window of one minute has that in it once or twice.
+    args.seconds = args.seconds or (60 if args.control else 120)
     output = args.output.resolve()
     output.mkdir(mode=0o700, parents=True)
     result = {}

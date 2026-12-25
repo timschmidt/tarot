@@ -2,22 +2,24 @@
 // Copyright (c) 2017 Victor Berger and Victoria Brekenfeld.
 // See third-party/Smithay-MIT.txt for the license.
 
-use crate::{Compositor, grabs::resize_grab, state::ClientState};
+use crate::{CalloopData, Compositor, grabs::resize_grab, state::ClientState};
 use smithay::{
     backend::allocator::dmabuf::Dmabuf,
     backend::renderer::utils::{on_commit_buffer_handler, with_renderer_surface_state},
     delegate_compositor, delegate_dmabuf, delegate_shm,
+    reexports::calloop::Interest,
     reexports::wayland_server::{
-        Client,
+        Client, Resource,
         protocol::{wl_buffer, wl_surface::WlSurface},
     },
     wayland::{
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, get_parent,
-            is_sync_subsurface,
+            BufferAssignment, CompositorClientState, CompositorHandler, CompositorState,
+            SurfaceAttributes, add_blocker, add_pre_commit_hook, get_parent, is_sync_subsurface,
+            with_states,
         },
-        dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
+        dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier, get_dmabuf},
         shm::{ShmHandler, ShmState},
     },
 };
@@ -31,6 +33,10 @@ impl CompositorHandler for Compositor {
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
         &client.get_data::<ClientState>().unwrap().compositor_state
+    }
+
+    fn new_surface(&mut self, surface: &WlSurface) {
+        add_pre_commit_hook::<Self, _>(surface, |state, _, surface| state.await_picture(surface));
     }
 
     fn commit(&mut self, surface: &WlSurface) {
@@ -82,6 +88,42 @@ impl CompositorHandler for Compositor {
 
         xdg_shell::handle_commit(&mut self.popups, &self.space, surface, unmapped_toplevel);
         resize_grab::handle_commit(&mut self.space, surface);
+    }
+}
+
+impl Compositor {
+    /// Holds a commit back until the graphics chip has finished its picture. Drawing with an
+    /// unfinished one would make the shell wait for it, and with it everything on the screen.
+    fn await_picture(&mut self, surface: &WlSurface) {
+        let picture = with_states(surface, |states| {
+            let mut attributes = states.cached_state.get::<SurfaceAttributes>();
+            match &attributes.pending().buffer {
+                Some(BufferAssignment::NewBuffer(buffer)) => get_dmabuf(buffer).ok().cloned(),
+                _ => None,
+            }
+        });
+        let Some(client) = surface.client() else {
+            return;
+        };
+        // Most often the picture is ready already, and there is nothing to wait for.
+        let Some(Ok((blocker, ready))) = picture.map(|p| p.generate_blocker(Interest::READ)) else {
+            return;
+        };
+        let waiting = self
+            .loop_handle
+            .insert_source(ready, move |_, _, data: &mut CalloopData| {
+                let display = data.display_handle.clone();
+                if let Some(owner) = client.get_data::<ClientState>() {
+                    owner
+                        .compositor_state
+                        .blocker_cleared(&mut data.state, &display);
+                }
+                Ok(())
+            });
+        match waiting {
+            Ok(_) => add_blocker(surface, blocker),
+            Err(error) => tracing::warn!(%error, "could not wait for an application's picture"),
+        }
     }
 }
 

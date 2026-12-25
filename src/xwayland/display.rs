@@ -266,7 +266,12 @@ mod tests {
         assert!(!first.in_use());
         drop(first);
         assert!(!socket.exists() && !tmp.path().join(".X0-lock").exists());
-        assert_eq!(Display::claim(tmp.path()).unwrap().name(), ":0");
+        // A program that another test starts just now holds copies of our sockets until it runs.
+        let free = (0..500).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            Display::claim(tmp.path()).unwrap().name() == ":0"
+        });
+        assert!(free, "the number is not given back");
     }
 
     #[test]
@@ -276,6 +281,10 @@ mod tests {
         // Left by a crashed session: nobody listens and the process is gone.
         let socket = tmp.path().join(".X11-unix/X0");
         drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+        // As above, a program just being started can hold a copy for a moment.
+        while UnixStream::connect(&socket).is_ok() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         fs::write(tmp.path().join(".X0-lock"), format!("{:>10}\n", i32::MAX)).unwrap();
         // A server without a lock file, and a lock of a living process.
         let live = std::os::unix::net::UnixListener::bind(tmp.path().join(".X11-unix/X1")).unwrap();

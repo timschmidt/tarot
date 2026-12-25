@@ -8,7 +8,7 @@ October 28 design update: the owner supplied the original [Tarot design packet](
 
 ## Where the plan stands
 
-December 25, 2026, at package revision 111. "Built" means that the code is there and its tests
+December 25, 2026, at package revision 114. "Built" means that the code is there and its tests
 pass on a computer; "on a phone" names the phone it was tried on. No milestone is declared
 complete, because each still has a gate that needs a person, a carrier or other hardware.
 
@@ -31,6 +31,9 @@ What is left needs one of these:
 - **The USB cable out:** the kernel does not suspend while it is attached, so no suspend test
   can be started and watched over it.
 - **Other hardware:** the PinePhone Pro switched on and in reach, an Fx0, a Pre3.
+- **The Jelly Star's port:** moving cards miss 8–21% of the refreshes and the target below is 1%.
+  Higher clocks bring that to 5–7% ([measurements](JELLY_STAR.md#moving-cards)). The rebuilt sound
+  module and the correction of the telephony service also belong there.
 - **A decision by the owner:** what the lock screen offers for emergency calls, a key for
   signing releases, and publishing, which also starts the checks on GitHub.
 

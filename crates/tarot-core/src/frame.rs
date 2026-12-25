@@ -23,9 +23,12 @@ impl FrameClock {
     }
 
     /// None permits callbacks now; Some supplies the next allowed monotonic time.
+    ///
+    /// A panel's refreshes are not exactly even. One that comes a little early counts as well:
+    /// made to wait for a timer, an application would miss a frame every now and then.
     pub fn request(&mut self, now: Duration) -> Option<Duration> {
         if let Some(last) = self.last
-            && now < last + self.interval
+            && now + self.interval / 8 < last + self.interval
         {
             return Some(last + self.interval);
         }
@@ -50,6 +53,16 @@ mod tests {
         }
         assert_eq!(clock.request(Duration::from_millis(17)), None);
         assert!(clock.request(Duration::from_millis(17)).is_some());
+    }
+
+    #[test]
+    fn uneven_refreshes_all_permit_callbacks() {
+        let mut clock = FrameClock::from_refresh_millihz(60_000);
+        for refresh in 0..600u64 {
+            let uneven = [0, 400, 100, 900, 300][refresh as usize % 5];
+            let now = Duration::from_micros(refresh * 16_667 + uneven);
+            assert_eq!(clock.request(now), None, "{refresh}");
+        }
     }
 
     #[test]

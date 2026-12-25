@@ -148,6 +148,7 @@ impl Device {
     fn draw(&mut self, state: &mut Compositor) -> Result<()> {
         let started = std::time::Instant::now();
         self.requested = false;
+        state.moving = false;
         let size = self
             .output
             .current_mode()
@@ -193,6 +194,9 @@ impl Device {
             self.surface
                 .queue_buffer(Some(result.sync), Some(damage.clone()), ())?;
             self.pending = true;
+            // The next frame of a movement belongs to the next refresh. The timer alone is a
+            // little slower than the panel, so that every few frames one would come too late.
+            self.requested |= state.moving;
             self.queued_lock_generation = state.lock_generation();
             self.queued_lock_surface = state.active_lock_surface().is_some();
             self.queued_recovery = state.recovery_visible();
