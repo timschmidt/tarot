@@ -101,5 +101,13 @@ delegate_data_device!(Compositor);
 // Wl Output & Xdg Output
 //
 
-impl OutputHandler for Compositor {}
+impl OutputHandler for Compositor {
+    fn output_bound(
+        &mut self,
+        _: smithay::output::Output,
+        output: smithay::reexports::wayland_server::protocol::wl_output::WlOutput,
+    ) {
+        self.x11_output_bound(&output);
+    }
+}
 delegate_output!(Compositor);

@@ -18,12 +18,15 @@ use std::{
 };
 use tarot_core::Application;
 
+use crate::xwayland::names::{Entry, WindowNames};
+
 #[derive(Clone, Copy)]
 pub enum ChildTag {
     Application(u64),
     Android(tarot_core::android::Session),
     AndroidRemoval,
     InputMethod(u64),
+    Xwayland(u64),
     Locker(u64),
 }
 
@@ -71,7 +74,7 @@ pub fn activation_environment(
     let socket = socket
         .to_str()
         .context("Wayland socket name is not UTF-8")?;
-    Ok(std::collections::HashMap::from([
+    let mut variables = std::collections::HashMap::from([
         ("WAYLAND_DISPLAY", socket),
         ("DISPLAY", ""),
         ("XDG_CURRENT_DESKTOP", "Tarot"),
@@ -79,7 +82,9 @@ pub fn activation_environment(
         ("XDG_SESSION_TYPE", "wayland"),
         ("GDK_BACKEND", "wayland"),
         ("QT_QPA_PLATFORM", "wayland"),
-    ]))
+    ]);
+    crate::xwayland::add_environment(&mut variables);
+    Ok(variables)
 }
 
 pub fn init(
@@ -92,6 +97,7 @@ pub fn init(
     };
     let registry = Registry::from_environment();
     state.shell.applications = registry.applications.clone();
+    state.xwayland.names = registry.window_names.clone();
     let registry = std::rc::Rc::new(std::cell::RefCell::new(registry));
     state.shell.launcher.settings = state
         .preferences
@@ -136,6 +142,7 @@ pub fn init(
                 }
             }
             AppEvent::Launch { id, generation } => {
+                crate::xwayland::offer(&mut data.state);
                 let launched = registry.borrow().launch(&id, &data.state.socket_name);
                 match launched {
                     Ok(child) => monitor_child(loop_handle.clone(), child, ChildTag::Application(generation), sender.clone()),
@@ -150,6 +157,7 @@ pub fn init(
                 // Installed desktop entries changed (for example an Android
                 // app added by Waydroid): new launches use the new entries.
                 let applications = next.applications.clone();
+                data.state.xwayland.names = next.window_names.clone();
                 *registry.borrow_mut() = *next;
                 data.state.shell.set_applications(applications);
                 data.state.ui_dirty = true;
@@ -183,6 +191,9 @@ pub fn init(
             AppEvent::Exited { tag: ChildTag::Locker(generation), .. } => {crate::lock::exited(&mut data.state,generation);}
             AppEvent::Exited { tag: ChildTag::InputMethod(generation), result } => {
                 crate::input_method_process::exited(&mut data.state, generation, result);
+            }
+            AppEvent::Exited { tag: ChildTag::Xwayland(generation), result } => {
+                crate::xwayland::exited(&mut data.state, generation, result);
             }
             AppEvent::Exited { tag: ChildTag::Application(generation), result } => {
                 match result {
@@ -244,8 +255,8 @@ fn run_android(
     }
 }
 
-/// A child of this session: its Wayland display and desktop identity, no
-/// X11 display, no stdin, starting in the home directory.
+/// A child of this session: its displays and desktop identity, no stdin,
+/// starting in the home directory.
 fn session_command(program: &OsStr, wayland_display: &OsStr) -> Command {
     let mut command = Command::new(program);
     command
@@ -255,8 +266,8 @@ fn session_command(program: &OsStr, wayland_display: &OsStr) -> Command {
         .env("XDG_SESSION_TYPE", "wayland")
         .env("XDG_CURRENT_DESKTOP", "Tarot")
         .env("XDG_SESSION_DESKTOP", "tarot")
-        .env_remove("DISPLAY")
         .stdin(std::process::Stdio::null());
+    crate::xwayland::set_environment(&mut command);
     if let Some(home) = std::env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
@@ -341,6 +352,7 @@ pub struct LaunchSpec {
 #[derive(Default)]
 pub struct Registry {
     pub applications: Vec<Application>,
+    pub window_names: WindowNames,
     specs: BTreeMap<String, std::result::Result<LaunchSpec, String>>,
 }
 
@@ -360,6 +372,7 @@ impl Registry {
     ) -> Self {
         let mut registry = Self::default();
         let mut seen = HashSet::new();
+        let mut classes = BTreeMap::new();
         for root in paths {
             let mut files = Vec::new();
             walk(&root, 0, &mut files);
@@ -421,12 +434,26 @@ impl Registry {
                         .collect(),
                     unavailable: result.as_ref().err().cloned(),
                 });
+                if let Some(class) = entry.startup_wm_class() {
+                    classes.insert(id.clone(), class.to_owned());
+                }
                 registry.specs.insert(id, result);
             }
         }
         registry
             .applications
             .sort_by_cached_key(|app| (app.name.to_lowercase(), app.id.clone()));
+        registry.window_names = WindowNames::new(registry.specs.iter().map(|(id, spec)| {
+            Entry {
+                id,
+                window_class: classes.get(id).map(String::as_str),
+                program: spec
+                    .as_ref()
+                    .ok()
+                    .and_then(|spec| spec.argv.first())
+                    .map(String::as_str),
+            }
+        }));
         registry
     }
 
