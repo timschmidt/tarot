@@ -269,29 +269,42 @@ fn people_of(folder: &Path, file: &str) -> Vec<Contact> {
     people
 }
 
+/// Where Tarot's apps keep what they have, such as `tarot-contacts`.
+pub fn data_folder() -> PathBuf {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| home.join(".local/share"))
+}
+
+/// The files of an address book, each with what tells whether it changed.
+pub fn files(folder: &Path) -> impl Iterator<Item = (String, fs::Metadata)> {
+    let folder = folder.to_owned();
+    let entries = fs::read_dir(&folder).into_iter().flatten().flatten();
+    entries.take(20_000).filter_map(move |entry| {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let about = fs::metadata(folder.join(&name)).ok()?;
+        let good = about.is_file() && about.len() < 2 << 20;
+        (good && name.to_lowercase().ends_with(".vcf")).then_some((name, about))
+    })
+}
+
+/// Everyone in an address book, one file at a time.
+pub fn everyone(folder: &Path) -> impl Iterator<Item = Contact> {
+    files(folder).flat_map(move |(file, _)| people_of(folder, &file))
+}
+
 impl Book {
     /// The user's address book, as Tarot's Contacts app keeps it.
     pub fn load() -> Self {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        let data = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .unwrap_or_else(|| home.join(".local/share"));
-        Self::at(data.join("tarot-contacts/cards"))
+        Self::at(data_folder().join("tarot-contacts/cards"))
     }
 
     pub fn at(folder: PathBuf) -> Self {
-        let mut people = Vec::new();
-        let files = fs::read_dir(&folder).into_iter().flatten().flatten();
-        for entry in files.take(20_000) {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let small = entry.metadata().is_ok_and(|about| about.len() < 2 << 20);
-            if name.to_lowercase().ends_with(".vcf") && small {
-                people.extend(people_of(&folder, &name));
-            }
-        }
+        let mut people: Vec<Contact> = everyone(&folder).collect();
         people.sort_by_key(|person: &Contact| person.name.to_lowercase());
         Self { folder, people }
     }

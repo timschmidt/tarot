@@ -30,7 +30,7 @@ pub struct Thread {
 }
 
 impl Thread {
-    fn sms(peer: String) -> Self {
+    pub fn sms(peer: String) -> Self {
         Self {
             service: "sms".into(),
             account: String::new(),
@@ -135,8 +135,9 @@ pub struct Messages {
 }
 
 impl Messages {
-    /// Open with one conversation, and a message ready to send in it.
-    pub fn new(ctx: &egui::Context, number: Option<String>, body: Option<String>) -> Self {
+    /// Open with one conversation, and a message ready to send in it. A message
+    /// without a conversation asks whom it is for.
+    pub fn new(ctx: &egui::Context, open: Option<Thread>, body: Option<String>) -> Self {
         let store = Store::data("messages");
         let mut journal = Journal::messages();
         journal.changed();
@@ -146,13 +147,11 @@ impl Messages {
             book: Book::load(),
             read: store.load(READ),
             store,
-            page: number.map_or(Page::List, |peer| {
-                Page::Thread(Thread {
-                    service: "sms".into(),
-                    account: String::new(),
-                    peer,
-                })
-            }),
+            page: match (open, &body) {
+                (Some(thread), _) => Page::Thread(thread),
+                (None, Some(_)) => Page::New(String::new()),
+                (None, None) => Page::List,
+            },
             draft: body.unwrap_or_default(),
             line: Connection::open(ctx),
             sending: None,

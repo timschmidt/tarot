@@ -43,6 +43,8 @@ pub enum AppEvent {
     },
     Launch {
         id: String,
+        /// What to open, after the arguments of its desktop entry.
+        arguments: Vec<String>,
         generation: u64,
     },
     /// Run `waydroid session start|stop` for Keep Android ready.
@@ -135,8 +137,8 @@ pub fn init(
                     }
                 }
             }
-            AppEvent::Launch { id, generation } => {
-                let launched = registry.borrow().launch(&id, &data.state.socket_name);
+            AppEvent::Launch { id, arguments, generation } => {
+                let launched = registry.borrow().launch(&id, &arguments, &data.state.socket_name);
                 match launched {
                     Ok(child) => monitor_child(loop_handle.clone(), child, ChildTag::Application(generation), sender.clone()),
                     Err(error) => launch_failed(&mut data.state, generation, format!("{error:#}")),
@@ -430,7 +432,7 @@ impl Registry {
         registry
     }
 
-    pub fn launch(&self, id: &str, wayland_display: &OsStr) -> Result<Child> {
+    pub fn launch(&self, id: &str, arguments: &[String], wayland_display: &OsStr) -> Result<Child> {
         let spec = self
             .specs
             .get(id)
@@ -439,7 +441,7 @@ impl Registry {
             .map_err(|reason| anyhow!(reason.clone()))?;
         let (program, args) = spec.argv.split_first().context("empty launch command")?;
         let mut command = session_command(OsStr::new(program), wayland_display);
-        command.args(args);
+        command.args(args).args(arguments);
         if let Some(directory) = &spec.directory {
             command.current_dir(directory);
         }

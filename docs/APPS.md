@@ -9,8 +9,8 @@ commands at the foot, rows, tabs and fields. All of them are one program,
 | App | What it does | What it needs from the phone |
 | --- | --- | --- |
 | Phone | Keypad, recent calls, contacts, the call screen with speaker, mute and tones, the SIM card's PIN and PUK; opens `tel:` links | ModemManager's voice interface; CallAudio for speaker and microphone |
-| Messages | Texts and chats in one list of conversations; chat accounts; opens `sms:` links, with `?body=` | ModemManager's messaging interface; `tarot-purple` for chat |
-| Contacts | The address book as vCard files; takes in `.vcf` files without doubling people, and saves everyone to one | Nothing |
+| Messages | Texts and chats in one list of conversations; chat accounts; opens `sms:` links, with `?body=`; `--conversation SERVICE ACCOUNT PEER` opens that conversation | ModemManager's messaging interface; `tarot-purple` for chat |
+| Contacts | The address book as vCard files; takes in `.vcf` files without doubling people, and saves everyone to one; `--new TEXT` begins a card with that name or number | Nothing |
 | Camera | Finder, photos with the right way up written in, video, front and rear, flash | A camera service on a socket; the Jelly Star's is in its port |
 | Music | Library of `~/Music` by artist and album, queue, shuffle and repeat; MPRIS | ffmpeg; PulseAudio or PipeWire |
 | Podcasts | Search, follow, download to `~/Podcasts`, play with resume; MPRIS | Internet; ffmpeg; PulseAudio or PipeWire |

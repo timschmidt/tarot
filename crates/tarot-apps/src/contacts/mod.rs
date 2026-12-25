@@ -49,9 +49,24 @@ fn told(done: Imported) -> String {
     }
 }
 
+/// A new card, with what is known of it: a number, or else a name.
+fn begun(text: &str) -> Contact {
+    let number = dialable(text).unwrap_or_default();
+    Contact {
+        name: if number.is_empty() {
+            text.trim().to_owned()
+        } else {
+            String::new()
+        },
+        numbers: vec![(number, "Mobile".into())],
+        ..Contact::default()
+    }
+}
+
 impl Contacts {
-    /// `open` may name a file of cards to take in.
-    pub fn new(open: Option<String>) -> Self {
+    /// `open` may name a file of cards to take in; `start` is a name or a number to
+    /// begin a new card with.
+    pub fn new(open: Option<String>, start: Option<String>) -> Self {
         let mut book = Book::load();
         let news = open.map(|path| {
             // Old phones write their own encodings; only names suffer then.
@@ -65,7 +80,7 @@ impl Contacts {
         });
         Self {
             book,
-            page: Page::List,
+            page: start.map_or(Page::List, |text| Page::Edit(begun(&text))),
             search: String::new(),
             removing: None,
             news,
@@ -259,7 +274,7 @@ impl Contacts {
                 let numbers_ok = person
                     .numbers
                     .iter()
-                    .all(|(number, _)| dialable(number).is_some());
+                    .all(|(number, _)| number.trim().is_empty() || dialable(number).is_some());
                 let ready = !person.name.trim().is_empty() && numbers_ok;
                 if !numbers_ok {
                     ui.label(
@@ -271,6 +286,9 @@ impl Contacts {
                     if kit::button(ui, "Save", Tone::Go).clicked() {
                         person.name = person.name.trim().to_owned();
                         person.emails.retain(|email| !email.trim().is_empty());
+                        person
+                            .numbers
+                            .retain(|(number, _)| !number.trim().is_empty());
                         done = Some(person.clone());
                     }
                 });
@@ -327,10 +345,7 @@ impl App for Contacts {
                         .enabled(!self.book.people.is_empty()),
                 ];
                 match kit::footer(ctx, &commands) {
-                    Some(0) => Page::Edit(Contact {
-                        numbers: vec![(String::new(), "Mobile".into())],
-                        ..Contact::default()
-                    }),
+                    Some(0) => Page::Edit(begun("")),
                     Some(_) => {
                         kit::notice(ctx, self.export());
                         Page::List

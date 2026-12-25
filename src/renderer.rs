@@ -154,6 +154,7 @@ impl ShellRenderer {
             .entry(egui::ViewportId::ROOT)
             .or_default()
             .native_pixels_per_point = Some(scale.factor() as f32);
+        let predicted = Duration::from_secs_f32(input.predicted_dt);
         let mut commands = Vec::new();
         let output = self.context.run(input, |ctx| {
             // Only retain the final pass. Effects are applied after Context::run.
@@ -164,6 +165,12 @@ impl ShellRenderer {
             .viewport_output
             .get(&egui::ViewportId::ROOT)
             .map(|view| view.repaint_delay)
+            // egui asks a frame early. The timer is exact: woken early, a blinking caret would
+            // be drawn again and again until its time comes.
+            .map(|delay| match delay {
+                Duration::ZERO => delay,
+                _ => delay.saturating_add(predicted),
+            })
             .unwrap_or(Duration::MAX);
         let primitives = self
             .context

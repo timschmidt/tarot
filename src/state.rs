@@ -92,6 +92,7 @@ pub struct Compositor {
     pub notifications: Option<crate::notifications::Server>,
     pub preferences: Option<crate::preferences::Server>,
     pub icons: Option<crate::icons::Server>,
+    pub people: Option<crate::people::Server>,
     pub system_services: Option<crate::power::Server>,
     pub network: Option<crate::network::Server>,
     pub bluetooth: Option<crate::bluetooth::Server>,
@@ -284,6 +285,7 @@ impl Compositor {
             notifications: None,
             preferences: None,
             icons: None,
+            people: None,
             system_services: None,
             network: None,
             bluetooth: None,
@@ -999,16 +1001,8 @@ impl Compositor {
                         toplevel.send_close();
                     }
                 }
-                Effect::Launch(id) => {
-                    if let Some(sender) = &self.app_events
-                        && let Some(feedback) = &self.shell.launch_feedback
-                    {
-                        let _ = sender.send(crate::apps::AppEvent::Launch {
-                            id,
-                            generation: feedback.generation,
-                        });
-                    }
-                }
+                Effect::Launch(id) => self.launch(id, Vec::new()),
+                Effect::LaunchWith { id, arguments } => self.launch(id, arguments),
                 Effect::Favorites(favorites) => {
                     if let Some(server) = &self.preferences {
                         server.handle.favorites(favorites);
@@ -1024,6 +1018,18 @@ impl Compositor {
             }
         }
         self.refresh_keyboard();
+    }
+
+    fn launch(&self, id: String, arguments: Vec<String>) {
+        if let Some(sender) = &self.app_events
+            && let Some(feedback) = &self.shell.launch_feedback
+        {
+            let _ = sender.send(crate::apps::AppEvent::Launch {
+                id,
+                arguments,
+                generation: feedback.generation,
+            });
+        }
     }
 
     /// Back for an app with a documented integration: Waydroid's and Lepton's

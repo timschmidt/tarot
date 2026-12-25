@@ -31,6 +31,7 @@ mod metrics;
 mod network;
 mod notifications;
 mod output;
+mod people;
 mod pixel_element;
 mod popups;
 mod power;
@@ -374,6 +375,7 @@ fn main() -> Result<()> {
         apps::android::init(&mut data.state);
     }
     icons::start(event_loop.handle(), &mut data.state)?;
+    people::start(event_loop.handle(), &mut data.state)?;
     clock::start(event_loop.handle(), &mut data.state)?;
     data.state.protection.verify_blank = options.verify_lock_blank;
     data.state.protection.verify_surface_rgba = options.verify_lock_surface_rgba;
@@ -577,8 +579,10 @@ fn main() -> Result<()> {
     }
 
     let handle = event_loop.handle();
+    let mut repaint_timer = None;
     let run_result = event_loop.run(None, &mut data, |data| {
         data.state.sync_app_menu();
+        data.state.sync_people();
         data.state.hardware_tick();
         data.state.idle_tick();
         // The panel may have just gone off or on, which the lights follow.
@@ -601,16 +605,24 @@ fn main() -> Result<()> {
                 data.state.loop_signal.stop();
             }
         }
-        if let Some(deadline) = data.state.repaint_at.take() {
+        // One timer for the next repaint: each repaint asks for the one after it, so a second
+        // timer would never end.
+        if let Some(deadline) = data.state.repaint_at.take()
+            && !repaint_timer.is_some_and(|(at, _)| at > Instant::now() && at <= deadline)
+        {
+            if let Some((_, token)) = repaint_timer.take() {
+                handle.remove(token);
+            }
             let delay = deadline
                 .saturating_duration_since(Instant::now())
                 .max(Duration::from_millis(1));
-            if let Err(error) = handle.insert_source(Timer::from_duration(delay), |_, _, data| {
+            match handle.insert_source(Timer::from_duration(delay), |_, _, data| {
                 data.state.redraw = true;
                 data.state.ui_dirty = true;
                 TimeoutAction::Drop
             }) {
-                tracing::warn!(%error, "could not schedule shell repaint");
+                Ok(token) => repaint_timer = Some((deadline, token)),
+                Err(error) => tracing::warn!(%error, "could not schedule shell repaint"),
             }
         }
         if let Some(deadline) = data.state.frame_callback_at.take()

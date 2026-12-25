@@ -1,4 +1,6 @@
 //! The packet's local-first search sheet. Providers run only after selection.
+mod people;
+
 use crate::{favorite_drag, launcher, theme};
 use egui::{Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, Vec2};
 use tarot_core::{
@@ -293,6 +295,14 @@ pub(crate) fn show(
                 }
                 y += rows as f32 * height + 8.0;
             }
+            let mut column = people::Column {
+                origin,
+                y,
+                layout,
+                compact,
+            };
+            people::found(ui, model, &mut column, commands);
+            y = column.y;
             if !settings.is_empty() {
                 if !compact || y > 0.0 {
                     header(ui, origin, y, "SETTINGS", layout.width);
@@ -354,26 +364,9 @@ pub(crate) fn show(
                 }
                 y += 8.0;
             }
-            if search::website(&model.launcher_query).is_some() {
-                if !compact || y > 0.0 {
-                    header(ui, origin, y, "ACTIONS", layout.width);
-                    y += 25.0;
-                }
-                let height = if compact { 56.0 } else { 64.0 };
-                row(
-                    ui,
-                    model,
-                    Target::OpenWebsite,
-                    Rect::from_min_size(
-                        origin + Vec2::new(0.0, y),
-                        Vec2::new(layout.width, height),
-                    ),
-                    "Open website",
-                    "Use the default browser",
-                    commands,
-                );
-                y += height + 8.0;
-            }
+            column.y = y;
+            people::actions(ui, model, &mut column, commands);
+            y = column.y;
             if !words.is_empty() {
                 if !compact || y > 0.0 {
                     header(ui, origin, y, "SEARCH USING", layout.width);
@@ -471,23 +464,22 @@ fn row(
     let painter = ui
         .painter()
         .with_clip_rect(rect.shrink2(Vec2::new(14.0, 0.0)));
-    painter.text(
-        rect.min + Vec2::new(18.0, 18.0),
-        Align2::LEFT_CENTER,
-        title,
-        FontId::proportional(20.0),
-        TEXT,
-    );
-    let mut job = egui::text::LayoutJob::simple(
-        detail.into(),
-        FontId::proportional(14.0),
-        SECONDARY,
-        rect.width() - 36.0,
-    );
-    job.wrap.max_rows = 1;
-    job.wrap.overflow_character = Some('…');
-    let galley = painter.layout_job(job);
-    painter.galley(rect.min + Vec2::new(18.0, 34.0), galley, SECONDARY);
+    let line = |text: &str, size: f32, color: Color32| {
+        let mut job = egui::text::LayoutJob::simple(
+            text.into(),
+            FontId::proportional(size),
+            color,
+            rect.width() - 36.0,
+        );
+        job.wrap.max_rows = 1;
+        job.wrap.overflow_character = Some('…');
+        painter.layout_job(job)
+    };
+    let title = line(title, 20.0, TEXT);
+    let above = title.size().y / 2.0;
+    painter.galley(rect.min + Vec2::new(18.0, 18.0 - above), title, TEXT);
+    let detail = line(detail, 14.0, SECONDARY);
+    painter.galley(rect.min + Vec2::new(18.0, 34.0), detail, SECONDARY);
     if response.clicked() {
         choose(commands, model, target);
     }
