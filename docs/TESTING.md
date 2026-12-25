@@ -36,11 +36,14 @@ Replays that take `--xvfb` start their own X server. Run the others through
 
 - `device_geometry_replay.py`: the locker in every orientation and the shell's
   views at each supported phone's panel size and scale.
+- `accessibility_replay.py`: the session used through AT-SPI alone, and what a locked
+  one keeps to itself; see [Accessibility](ACCESSIBILITY.md). It needs `at-spi2-core`,
+  its Python bindings and `gcc`.
 - `swipe_replay.py`: [gesture typing](GESTURE_TYPING.md) into a real client.
 - `client_churn_replay.py`: the compositor's memory and descriptors stay level
   while 160 windows, each with a keyboard, come and go.
 
-These three can check another build. For a live session under AddressSanitizer:
+These can check another build. For a live session under AddressSanitizer:
 
 ```sh
 CARGO_TARGET_DIR=target/asan RUSTFLAGS=-Zsanitizer=address \
