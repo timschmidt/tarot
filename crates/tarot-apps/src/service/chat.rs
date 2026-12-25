@@ -170,6 +170,8 @@ fn run_helper(shared: &Mutex<Shared>, desk: &Desk) -> Result<()> {
                     at: jiff::Timestamp::now(),
                     outgoing: false,
                     failed: false,
+                    id: String::new(),
+                    sending: false,
                 })?;
                 desk.chat(&from, &network(&protocol), &words);
             }

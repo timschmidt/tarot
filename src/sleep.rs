@@ -427,9 +427,11 @@ impl Compositor {
                 .policy
                 .as_ref()
                 .is_some_and(|policy| policy.phase == tarot_core::idle::Phase::Off)
-            && self.idle.off_presentation.as_ref().is_some_and(|proof| {
-                Some(proof.generation) == self.lock_generation()
-            })
+            && self
+                .idle
+                .off_presentation
+                .as_ref()
+                .is_some_and(|proof| Some(proof.generation) == self.lock_generation())
     }
     /// Resumed with the panel kept dark: unlock waits for the next protected
     /// frame, but the system may sleep again meanwhile.

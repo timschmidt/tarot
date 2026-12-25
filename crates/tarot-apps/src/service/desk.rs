@@ -3,7 +3,7 @@ use crate::tel::{contacts::Book, readable};
 use anyhow::Result;
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex, mpsc::Receiver},
+    sync::{Arc, Mutex},
 };
 use zbus::{
     blocking::{Connection, MessageIterator, Proxy},
@@ -223,26 +223,26 @@ impl Desk {
         }
     }
 
-    /// Touched notification buttons: the notification and the button's key.
-    pub fn actions(&self) -> Result<Receiver<(u32, String)>> {
+    /// Touched notification buttons: `tell` gets the notification and the button's
+    /// key, for as long as it says true.
+    pub fn actions(&self, tell: impl Fn(u32, String) -> bool + Send + 'static) -> Result<()> {
         let rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .interface("org.freedesktop.Notifications")?
             .member("ActionInvoked")?
             .build();
         let messages = MessageIterator::for_match_rule(rule, &self.bus, Some(16))?;
-        let (sender, receiver) = std::sync::mpsc::channel();
         let own = self.own.clone();
         std::thread::spawn(move || {
             for message in messages.flatten() {
                 if let Ok((id, key)) = message.body().deserialize::<(u32, String)>()
                     && own.lock().unwrap().contains(&id)
-                    && sender.send((id, key)).is_err()
+                    && !tell(id, key)
                 {
                     break;
                 }
             }
         });
-        Ok(receiver)
+        Ok(())
     }
 }

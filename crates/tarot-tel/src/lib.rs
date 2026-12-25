@@ -33,6 +33,34 @@ pub fn same_number(a: &str, b: &str) -> bool {
     !a.is_empty() && a == b
 }
 
+/// How many texts the network makes of this one. Text in the phone network's own
+/// alphabet has room for 160 characters, any other for 70; parts of a longer one lose
+/// a little to their numbering.
+pub fn text_parts(text: &str) -> usize {
+    const PLAIN: &str = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡\
+        ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+    // These take two places.
+    const WIDE: &str = "^{}\\[~]|€\u{c}";
+    let places = text.chars().try_fold(0, |sum, character| {
+        if PLAIN.contains(character) {
+            Some(sum + 1)
+        } else if WIDE.contains(character) {
+            Some(sum + 2)
+        } else {
+            None
+        }
+    });
+    let (length, whole, part) = match places {
+        Some(length) => (length, 160, 153),
+        None => (text.encode_utf16().count(), 70, 67),
+    };
+    if length <= whole {
+        1
+    } else {
+        length.div_ceil(part)
+    }
+}
+
 /// A number written for reading: groups, not one long row of digits.
 pub fn readable(number: &str) -> String {
     let Some(digits) = dialable(number) else {
@@ -64,5 +92,16 @@ mod tests {
         assert_eq!(readable("+15550109999"), "+1 555 010 9999");
         assert_eq!(readable("5550109999"), "(555) 010-9999");
         assert_eq!(readable("112"), "112");
+    }
+
+    #[test]
+    fn long_and_foreign_texts_are_counted_in_parts() {
+        assert_eq!(text_parts(""), 1);
+        assert_eq!(text_parts(&"a".repeat(160)), 1);
+        assert_eq!(text_parts(&"a".repeat(161)), 2);
+        assert_eq!(text_parts(&"€".repeat(81)), 2);
+        assert_eq!(text_parts(&"ж".repeat(70)), 1);
+        assert_eq!(text_parts(&"ж".repeat(71)), 2);
+        assert_eq!(text_parts(&"😀".repeat(36)), 2);
     }
 }

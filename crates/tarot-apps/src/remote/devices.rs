@@ -286,8 +286,14 @@ mod tests {
         );
         assert!(capsule.find(Role::VolumeUp).is_some() && capsule.find(Role::Ok).is_some());
         // Not on the stock remote tables; the light engine reads it itself.
-        let bluetooth = capsule.buttons.iter().find(|button| button.name == "Bluetooth");
-        assert_eq!(bluetooth.map(|button| &button.signal), Signal::coded("NEC", "8", "8b").as_ref());
+        let bluetooth = capsule
+            .buttons
+            .iter()
+            .find(|button| button.name == "Bluetooth");
+        assert_eq!(
+            bluetooth.map(|button| &button.signal),
+            Signal::coded("NEC", "8", "8b").as_ref()
+        );
     }
 
     #[test]

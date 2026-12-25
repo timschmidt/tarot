@@ -695,7 +695,9 @@ fn text_field(
         .vertical_align(egui::Align::Center)
         .margin(egui::Margin::ZERO)
         .password(secret);
-    ui.put(inner, edit)
+    let response = ui.put(inner, edit);
+    named(&response, hint);
+    response
 }
 
 /// What a page without content says, and why.

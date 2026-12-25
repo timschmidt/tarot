@@ -8,9 +8,9 @@ commands at the foot, rows, tabs and fields. All of them are one program,
 
 | App | What it does | What it needs from the phone |
 | --- | --- | --- |
-| Phone | Keypad, recent calls, contacts, the call screen with speaker, mute and tones; opens `tel:` links | ModemManager's voice interface; CallAudio for speaker and microphone |
+| Phone | Keypad, recent calls, contacts, the call screen with speaker, mute and tones, the SIM card's PIN and PUK; opens `tel:` links | ModemManager's voice interface; CallAudio for speaker and microphone |
 | Messages | Texts and chats in one list of conversations; chat accounts; opens `sms:` links, with `?body=` | ModemManager's messaging interface; `tarot-purple` for chat |
-| Contacts | The address book as vCard files; opens `.vcf` files | Nothing |
+| Contacts | The address book as vCard files; takes in `.vcf` files without doubling people, and saves everyone to one | Nothing |
 | Camera | Finder, photos with the right way up written in, video, front and rear, flash | A camera service on a socket; the Jelly Star's is in its port |
 | Music | Library of `~/Music` by artist and album, queue, shuffle and repeat; MPRIS | ffmpeg; PulseAudio or PipeWire |
 | Podcasts | Search, follow, download to `~/Podcasts`, play with resume; MPRIS | Internet; ffmpeg; PulseAudio or PipeWire |
@@ -31,7 +31,19 @@ Nothing else leaves the phone except the downloads and the chat accounts you add
 starts even while the screen is locked. It rings and vibrates through feedbackd
 for calls, pauses music players, notifies with Answer and Decline, and keeps the
 call list and every message in JSON lines under `~/.local/share/tarot-phone` and
-`~/.local/share/tarot-messages`. A text is taken off the SIM once it is kept.
+`~/.local/share/tarot-messages`. A text is taken off the SIM once it is kept; one that
+the SIM will not let go of is still kept and announced only once. Delivery reports are
+not shown as texts: Tarot does not ask for them, because modems and operators differ in
+what they answer.
+
+The service, the lock screen and the apps wait for the modem's signals. They look by
+themselves only during a call, and otherwise every two minutes in case a signal was
+lost, so that a phone at rest is not kept busy.
+
+A message that goes out is written down first and again when the modem answers. If the
+window closes in between, it stays in the conversation as one that may not have been
+sent. **Send again** is under every message that did not go. The writing bar says how
+many texts a long one becomes.
 
 The lock screen answers, declines and ends calls itself, without an unlock, through
 the same modem client (the `tarot-tel` crate). Nothing else of the phone becomes
@@ -76,6 +88,7 @@ container (an x86 host needs qemu-user).
 | --- | --- | --- |
 | Host | `cargo test -p tarot-apps -p tarot-tel` | Decoders, feeds, infrared encodings, vCards, numbers, links, EXIF orientation |
 | Host, nested Tarot | `tests/apps_nested_replay.py` | Phone, Messages and Contacts against a stand-in ModemManager and CallAudio, with the phone service: calls out, in and missed, the speaker, the call list, texts in and out |
+| Host, nested Tarot | `tests/phone_trouble_replay.py` | The SIM's PIN; the modem leaving during a ring; a text stuck on the SIM; a refused text sent again; nothing asked and nothing leaked at rest, with a modem and without |
 | Host, container | `scripts/test-purple.sh` | `tarot-purple` against a stand-in IRC server |
 | Phone | `tests/phone_apps_replay.py` | Music and Podcasts are heard at the sound server, with MPRIS; Remote drives the transmitter; Tags switches the reader on and off |
 | Phone | `tests/phone_chat_replay.py` | A chat account connects, a message in is kept and shown, a word swiped in Messages goes out |

@@ -1,17 +1,26 @@
 //! A thread that talks to the modem for a window, so that slow answers never
-//! hold up drawing. It looks at the calls twice a second while a window is open.
+//! hold up drawing. It looks when the modem says that something changed, and twice a
+//! second during a call.
 use super::{
     audio::CallAudio,
-    modem::{Call, Modem, Status},
+    modem::{Call, Modem, News, Status, in_words},
 };
 use crate::kit::{Tasks, work::Reporter};
 use eframe::egui;
 use std::{
-    sync::mpsc::{Receiver, Sender, channel},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, Sender, channel},
+    },
     time::Duration,
 };
 
 pub enum Wish {
+    /// Nothing but a fresh look.
+    Look,
+    Pin(String),
+    Puk(String, String),
     Dial(String),
     Answer(String),
     HangUp(String),
@@ -33,6 +42,8 @@ pub enum Heard {
     Now(Line),
     Done(Result<(), String>),
     Sent(Result<(), String>),
+    /// Whether the SIM card took a code.
+    Unlocked(Result<(), String>),
 }
 
 pub struct Connection {
@@ -45,7 +56,8 @@ impl Connection {
         let tasks = Tasks::new(ctx);
         let (wishes, wished) = channel();
         let reporter = tasks.reporter();
-        std::thread::spawn(move || run(&reporter, &wished));
+        let tell = wishes.clone();
+        std::thread::spawn(move || run(&reporter, &wished, &tell));
         Self { tasks, wishes }
     }
 
@@ -54,19 +66,39 @@ impl Connection {
     }
 }
 
-fn run(reporter: &Reporter<Heard>, wishes: &Receiver<Wish>) {
-    let mut modem = None;
+/// The modem, and a mark that is set when its bus is gone.
+fn connect(tell: &Sender<Wish>) -> anyhow::Result<(Modem, Arc<AtomicBool>)> {
+    let modem = Modem::connect()?;
+    let gone = Arc::new(AtomicBool::new(false));
+    let (tell, lost) = (tell.clone(), gone.clone());
+    modem.listen(move |news| {
+        if news == News::Closed {
+            lost.store(true, Ordering::Relaxed);
+        }
+        tell.send(Wish::Look).is_ok()
+    })?;
+    Ok((modem, gone))
+}
+
+fn run(reporter: &Reporter<Heard>, wishes: &Receiver<Wish>, tell: &Sender<Wish>) {
+    let mut modem: Option<(Modem, Arc<AtomicBool>)> = None;
     let mut audio = None;
+    // Look at once, for the window's first picture.
+    let mut wait = Duration::ZERO;
     loop {
-        let wish = match wishes.recv_timeout(Duration::from_millis(500)) {
+        if matches!(&modem, Some((_, gone)) if gone.load(Ordering::Relaxed)) {
+            modem = None;
+            audio = None;
+        }
+        let wish = match wishes.recv_timeout(wait) {
             Ok(wish) => Some(wish),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
             Err(_) => return,
         };
         let modem = match &modem {
-            Some(modem) => modem,
-            None => match Modem::connect() {
-                Ok(connected) => modem.insert(connected),
+            Some((modem, _)) => modem,
+            None => match connect(tell) {
+                Ok(connected) => &modem.insert(connected).0,
                 Err(error) => {
                     let status = Status {
                         trouble: Some(format!("{error:#}")),
@@ -76,7 +108,7 @@ fn run(reporter: &Reporter<Heard>, wishes: &Receiver<Wish>) {
                         status,
                         ..Line::default()
                     }));
-                    std::thread::sleep(Duration::from_secs(2));
+                    wait = Duration::from_secs(2);
                     continue;
                 }
             },
@@ -91,9 +123,22 @@ fn run(reporter: &Reporter<Heard>, wishes: &Receiver<Wish>) {
         if live && audio.is_none() {
             audio = CallAudio::find();
         }
-        if let Some(wish) = wish {
-            let failed = |error: anyhow::Error| format!("{error:#}");
+        // Sound's state has no signal that every call service sends.
+        wait = Duration::from_millis(if live { 500 } else { 30_000 });
+        if let Some(wish) = wish.filter(|wish| !matches!(wish, Wish::Look)) {
+            let failed = |error: anyhow::Error| in_words(&error);
             let done = match wish {
+                Wish::Look => Ok(()),
+                Wish::Pin(pin) => {
+                    reporter.send(Heard::Unlocked(modem.send_pin(&pin).map_err(failed)));
+                    wait = Duration::ZERO;
+                    continue;
+                }
+                Wish::Puk(puk, pin) => {
+                    reporter.send(Heard::Unlocked(modem.send_puk(&puk, &pin).map_err(failed)));
+                    wait = Duration::ZERO;
+                    continue;
+                }
                 Wish::Dial(number) => modem.dial(&number).map(drop).map_err(failed),
                 Wish::Answer(call) => modem.answer(&call).map_err(failed),
                 Wish::HangUp(call) => modem.hang_up(&call).map_err(failed),
@@ -114,6 +159,7 @@ fn run(reporter: &Reporter<Heard>, wishes: &Receiver<Wish>) {
                 }
             };
             reporter.send(Heard::Done(done));
+            wait = Duration::from_millis(500);
         }
         let audio_state = audio
             .as_ref()

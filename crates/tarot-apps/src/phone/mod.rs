@@ -1,5 +1,6 @@
 //! Calls: dial, answer, and look back at who called.
 mod call;
+mod unlock;
 
 use crate::{
     kit::{self, App, Glyph, Header, Identity, Row, Tone},
@@ -36,6 +37,7 @@ pub struct Phone {
     /// The person whose numbers are shown.
     person: Option<String>,
     call: call::Screen,
+    unlock: unlock::Form,
     /// Held so that the phone service knows the window is open.
     _name: Option<zbus::blocking::Connection>,
 }
@@ -74,6 +76,7 @@ impl Phone {
             number: number.unwrap_or_default(),
             person: None,
             call: call::Screen::default(),
+            unlock: unlock::Form::default(),
             _name: name,
         }
     }
@@ -274,6 +277,7 @@ impl App for Phone {
             match heard {
                 Heard::Now(line) => self.now = line,
                 Heard::Done(Err(error)) | Heard::Sent(Err(error)) => kit::notice(ctx, error),
+                Heard::Unlocked(result) => self.unlock.answered(ctx, result),
                 _ => {}
             }
         }
@@ -314,7 +318,10 @@ impl App for Phone {
                 });
             });
         match self.tab {
-            Tab::Keypad => self.keypad(ctx),
+            Tab::Keypad => match self.now.status.lock {
+                Some((lock, tries)) => self.unlock.show(ctx, lock, tries, &self.line),
+                None => self.keypad(ctx),
+            },
             Tab::Recent => self.recent(ctx),
             Tab::People => self.people(ctx),
         }

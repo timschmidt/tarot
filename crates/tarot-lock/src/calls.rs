@@ -6,7 +6,7 @@ use std::{
 };
 use tarot_tel::{
     contacts::Book,
-    modem::{CallState, Modem},
+    modem::{CallState, Modem, News},
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -22,24 +22,45 @@ pub struct Shown {
 pub enum Wish {
     Answer(String),
     HangUp(String),
+    /// The modem said something.
+    Look(News),
+}
+
+fn listening(signals: &Sender<Wish>) -> anyhow::Result<Modem> {
+    let modem = Modem::connect()?;
+    let signals = signals.clone();
+    modem.listen(move |news| signals.send(Wish::Look(news)).is_ok())?;
+    Ok(modem)
 }
 
 /// Watch from another thread; `tell` gets each change of the call to show.
 pub fn watch(tell: impl Fn(Option<Shown>) + Send + 'static) -> Sender<Wish> {
     let (wishes, wished): (Sender<Wish>, Receiver<Wish>) = channel();
+    let signals = wishes.clone();
     std::thread::spawn(move || {
         let mut modem = None;
         let mut shown: Option<Shown> = None;
         let mut book: Option<Book> = None;
         loop {
-            let wish = match wished.recv_timeout(Duration::from_secs(1)) {
+            // Signals say when to look. Hours locked are most of a phone's day, so
+            // the look without one is rare.
+            let wait = match (&modem, &shown) {
+                (None, _) => Duration::from_secs(5),
+                (_, Some(_)) => Duration::from_secs(1),
+                (_, None) => Duration::from_secs(120),
+            };
+            let wish = match wished.recv_timeout(wait) {
+                Ok(Wish::Look(News::Closed)) => {
+                    modem = None;
+                    continue;
+                }
                 Ok(wish) => Some(wish),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
                 Err(_) => return,
             };
             let modem = match &modem {
                 Some(modem) => modem,
-                None => match Modem::connect() {
+                None => match listening(&signals) {
                     Ok(connected) => modem.insert(connected),
                     Err(_) => continue,
                 },
@@ -47,7 +68,7 @@ pub fn watch(tell: impl Fn(Option<Shown>) + Send + 'static) -> Sender<Wish> {
             match wish {
                 Some(Wish::Answer(call)) => drop(modem.answer(&call)),
                 Some(Wish::HangUp(call)) => drop(modem.hang_up(&call)),
-                None => {}
+                Some(Wish::Look(_)) | None => {}
             }
             let calls = modem.calls().unwrap_or_default();
             let mut live: Vec<_> = calls.into_iter().filter(|call| call.state.live()).collect();

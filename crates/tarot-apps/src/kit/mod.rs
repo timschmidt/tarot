@@ -8,7 +8,7 @@ pub mod work;
 
 pub use glyph::Glyph;
 pub use pictures::Pictures;
-pub use store::{Store, write_whole};
+pub use store::{Store, user_folder, write_whole};
 pub use widgets::*;
 pub use work::Tasks;
 

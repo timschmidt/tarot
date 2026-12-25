@@ -2,16 +2,16 @@
 //! calls, keeps the call list and the messages, and tells the person about them.
 use crate::tel::{
     journal::{CallEntry, Journal, Message},
-    modem::{Call, CallState, Modem, SERVICE},
+    modem::{Call, CallState, Modem, News},
 };
 use anyhow::Result;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     process::Command,
     sync::mpsc::{Receiver, channel},
     time::{Duration, Instant},
 };
-use zbus::blocking::{Connection, MessageIterator, Proxy};
+use zbus::blocking::{Connection, Proxy};
 
 mod alarms;
 mod chat;
@@ -41,18 +41,24 @@ pub fn run() -> Result<()> {
     outlive_not(&session);
     alarms::start(&session);
     let desk = Desk::new(&session);
-    let actions = desk.actions()?;
+    let (tell, events) = channel();
+    let touched = tell.clone();
+    desk.actions(move |id, action| touched.send(Event::Action(id, action)).is_ok())?;
+    let mut taken = Taken::default();
     loop {
-        match Modem::connect() {
-            Ok(modem) => {
-                if let Err(error) = watch(&modem, &desk, &actions) {
-                    eprintln!("Phone service: {error:#}");
-                }
-            }
+        // One connection serves for as long as the bus does, with a modem or without.
+        let heard = tell.clone();
+        let connected = Modem::connect().and_then(|modem| {
+            modem.listen(move |news| heard.send(Event::Modem(news)).is_ok())?;
+            Ok(modem)
+        });
+        match connected {
+            Ok(modem) => watch(&modem, &desk, &events, &mut taken),
             Err(error) => eprintln!("Phone service: no bus: {error:#}"),
         }
-        // The modem's service may come later, or start again.
         std::thread::sleep(Duration::from_secs(5));
+        // The old connection may have said twice that it is gone.
+        while events.try_recv().is_ok() {}
     }
 }
 
@@ -97,56 +103,90 @@ fn outlive_not(session: &Connection) {
     });
 }
 
-/// Signals from the modem's service, on a thread of their own.
-fn modem_signals(modem: &Modem) -> Result<Receiver<()>> {
-    let rule = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .sender(SERVICE)?
-        .build();
-    let messages = MessageIterator::for_match_rule(rule, modem.bus(), Some(64))?;
-    let (sender, receiver) = channel();
-    std::thread::spawn(move || {
-        for message in messages {
-            if message.is_err() || sender.send(()).is_err() {
-                break;
-            }
-        }
-    });
-    Ok(receiver)
+/// What the service waits for.
+enum Event {
+    Modem(News),
+    /// A touched button of a notification.
+    Action(u32, String),
 }
 
-fn watch(modem: &Modem, desk: &Desk, actions: &Receiver<(u32, String)>) -> Result<()> {
-    let signals = modem_signals(modem)?;
+/// How long to wait for a signal before looking anyway. Signals say that something
+/// changed; the slow look finds what a lost one would hide. During a call its end must
+/// not be missed.
+fn patience(calls: usize) -> Duration {
+    Duration::from_secs(if calls > 0 { 2 } else { 120 })
+}
+
+/// Follow the modem until the bus is gone.
+fn watch(modem: &Modem, desk: &Desk, events: &Receiver<Event>, taken: &mut Taken) {
     let calls = Journal::calls();
     let messages = Journal::messages();
     let mut seen: HashMap<String, Seen> = HashMap::new();
-    let mut last_check = Instant::now() - Duration::from_secs(60);
+    let mut trouble = String::new();
     loop {
-        // Signals say that something changed. A slow look now and then also
-        // finds what a lost signal would hide.
-        let woken = signals.recv_timeout(Duration::from_millis(500));
-        if woken.is_err() && last_check.elapsed() < Duration::from_secs(3) {
-            if let Ok((id, action)) = actions.try_recv() {
-                act(modem, desk, &seen, id, &action);
+        let looked = look(modem, desk, &calls, &messages, taken, &mut seen);
+        let now = looked
+            .err()
+            .map_or(String::new(), |error| format!("{error:#}"));
+        if !now.is_empty() {
+            // The modem is away, and its calls with it. Nothing else would end the
+            // ringing.
+            end_all(&mut seen, desk, &calls);
+        }
+        if now != trouble {
+            eprintln!(
+                "Phone service: {}",
+                if now.is_empty() {
+                    "the modem is back"
+                } else {
+                    &now
+                }
+            );
+            trouble = now;
+        }
+        let mut next = events.recv_timeout(patience(seen.len())).ok();
+        while let Some(event) = next {
+            match event {
+                Event::Action(id, action) => act(modem, desk, &seen, id, &action),
+                Event::Modem(News::Changed) => {}
+                Event::Modem(News::Closed) => {
+                    end_all(&mut seen, desk, &calls);
+                    return;
+                }
             }
-            continue;
-        }
-        while signals.try_recv().is_ok() {}
-        last_check = Instant::now();
-        let status = modem.status();
-        if !status.present {
-            anyhow::bail!("{}", status.trouble.unwrap_or_default());
-        }
-        if status.voice {
-            follow_calls(modem, desk, &calls, &mut seen)?;
-        }
-        if status.messaging {
-            take_messages(modem, desk, &messages)?;
-        }
-        while let Ok((id, action)) = actions.try_recv() {
-            act(modem, desk, &seen, id, &action);
+            // What came together is looked at together.
+            next = events.try_recv().ok();
         }
     }
+}
+
+fn end_all(seen: &mut HashMap<String, Seen>, desk: &Desk, journal: &Journal) {
+    for (_, entry) in seen.drain() {
+        if let Err(error) = close(entry, desk, journal) {
+            eprintln!("Phone service: a call is not in the list: {error:#}");
+        }
+    }
+}
+
+fn look(
+    modem: &Modem,
+    desk: &Desk,
+    calls: &Journal,
+    messages: &Journal,
+    taken: &mut Taken,
+    seen: &mut HashMap<String, Seen>,
+) -> Result<()> {
+    let status = modem.status();
+    if !status.present {
+        anyhow::bail!("{}", status.trouble.unwrap_or_default());
+    }
+    if status.voice {
+        follow_calls(modem, desk, calls, seen)?;
+    }
+    if status.messaging {
+        taken.take(modem, desk, messages)?;
+    }
+    Ok(())
 }
 
 fn follow_calls(
@@ -200,55 +240,101 @@ fn follow_calls(
         .collect();
     for path in over {
         let entry = seen.remove(&path).expect("listed");
-        if let Some(ring) = entry.ringing {
-            desk.stop_ringing(ring);
-        }
-        if let Some(notice) = entry.notice.filter(|notice| *notice > 0) {
-            desk.withdraw(notice);
-        }
-        let missed = entry.call.incoming && entry.answered.is_none();
-        journal.add(&CallEntry {
-            number: entry.call.number.clone(),
-            incoming: entry.call.incoming,
-            missed,
-            at: entry.started,
-            seconds: entry.answered.map_or(0, |at| at.elapsed().as_secs()),
-        })?;
-        if missed {
-            desk.missed(&entry.call.number);
-        }
         if now.contains_key(&path) {
             let _ = modem.forget(&path);
         }
+        close(entry, desk, journal)?;
     }
     Ok(())
 }
 
-fn take_messages(modem: &Modem, desk: &Desk, journal: &Journal) -> Result<()> {
-    for path in modem.messages()? {
-        let Ok(sms) = modem.sms(&path) else { continue };
-        // Only finished, received texts. Sent ones are written by who sent them.
-        if !sms.received || sms.state != crate::tel::modem::SMS_RECEIVED {
-            continue;
-        }
-        let at = sms
-            .timestamp
-            .parse()
-            .unwrap_or_else(|_| jiff::Timestamp::now());
-        journal.add(&Message {
-            peer: sms.number.clone(),
-            service: "sms".into(),
-            account: String::new(),
-            text: sms.text.clone(),
-            at,
-            outgoing: false,
-            failed: false,
-        })?;
-        // It is kept now; the SIM's room is small.
-        modem.delete_sms(&path)?;
-        desk.message(&sms.number, &sms.text);
+/// A call is over: fall silent, and write it down.
+fn close(entry: Seen, desk: &Desk, journal: &Journal) -> Result<()> {
+    if let Some(ring) = entry.ringing {
+        desk.stop_ringing(ring);
     }
-    Ok(())
+    if let Some(notice) = entry.notice.filter(|notice| *notice > 0) {
+        desk.withdraw(notice);
+    }
+    let missed = entry.call.incoming && entry.answered.is_none();
+    if missed {
+        desk.missed(&entry.call.number);
+    }
+    journal.add(&CallEntry {
+        number: entry.call.number,
+        incoming: entry.call.incoming,
+        missed,
+        at: entry.started,
+        seconds: entry.answered.map_or(0, |at| at.elapsed().as_secs()),
+    })
+}
+
+/// Texts that are kept already but still on the SIM, because it would not let go of
+/// them. They must not come in again at each look.
+#[derive(Default)]
+struct Taken(HashSet<(String, String, String)>);
+
+impl Taken {
+    fn take(&mut self, modem: &Modem, desk: &Desk, journal: &Journal) -> Result<()> {
+        let mut still = HashSet::new();
+        for path in modem.messages()? {
+            let Ok(sms) = modem.sms(&path) else { continue };
+            if sms.state != crate::tel::modem::SMS_RECEIVED {
+                // A long text whose parts are still coming, or one of ours.
+                continue;
+            }
+            if sms.report {
+                let _ = modem.delete_sms(&path);
+                continue;
+            }
+            if !sms.received {
+                continue;
+            }
+            // The number, time and text name it; its path changes with the service.
+            let name = (sms.number, sms.timestamp, sms.text);
+            let new = !self.0.contains(&name) && !kept(journal, &name);
+            if new {
+                journal.add(&Message {
+                    peer: name.0.clone(),
+                    service: "sms".into(),
+                    account: String::new(),
+                    text: name.2.clone(),
+                    at: name.1.parse().unwrap_or_else(|_| jiff::Timestamp::now()),
+                    outgoing: false,
+                    failed: false,
+                    id: String::new(),
+                    sending: false,
+                })?;
+            }
+            // It is kept now; the SIM's room is small.
+            if let Err(error) = modem.delete_sms(&path) {
+                if new {
+                    eprintln!("Phone service: a text stays on the SIM: {error:#}");
+                }
+                still.insert(name.clone());
+            }
+            if new {
+                desk.message(&name.0, &name.2);
+            }
+        }
+        self.0 = still;
+        Ok(())
+    }
+}
+
+/// Whether the text was written down before the service last ended. Without the
+/// network's time there is no telling it from the same words sent again.
+fn kept(journal: &Journal, (number, time, text): &(String, String, String)) -> bool {
+    let Ok(at) = time.parse::<jiff::Timestamp>() else {
+        return false;
+    };
+    journal.read::<Message>().iter().any(|message| {
+        message.service == "sms"
+            && !message.outgoing
+            && message.at == at
+            && message.peer == *number
+            && message.text == *text
+    })
 }
 
 fn act(modem: &Modem, desk: &Desk, seen: &HashMap<String, Seen>, id: u32, action: &str) {

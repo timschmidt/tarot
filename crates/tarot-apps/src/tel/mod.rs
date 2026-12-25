@@ -2,4 +2,4 @@
 pub mod journal;
 pub mod line;
 
-pub use tarot_tel::{audio, contacts, dialable, modem, readable, same_number};
+pub use tarot_tel::{audio, contacts, dialable, modem, readable, same_number, text_parts};

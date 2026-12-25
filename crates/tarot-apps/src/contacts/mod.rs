@@ -2,7 +2,7 @@
 use crate::{
     kit::{self, App, Command, Glyph, Header, Identity, Row, Tone},
     tel::{
-        contacts::{Book, Contact},
+        contacts::{Book, Contact, Imported},
         dialable, readable,
     },
 };
@@ -27,34 +27,68 @@ pub struct Contacts {
     page: Page,
     search: String,
     removing: Option<String>,
+    /// What to say in the first frame, about a file that was opened.
+    news: Option<String>,
+}
+
+/// What taking in a file did, in words.
+fn told(done: Imported) -> String {
+    let people = |count: usize| {
+        if count == 1 {
+            "1 person".to_owned()
+        } else {
+            format!("{count} people")
+        }
+    };
+    match (done.added, done.completed, done.known) {
+        (0, 0, 0) => "There is nobody in this file".into(),
+        (0, 0, known) => format!("{} already here, nothing new", people(known)),
+        (added, 0, _) => format!("Added {}", people(added)),
+        (0, completed, _) => format!("Completed {}", people(completed)),
+        (added, completed, _) => format!("Added {}, completed {completed}", people(added)),
+    }
 }
 
 impl Contacts {
     /// `open` may name a file of cards to take in.
     pub fn new(open: Option<String>) -> Self {
         let mut book = Book::load();
-        let mut page = Page::List;
-        if let Some(path) = open {
-            match std::fs::read_to_string(&path)
+        let news = open.map(|path| {
+            // Old phones write their own encodings; only names suffer then.
+            let read = std::fs::read(&path)
                 .map_err(anyhow::Error::from)
-                .and_then(|text| book.import(&text))
-            {
-                Ok(count) => eprintln!("Took in {count} contacts from {path}"),
-                Err(error) => eprintln!("Cannot read {path}: {error:#}"),
+                .and_then(|text| book.import(&String::from_utf8_lossy(&text)));
+            match read {
+                Ok(done) => told(done),
+                Err(error) => format!("Cannot read the file: {error:#}"),
             }
-            page = Page::List;
-        }
+        });
         Self {
             book,
-            page,
+            page: Page::List,
             search: String::new(),
             removing: None,
+            news,
         }
     }
 
     fn start(&self, program: &str, argument: &str) {
         if let Err(error) = std::process::Command::new(program).arg(argument).spawn() {
             eprintln!("Cannot start {program}: {error}");
+        }
+    }
+
+    /// Write everyone to one file among the person's documents. Says what happened.
+    fn export(&self) -> String {
+        let folder = kit::user_folder("XDG_DOCUMENTS_DIR", "Documents");
+        let day = jiff::Zoned::now().strftime("%Y-%m-%d").to_string();
+        let path = folder.join(format!("Contacts {day}.vcf"));
+        let written = std::fs::create_dir_all(&folder)
+            .map_err(anyhow::Error::from)
+            .and_then(|()| kit::write_whole(&path, self.book.export().as_bytes()));
+        match written {
+            Ok(()) => format!("Saved as {}", path.display()),
+            Err(error) => format!("Not saved: {error:#}"),
         }
     }
 
@@ -214,13 +248,13 @@ impl Contacts {
                 if kit::button(ui, "Add a number", Tone::Plain).clicked() {
                     person.numbers.push((String::new(), "Mobile".into()));
                 }
-                let mut email = person.emails.first().cloned().unwrap_or_default();
-                kit::field(ui, &mut email, "Email", None);
-                person.emails = if email.trim().is_empty() {
-                    Vec::new()
-                } else {
-                    vec![email]
-                };
+                // An empty one is there to write a first address in.
+                if person.emails.is_empty() {
+                    person.emails.push(String::new());
+                }
+                for (at, email) in person.emails.iter_mut().enumerate() {
+                    ui.push_id(("email", at), |ui| kit::field(ui, email, "Email", None));
+                }
                 kit::field(ui, &mut person.note, "Note", None);
                 let numbers_ok = person
                     .numbers
@@ -236,6 +270,7 @@ impl Contacts {
                 ui.add_enabled_ui(ready, |ui| {
                     if kit::button(ui, "Save", Tone::Go).clicked() {
                         person.name = person.name.trim().to_owned();
+                        person.emails.retain(|email| !email.trim().is_empty());
                         done = Some(person.clone());
                     }
                 });
@@ -256,6 +291,9 @@ impl Contacts {
 
 impl App for Contacts {
     fn update(&mut self, ctx: &egui::Context, icon: egui::TextureId) {
+        if let Some(news) = self.news.take() {
+            kit::notice(ctx, news);
+        }
         let title = match &self.page {
             Page::List => IDENTITY.name.to_owned(),
             Page::Person(file) => self
@@ -283,15 +321,25 @@ impl App for Contacts {
         }
         self.page = match std::mem::replace(&mut self.page, Page::List) {
             Page::List => {
-                if kit::footer(ctx, &[Command::new(Glyph::Plus, "Add a contact")]) == Some(0) {
-                    Page::Edit(Contact {
+                let commands = [
+                    Command::new(Glyph::Plus, "Add a contact"),
+                    Command::new(Glyph::Download, "Save all to a file")
+                        .enabled(!self.book.people.is_empty()),
+                ];
+                match kit::footer(ctx, &commands) {
+                    Some(0) => Page::Edit(Contact {
                         numbers: vec![(String::new(), "Mobile".into())],
                         ..Contact::default()
-                    })
-                } else {
-                    self.list(ctx);
-                    // The list may have opened a person.
-                    std::mem::replace(&mut self.page, Page::List)
+                    }),
+                    Some(_) => {
+                        kit::notice(ctx, self.export());
+                        Page::List
+                    }
+                    None => {
+                        self.list(ctx);
+                        // The list may have opened a person.
+                        std::mem::replace(&mut self.page, Page::List)
+                    }
                 }
             }
             Page::Person(file) => self.person(ctx, &file).unwrap_or(Page::List),

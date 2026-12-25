@@ -32,6 +32,9 @@ class X11Input:
         self.x.XCloseDisplay.argtypes = [pointer]
         self.xtest.XTestFakeMotionEvent.argtypes = [pointer, c.c_int, c.c_int, c.c_int, window]
         self.xtest.XTestFakeButtonEvent.argtypes = [pointer, c.c_uint, c.c_int, window]
+        self.xtest.XTestFakeKeyEvent.argtypes = [pointer, c.c_uint, c.c_int, window]
+        self.x.XKeysymToKeycode.argtypes = [pointer, window]
+        self.x.XKeysymToKeycode.restype = c.c_ubyte
         self.display = self.x.XOpenDisplay(display.encode() if display is not None else None)
         assert self.display, 'An accessible X11 display is required'
         self.root = self.x.XDefaultRootWindow(self.display)
@@ -47,6 +50,14 @@ class X11Input:
         if mask.value & 256:
             self.x.XCloseDisplay(self.display)
             raise AssertionError('Do not begin synthetic input while button 1 is already held')
+
+    def key(self, character):
+        """Press and release the key of an unshifted ASCII character."""
+        code = self.x.XKeysymToKeycode(self.display, ord(character))
+        assert code, f'No key for {character!r}'
+        for down in (1, 0):
+            self.xtest.XTestFakeKeyEvent(self.display, code, down, 0)
+        self.x.XSync(self.display, 0)
 
     def property(self, window, name):
         atom = self.x.XInternAtom(self.display, name.encode(), 1)

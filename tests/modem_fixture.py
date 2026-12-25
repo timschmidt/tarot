@@ -24,6 +24,11 @@ XML = '''<node>
  <property name="State" type="i" access="read"/><property name="StateFailedReason" type="u" access="read"/>
  <property name="UnlockRequired" type="u" access="read"/><property name="SignalQuality" type="(ub)" access="read"/>
  <property name="OwnNumbers" type="as" access="read"/>
+ <property name="Sim" type="o" access="read"/><property name="UnlockRetries" type="a{uu}" access="read"/>
+</interface>
+<interface name="org.freedesktop.ModemManager1.Sim">
+ <method name="SendPin"><arg type="s" direction="in"/></method>
+ <method name="SendPuk"><arg type="s" direction="in"/><arg type="s" direction="in"/></method>
 </interface>
 <interface name="org.freedesktop.ModemManager1.Modem.Modem3gpp"><property name="OperatorName" type="s" access="read"/></interface>
 <interface name="org.freedesktop.ModemManager1.Modem.Voice">
@@ -64,8 +69,13 @@ XML = '''<node>
 
 
 class ModemFixture:
-    def __init__(self, sim=True):
-        self.sim = sim
+    def __init__(self, sim=True, pin=None):
+        """`pin` locks the SIM until it is sent."""
+        self.sim, self.pin = sim, pin
+        self.tries = 3
+        # What a test can break.
+        self.keeps_texts, self.refuses_texts = False, False
+        self.asked = 0
         self.calls, self.sms = {}, {}
         self.counter = 0
         self.sent, self.tones, self.log = [], [], []
@@ -100,6 +110,7 @@ class ModemFixture:
                  'org.freedesktop.ModemManager1.Modem.Messaging']
         self.register(ROOT, names[:1])
         self.register(MODEM, names[1:])
+        self.register(ROOT+'/SIM/0', ['org.freedesktop.ModemManager1.Sim'])
         self.register('/org/mobian_project/CallAudio', ['org.mobian_project.CallAudio'])
         self.register('/org/tarot/Test', ['org.tarot.Test'])
         for name in ('org.freedesktop.ModemManager1', 'org.mobian_project.CallAudio', 'org.tarot.Test'):
@@ -115,8 +126,11 @@ class ModemFixture:
 
     def interface_properties(self, path, name):
         if name == 'org.freedesktop.ModemManager1.Modem':
-            return {'State': GLib.Variant('i', 11 if self.sim else -1), 'StateFailedReason': GLib.Variant('u', 0 if self.sim else 2),
-                    'UnlockRequired': GLib.Variant('u', 1), 'SignalQuality': GLib.Variant('(ub)', (72, True)),
+            state = -1 if not self.sim else 2 if self.pin else 11
+            lock = 1 if not self.pin else 2 if self.tries else 4
+            return {'Sim': GLib.Variant('o', ROOT+'/SIM/0'), 'UnlockRetries': GLib.Variant('a{uu}', {2: self.tries, 4: 10}),
+                    'State': GLib.Variant('i', state), 'StateFailedReason': GLib.Variant('u', 0 if self.sim else 2),
+                    'UnlockRequired': GLib.Variant('u', lock), 'SignalQuality': GLib.Variant('(ub)', (72, True)),
                     'OwnNumbers': GLib.Variant('as', ['+15550100000'])}
         if name == 'org.freedesktop.ModemManager1.Modem.Modem3gpp':
             return {'OperatorName': GLib.Variant('s', 'Test network')}
@@ -174,6 +188,7 @@ class ModemFixture:
         values = parameters.unpack()
         reply = None
         with self.lock:
+            self.asked += 1
             if method == 'GetManagedObjects':
                 invocation.return_value(self.objects())
                 return
@@ -198,6 +213,20 @@ class ModemFixture:
                 reply = GLib.Variant('(ao)', (list(self.sms),))
             elif method == 'Create':
                 reply = GLib.Variant('(o)', (self.add_sms(values[0]['number'], values[0]['text'], False),))
+            elif method in ('SendPin', 'SendPuk'):
+                right = values[0] == self.pin if method == 'SendPin' else values[0] == '12345678'
+                self.tries = 3 if right else max(self.tries-1, 0)
+                self.pin = None if right else self.pin
+                self.modem_changed()
+                if not right:
+                    invocation.return_dbus_error('org.freedesktop.ModemManager1.Error.MobileEquipment.IncorrectPassword', 'Wrong')
+                    return
+            elif method == 'Delete' and self.keeps_texts:
+                invocation.return_dbus_error('org.freedesktop.ModemManager1.Error.Core.Failed', 'The SIM is busy')
+                return
+            elif method == 'Send' and self.refuses_texts:
+                invocation.return_dbus_error('org.freedesktop.ModemManager1.Error.Core.Failed', 'Not subscribed')
+                return
             elif method == 'Delete':
                 self.sms.pop(values[0], None)
             elif method == 'Send':
@@ -214,6 +243,24 @@ class ModemFixture:
             elif method == 'Receive':
                 self.add_sms(values[0], values[1], True)
         invocation.return_value(reply)
+
+    def modem_changed(self):
+        name = 'org.freedesktop.ModemManager1.Modem'
+        values = self.interface_properties(MODEM, name)
+        changed = {key: values[key] for key in ('State', 'UnlockRequired', 'UnlockRetries')}
+        self.bus.emit_signal(None, MODEM, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
+                             GLib.Variant('(sa{sv}as)', (name, changed, [])))
+
+    def named(self, present):
+        """The service leaves the bus, with its calls, or comes back."""
+        def change():
+            if not present:
+                self.calls.clear()
+            self.bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                               'RequestName' if present else 'ReleaseName',
+                               GLib.Variant('(su)', ('org.freedesktop.ModemManager1', 4)) if present
+                               else GLib.Variant('(s)', ('org.freedesktop.ModemManager1',)), None, 0, -1, None)
+        self.later(0, change)
 
     def later(self, milliseconds, action):
         """Run on the bus thread's own loop."""

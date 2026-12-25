@@ -63,6 +63,12 @@ class AppSession:
         control = await_value(lambda: self.find(name), bool, seconds=8)
         self.touch(control['x'], control['y'])
 
+    def type(self, text):
+        """With the hardware keyboard: digits and small letters."""
+        for character in text:
+            self.mouse.key(character)
+            time.sleep(.06)
+
     def capture(self, name):
         time.sleep(.5)
         path = self.folder/f'{name}.png'

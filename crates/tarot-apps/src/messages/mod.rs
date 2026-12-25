@@ -5,7 +5,7 @@ use crate::{
     tel::{
         contacts::Book,
         dialable,
-        journal::{Journal, Message},
+        journal::{Fate, Journal, Message, settled},
         line::{Connection, Heard, Wish},
         same_number,
     },
@@ -141,7 +141,7 @@ impl Messages {
         let mut journal = Journal::messages();
         journal.changed();
         Self {
-            all: journal.read(),
+            all: settled(journal.read()),
             journal,
             book: Book::load(),
             read: store.load(READ),
@@ -210,26 +210,49 @@ impl Messages {
         if text.is_empty() || self.sending.is_some() {
             return;
         }
-        let message = Message {
+        self.draft.clear();
+        self.put(Message {
             peer: thread.peer.clone(),
             service: thread.service.clone(),
             account: thread.account.clone(),
-            text: text.clone(),
+            text,
             at: jiff::Timestamp::now(),
             outgoing: true,
             failed: false,
-        };
-        if thread.service == "sms" {
-            self.line.ask(Wish::Text(thread.peer.clone(), text));
+            id: Message::new_id(),
+            sending: true,
+        });
+    }
+
+    /// Send a message once more that did not go.
+    fn again(&mut self, message: Message) {
+        if self.sending.is_none() {
+            self.put(Message {
+                at: jiff::Timestamp::now(),
+                failed: false,
+                sending: true,
+                ..message
+            });
+        }
+    }
+
+    /// Write it down as on its way, then let it go. If this window ends before the
+    /// answer comes, the message is not lost.
+    fn put(&mut self, message: Message) {
+        if let Err(error) = self.journal.add(&message) {
+            eprintln!("Cannot keep a message: {error:#}");
+        }
+        let text = message.text.clone();
+        if message.service == "sms" {
+            self.line.ask(Wish::Text(message.peer.clone(), text));
         } else {
-            let sent = crate::chat::send(&thread.service, &thread.account, &thread.peer, &text);
+            let sent = crate::chat::send(&message.service, &message.account, &message.peer, &text);
             self.line
                 .tasks
                 .reporter()
                 .send(Heard::Sent(sent.map_err(|error| format!("{error:#}"))));
         }
         self.sending = Some(message);
-        self.draft.clear();
     }
 
     fn list(&mut self, ctx: &egui::Context) {
@@ -283,6 +306,18 @@ impl Messages {
                     .inner_margin(egui::Margin::symmetric(8, 6)),
             )
             .show(ctx, |ui| {
+                let parts = if thread.service == "sms" {
+                    crate::tel::text_parts(self.draft.trim())
+                } else {
+                    1
+                };
+                if parts > 1 {
+                    ui.label(
+                        egui::RichText::new(format!("Goes out as {parts} texts"))
+                            .size(12.0)
+                            .color(kit::MUTED),
+                    );
+                }
                 ui.horizontal(|ui| {
                     let send = egui::vec2(44.0, 40.0);
                     let room = ui.available_width() - send.x - 8.0;
@@ -302,6 +337,7 @@ impl Messages {
                 });
             });
         let now = jiff::Zoned::now();
+        let mut again = None;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(kit::PAGE).inner_margin(10))
             .show(ctx, |ui| {
@@ -310,8 +346,7 @@ impl Messages {
                     .auto_shrink(false)
                     .show(ui, |ui| {
                         let mut day = None;
-                        let pending = self.sending.iter().filter(|message| thread.holds(message));
-                        for message in messages.iter().chain(pending) {
+                        for message in &messages {
                             let date = message.at.to_zoned(now.time_zone().clone()).date();
                             if day != Some(date) {
                                 day = Some(date);
@@ -323,10 +358,15 @@ impl Messages {
                                     )
                                 });
                             }
-                            bubble(ui, message, &now);
+                            if bubble(ui, message, &now) && self.sending.is_none() {
+                                again = Some(message.clone());
+                            }
                         }
                     });
             });
+        if let Some(message) = again {
+            self.again(message);
+        }
     }
 
     fn new_message(&mut self, ctx: &egui::Context, mut to: String) {
@@ -519,7 +559,14 @@ impl Messages {
     }
 }
 
-fn bubble(ui: &mut egui::Ui, message: &Message, now: &jiff::Zoned) {
+fn fate_is_lost(fate: Fate) -> bool {
+    matches!(fate, Fate::NotSent | Fate::Unknown)
+}
+
+/// Says whether the person wants it sent again.
+fn bubble(ui: &mut egui::Ui, message: &Message, now: &jiff::Zoned) -> bool {
+    let fate = message.fate(now.timestamp());
+    let mut again = false;
     let outgoing = message.outgoing;
     let (fill, edge) = if outgoing {
         (
@@ -552,10 +599,13 @@ fn bubble(ui: &mut egui::Ui, message: &Message, now: &jiff::Zoned) {
                     .to_zoned(now.time_zone().clone())
                     .strftime("%-H:%M")
                     .to_string();
-                if message.failed {
-                    under += " · not sent";
+                match fate {
+                    Fate::Done => {}
+                    Fate::Sending => under += " · sending…",
+                    Fate::NotSent => under += " · not sent",
+                    Fate::Unknown => under += " · may not have been sent",
                 }
-                let color = if message.failed {
+                let color = if fate_is_lost(fate) {
                     tarot_ui::theme::DESTRUCTIVE
                 } else {
                     kit::MUTED
@@ -563,7 +613,16 @@ fn bubble(ui: &mut egui::Ui, message: &Message, now: &jiff::Zoned) {
                 ui.label(egui::RichText::new(under).size(12.0).color(color));
             });
     });
+    if fate_is_lost(fate) && outgoing {
+        ui.with_layout(layout, |ui| {
+            let button =
+                kit::button_sized(ui, vec2(120.0, 36.0), None, "Send again", kit::Tone::Plain);
+            kit::named(&button, "Send again");
+            again = button.clicked();
+        });
+    }
     ui.add_space(6.0);
+    again
 }
 
 impl App for Messages {
@@ -573,6 +632,7 @@ impl App for Messages {
                 && let Some(mut message) = self.sending.take()
             {
                 message.failed = result.is_err();
+                message.sending = false;
                 if let Err(error) = &result {
                     kit::notice(ctx, error.clone());
                 }
@@ -583,7 +643,7 @@ impl App for Messages {
             }
         }
         if self.journal.changed() {
-            self.all = self.journal.read();
+            self.all = settled(self.journal.read());
             self.book = Book::load();
         }
         let title = match &self.page {

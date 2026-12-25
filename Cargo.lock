@@ -3417,6 +3417,7 @@ dependencies = [
  "tempfile",
  "ureq",
  "zbus",
+ "zeroize",
 ]
 
 [[package]]
