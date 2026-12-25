@@ -1,5 +1,5 @@
 //! Contacts, conversations and the actions for what was typed.
-use super::{BAND, SECONDARY, choose, header, row};
+use super::{choose, header, row};
 use crate::menu::glyph::{Glyph, GlyphButton};
 use egui::{Pos2, Rect, Vec2};
 use tarot_core::{
@@ -84,7 +84,8 @@ pub(super) fn found(
                 }
                 // The row shows it when calling is chosen with the arrow keys.
                 if glyph == Glyph::Message && model.search.selected.as_ref() == Some(&target) {
-                    ui.painter().rect_filled(place.shrink(2.0), 4.0, BAND);
+                    ui.painter()
+                        .rect_filled(place.shrink(2.0), 4.0, crate::theme::roles().divider);
                 }
                 let salt = (model.search.revision, format!("{target:?}"));
                 let button = ui.push_id(salt, |ui| {
@@ -92,7 +93,7 @@ pub(super) fn found(
                         place,
                         GlyphButton::new(glyph, &label)
                             .frame(false)
-                            .color(SECONDARY),
+                            .color(crate::theme::roles().page_muted),
                     )
                 });
                 if button.inner.clicked() {

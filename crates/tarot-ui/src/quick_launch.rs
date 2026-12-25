@@ -33,7 +33,7 @@ pub fn show(
             material.vertices.push(egui::epaint::Vertex {
                 pos: Pos2::new(x, y),
                 uv: Pos2::new(u, v),
-                color: Color32::WHITE,
+                color: crate::theme::roles().bright,
             });
         }
         if edge < 5 {
@@ -68,7 +68,7 @@ pub fn show(
             painter.rect_filled(
                 rect.expand(2.0),
                 12.0,
-                crate::theme::FOCUS.gamma_multiply(0.3),
+                crate::theme::roles().focus.gamma_multiply(0.3),
             );
         }
         let response = ui.interact(
@@ -102,9 +102,9 @@ pub fn show(
             );
         }
         let color = if available {
-            crate::theme::TEXT
+            crate::theme::roles().text
         } else {
-            crate::theme::DISABLED
+            crate::theme::roles().disabled
         };
         let tint = if available { Color32::WHITE } else { color };
         let held = drag.is_some_and(|d| id.is_some_and(|id| *id == d.source.id()));
@@ -112,7 +112,7 @@ pub fn show(
             painter.rect_stroke(
                 rect.shrink(6.0),
                 8.0,
-                Stroke::new(1.0_f32, crate::theme::FOCUS),
+                Stroke::new(1.0_f32, crate::theme::roles().focus),
                 egui::StrokeKind::Inside,
             );
         } else {
@@ -229,7 +229,11 @@ fn icon(
             }
         }
     } else if empty {
-        p.circle_stroke(at, 16.0, Stroke::new(1.0_f32, crate::theme::DISABLED));
+        p.circle_stroke(
+            at,
+            16.0,
+            Stroke::new(1.0_f32, crate::theme::roles().disabled),
+        );
         p.line_segment([point(-7.0, 0.0), point(7.0, 0.0)], stroke);
         p.line_segment([point(0.0, -7.0), point(0.0, 7.0)], stroke);
     } else if id.contains("calls") || id.contains("dialer") {
@@ -332,11 +336,15 @@ pub fn launch_feedback(
         .show(ctx, |ui| {
             let (rect, _) =
                 ui.allocate_exact_size(Vec2::new(bounds.width, bounds.height), Sense::hover());
-            ui.painter()
-                .rect_filled(rect, 10.0, Color32::from_rgba_unmultiplied(24, 31, 35, 240));
+            ui.painter().rect_filled(
+                rect,
+                10.0,
+                crate::theme::alpha(crate::theme::roles().message, 240),
+            );
             ui.put(
                 Rect::from_min_max(rect.min + Vec2::splat(8.0), rect.max - Vec2::new(56.0, 8.0)),
-                egui::Label::new(egui::RichText::new(line).color(Color32::WHITE)).wrap(),
+                egui::Label::new(egui::RichText::new(line).color(crate::theme::roles().bright))
+                    .wrap(),
             );
             let close = ui.put(
                 Rect::from_min_size(
@@ -366,14 +374,14 @@ pub fn editor(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &
         ),
     );
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bounds));
-    child.visuals_mut().override_text_color = Some(crate::theme::TEXT);
+    child.visuals_mut().override_text_color = Some(crate::theme::roles().text);
     egui::ScrollArea::vertical()
         .id_salt("quick_launch_editor")
         .max_height(bounds.height().max(1.0))
         .show(&mut child, |ui| {
             ui.label("Four favorites, then Apps or a fifth application");
             if let Some(error) = &model.favorites_error {
-                ui.colored_label(crate::theme::ERROR_ON_DARK, error);
+                ui.colored_label(crate::theme::roles().error, error);
             } else if !model.favorites_saved {
                 ui.label("Saving changes…");
             }

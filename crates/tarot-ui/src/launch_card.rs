@@ -1,13 +1,12 @@
 //! Packet screens 23 and 24: a card for an application that has no window yet, or that did
 //! not open. It is part of Home, between Just Type and the tray.
-use crate::material;
+use crate::{
+    material,
+    theme::{alpha, roles},
+};
 use egui::{Align, Color32, FontId, Rect, Stroke, Vec2, text::LayoutJob};
 use tarot_core::{Command, Layout, ShellModel, launch::LaunchFeedback};
 
-const NAME: Color32 = Color32::from_rgb(239, 242, 229);
-const REASON: Color32 = Color32::from_rgb(189, 206, 181);
-const DOT: Color32 = Color32::from_rgb(209, 223, 199);
-const DOT_DIM: Color32 = Color32::from_rgb(104, 126, 102);
 /// How long each of the three dots is lit.
 const BEAT: f64 = 0.4;
 
@@ -30,7 +29,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &mu
             offset: [0, 6],
             blur: 14,
             spread: 0,
-            color: Color32::from_black_alpha(130),
+            color: alpha(roles().scrim, 130),
         }
         .as_shape(rect, 8.0),
     );
@@ -38,8 +37,8 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &mu
         &painter,
         rect,
         8.0,
-        &material::DARK,
-        Stroke::new(1.0_f32, Color32::from_rgb(123, 145, 135)),
+        roles().dark,
+        Stroke::new(1.0_f32, roles().menu_edge),
     );
     let inner = rect.shrink2(Vec2::new(14.0, 0.0));
     let text = |words: String, font: FontId, color, rows| {
@@ -53,7 +52,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &mu
     let title = |name: &str| {
         let words = feedback.title(name).trim_end_matches('.').to_owned();
         let size = if feedback.pending { 19.0 } else { 18.0 };
-        text(words, crate::theme::bold(ui.ctx(), size), NAME, 2)
+        text(words, crate::theme::bold(ui.ctx(), size), roles().text, 2)
     };
     let mut name_row = title(name);
     let mut shorter = name.to_owned();
@@ -64,7 +63,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &mu
         text(
             feedback.message.clone(),
             FontId::proportional(15.0),
-            REASON,
+            roles().secondary,
             5,
         )
     });
@@ -84,7 +83,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &mu
         y += icon + gap;
     }
     let height = name_row.size().y;
-    painter.galley(egui::pos2(middle, y), name_row, NAME);
+    painter.galley(egui::pos2(middle, y), name_row, roles().text);
     y += height;
     let Some(reason) = reason else {
         // Moves only while something is awaited, and that has an end.
@@ -98,7 +97,11 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &mu
             beat as i64 % 3
         };
         for dot in 0..3 {
-            let color = if dot == lit { DOT } else { DOT_DIM };
+            let color = if dot == lit {
+                roles().text
+            } else {
+                roles().disabled
+            };
             painter.circle_filled(
                 egui::pos2(middle + (dot - 1) as f32 * 14.0, y + 20.0),
                 3.0,
@@ -109,7 +112,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &mu
     };
     y += 10.0;
     let height = reason.size().y;
-    painter.galley(egui::pos2(middle, y), reason, REASON);
+    painter.galley(egui::pos2(middle, y), reason, roles().secondary);
     y += height + 20.0;
     let button = Rect::from_min_size(egui::pos2(middle - 69.0, y), Vec2::new(138.0, 48.0));
     if material::button(ui, button, "Try again").clicked() {
@@ -123,7 +126,7 @@ pub fn show(ui: &mut egui::Ui, model: &ShellModel, layout: Layout, commands: &mu
         close,
         crate::menu::glyph::GlyphButton::new(crate::menu::glyph::Glyph::Close, "Dismiss")
             .frame(false)
-            .color(REASON),
+            .color(roles().secondary),
     );
     if close.clicked() {
         commands.push(Command::DismissLaunchFeedback);

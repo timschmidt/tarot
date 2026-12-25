@@ -149,7 +149,11 @@ impl Remote {
             return;
         };
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(kit::DARK_PAGE).inner_margin(10))
+            .frame(
+                egui::Frame::NONE
+                    .fill(kit::roles().dark_page)
+                    .inner_margin(10),
+            )
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .auto_shrink(false)
@@ -359,7 +363,11 @@ impl Remote {
             kit::inset(ui, |ui| {
                 let text =
                     "Choose what to control. The phone sends from its top edge, like any remote.";
-                ui.label(egui::RichText::new(text).size(14.5).color(kit::MUTED));
+                ui.label(
+                    egui::RichText::new(text)
+                        .size(14.5)
+                        .color(kit::roles().page_muted),
+                );
             });
             for (kind, count) in order {
                 if Row::new(kind)
@@ -384,7 +392,7 @@ impl Remote {
                 .1 += 1;
         }
         egui::TopBottomPanel::top("filter")
-            .frame(egui::Frame::NONE.fill(kit::PAGE))
+            .frame(egui::Frame::NONE.fill(kit::roles().page))
             .show(ctx, |ui| {
                 kit::inset(ui, |ui| {
                     kit::field(ui, &mut self.filter, "Brand", Some(Glyph::Search))
@@ -463,7 +471,11 @@ impl Remote {
                     "Point the top of the phone at the {} and touch “{name}”. Did it answer?",
                     kind.to_lowercase()
                 );
-                ui.label(egui::RichText::new(text).size(15.0).color(kit::MUTED));
+                ui.label(
+                    egui::RichText::new(text)
+                        .size(15.0)
+                        .color(kit::roles().page_muted),
+                );
                 ui.add_space(8.0);
                 if let Some(probe) = &probe {
                     let response = kit::button_sized(

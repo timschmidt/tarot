@@ -109,7 +109,7 @@ impl Contacts {
 
     fn list(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("search")
-            .frame(egui::Frame::NONE.fill(kit::PAGE))
+            .frame(egui::Frame::NONE.fill(kit::roles().page))
             .show(ctx, |ui| {
                 kit::inset(ui, |ui| {
                     kit::field(ui, &mut self.search, "Search contacts", Some(Glyph::Search))
@@ -279,7 +279,7 @@ impl Contacts {
                 if !numbers_ok {
                     ui.label(
                         egui::RichText::new("A number has letters in it.")
-                            .color(tarot_ui::theme::DESTRUCTIVE),
+                            .color(kit::roles().destructive),
                     );
                 }
                 ui.add_enabled_ui(ready, |ui| {

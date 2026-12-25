@@ -108,23 +108,30 @@ def main():
             capture('context-ready')
             def metadata():
                 return [json.loads(line) for line in (out/'compositor.log').read_text().splitlines() if line.startswith('{"event":"keyboard-metadata"')]
-            before=metadata();generation=max(e['generation'] for e in before);serial=max(e['serial'] for e in before)
-            expected=[e['text'] for e in events(report) if e['event']=='applied'][-1]
-            mouse.move(*physical(request(control,'status'),106,609));time.sleep(.05);mouse.button(True)
-            await_value(metadata,lambda es:any(e['stage']=='pointer-press' for e in es[len(before):]))
-            with commands.open('a') as f:f.write('{"command":"enable"}\n')
-            fresh=await_value(metadata,lambda es:any(e['stage']=='context-done' and e['serial']>serial for e in es))
-            assert max(e['generation'] for e in fresh)==generation
-            assert not any(e['stage']=='surface-hide' for e in fresh[len(before):])
-            assert any(e['stage']=='context-reset' for e in fresh[len(before):])
-            release_start=len(metadata())
-            mouse.button(False)
-            released=await_value(metadata,lambda es:any(e['stage']=='pointer-release' for e in es[release_start:]))
-            release_index=max(i for i,e in enumerate(released) if e['stage']=='pointer-release')
-            drained=await_value(metadata,lambda es:any(e['stage']=='input-frame' and e['queued']==0 for e in es[release_index+1:]))
-            assert not any(e['stage']=='action-text' for e in drained[len(before):])
-            Keyboard(click).type_ascii('x');text(expected+'x')
-            assert [e['text'] for e in events(report) if e['event']=='applied'][-1]==expected+'x'
+            def enabled_under_a_held_key(command):
+                before=metadata();generation=max(e['generation'] for e in before);serial=max(e['serial'] for e in before)
+                mouse.move(*physical(request(control,'status'),106,609));time.sleep(.05);mouse.button(True)
+                await_value(metadata,lambda es:any(e['stage']=='pointer-press' for e in es[len(before):]))
+                with commands.open('a') as f:f.write(json.dumps(command)+'\n')
+                fresh=await_value(metadata,lambda es:any(e['stage']=='context-done' and e['serial']>serial for e in es))
+                assert max(e['generation'] for e in fresh)==generation
+                assert not any(e['stage']=='surface-hide' for e in fresh[len(before):])
+                reset=any(e['stage']=='context-reset' for e in fresh[len(before):])
+                release_start=len(metadata())
+                mouse.button(False)
+                released=await_value(metadata,lambda es:any(e['stage']=='pointer-release' for e in es[release_start:]))
+                release_index=max(i for i,e in enumerate(released) if e['stage']=='pointer-release')
+                drained=await_value(metadata,lambda es:any(e['stage']=='input-frame' and e['queued']==0 for e in es[release_index+1:]))
+                return reset,any(e['stage']=='action-text' for e in drained[len(before):])
+            # Another text without a disable is another field: the held key is not for it.
+            assert enabled_under_a_held_key({'command':'enable','text':'other '})==(True,False)
+            Keyboard(click).type_ascii('x');text('other x')
+            assert [e['text'] for e in events(report) if e['event']=='applied'][-1]=='other x'
+            # The same field again, as Firefox does after a touch in it: the key types there.
+            assert enabled_under_a_held_key({'command':'enable'})==(False,True)
+            text('other xx')
+            assert [e['text'] for e in events(report) if e['event']=='applied'][-1]=='other xx'
+            record['same_field_enabled_again_keeps_held_key']=True
             record['context_reset_keeps_surface_and_cancels_held_click']=True
         with commands.open('a') as f:f.write('{"command":"quit"}\n')
         assert app.wait(timeout=5)==0

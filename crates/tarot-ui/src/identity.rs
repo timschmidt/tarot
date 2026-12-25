@@ -1,10 +1,7 @@
 //! Tarot's mark and name, shown while the lock screen starts (packet screen 20). The
 //! compositor draws it itself. It gets no shell model and nothing of a client.
+use crate::theme::{alpha, roles};
 use egui::{Align2, Color32, Painter, Pos2, Shape, Stroke, Vec2, epaint::QuadraticBezierShape};
-
-const GOLD: Color32 = Color32::from_rgb(0xCD, 0xB9, 0x8B);
-const NAME: Color32 = Color32::from_rgb(0xF0, 0xE9, 0xD4);
-const CARD: Color32 = Color32::from_rgb(0x0B, 0x23, 0x2A);
 
 /// The wallpaper, darkened by the given amount as the packet does for each screen.
 pub fn backdrop(ctx: &egui::Context, painter: &Painter, size: Vec2, shade: Color32) {
@@ -14,7 +11,7 @@ pub fn backdrop(ctx: &egui::Context, painter: &Painter, size: Vec2, shade: Color
 
 /// `brand/tarot-mark.svg`, on its grid of 64 units.
 pub fn mark(painter: &Painter, origin: Pos2, scale: f32) {
-    let stroke = Stroke::new(1.6 * scale, GOLD);
+    let stroke = Stroke::new(1.6 * scale, roles().brand_mark);
     let at = |x: f32, y: f32| origin + Vec2::new(x, y) * scale;
     for (left, top, degrees) in [(12.0, 7.0, -17.0_f32), (21.0, 6.0, 12.0), (18.0, 5.0, 0.0)] {
         // The two cards behind turn about a point near the bottom of each.
@@ -35,7 +32,7 @@ pub fn mark(painter: &Painter, origin: Pos2, scale: f32) {
             }
         }
         let fill = if degrees == 0.0 {
-            CARD
+            roles().brand_card
         } else {
             Color32::TRANSPARENT
         };
@@ -61,7 +58,7 @@ pub fn mark(painter: &Painter, origin: Pos2, scale: f32) {
 pub fn show(ctx: &egui::Context, size: Vec2, message: Option<&str>) {
     crate::theme::install(ctx);
     let painter = ctx.layer_painter(egui::LayerId::background());
-    let shade = Color32::from_rgba_unmultiplied(0x06, 0x12, 0x1A, 128);
+    let shade = alpha(roles().brand_shade, 128);
     backdrop(ctx, &painter, size, shade);
     let middle = Pos2::new(size.x * 0.5, size.y * 0.45);
     mark(&painter, middle + Vec2::new(-36.0, -94.0), 1.125);
@@ -71,21 +68,21 @@ pub fn show(ctx: &egui::Context, size: Vec2, message: Option<&str>) {
         0.0,
         egui::TextFormat {
             font_id: egui::FontId::new(43.0, egui::FontFamily::Name("tarot-brand".into())),
-            color: NAME,
+            color: roles().brand_name,
             extra_letter_spacing: 6.0,
             ..Default::default()
         },
     );
     let name = painter.layout_job(job);
     let left = middle.x - name.size().x * 0.5;
-    painter.galley(Pos2::new(left, middle.y + 28.0), name, NAME);
+    painter.galley(Pos2::new(left, middle.y + 28.0), name, roles().brand_name);
     if let Some(message) = message {
         painter.text(
             middle + Vec2::new(0.0, 118.0),
             Align2::CENTER_CENTER,
             message,
             egui::FontId::proportional(16.0),
-            crate::theme::SECONDARY,
+            roles().secondary,
         );
     }
 }

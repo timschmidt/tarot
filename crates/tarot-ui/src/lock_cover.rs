@@ -1,6 +1,9 @@
 //! The cover of the locked phone, after the packet's screen 11: the clock, how many
 //! notifications wait, and the puck that is dragged up. It knows a number, never a text.
-use crate::{identity, material};
+use crate::{
+    identity, material,
+    theme::{alpha, roles},
+};
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 
 pub struct Cover<'a> {
@@ -83,26 +86,18 @@ fn text(painter: &Painter, at: Pos2, text: &str, font: FontId, color: Color32) {
 pub fn paint(ctx: &egui::Context, painter: &Painter, rect: Rect, cover: &Cover<'_>) {
     let places = places(rect);
     let clock = FontId::proportional(places.clock_size);
-    let shadow = Color32::from_black_alpha(110);
-    text(
-        painter,
-        places.clock + Vec2::new(0.0, 1.5),
-        cover.clock,
-        clock.clone(),
-        shadow,
-    );
-    let ivory = Color32::from_rgb(0xF5, 0xF4, 0xE8);
+    let ivory = roles().lock_text;
     text(painter, places.clock, cover.clock, clock, ivory);
     let date = FontId::proportional(18.0);
-    let sage = Color32::from_rgb(0xD4, 0xDE, 0xD0);
+    let sage = roles().lock_date;
     text(painter, places.date, cover.date, date, sage);
     if cover.notifications > 0 {
         let row = places.row;
         painter.rect(
             row,
             12.0,
-            Color32::from_rgba_unmultiplied(0x12, 0x26, 0x29, 189),
-            Stroke::new(0.6_f32, Color32::from_rgb(0x53, 0x6C, 0x66)),
+            alpha(roles().lock_row, 189),
+            Stroke::new(0.6_f32, roles().lock_row_edge),
             egui::StrokeKind::Middle,
         );
         crate::menu::glyph::paint(
@@ -116,7 +111,7 @@ pub fn paint(ctx: &egui::Context, painter: &Painter, rect: Rect, cover: &Cover<'
             Align2::LEFT_CENTER,
             waiting(cover.notifications),
             crate::theme::bold(ctx, 16.0),
-            Color32::from_rgb(0xEC, 0xF1, 0xE5),
+            ivory,
         );
     }
     let open = cover.up >= cover.travel;
@@ -125,34 +120,31 @@ pub fn paint(ctx: &egui::Context, painter: &Painter, rect: Rect, cover: &Cover<'
         painter.circle(
             places.puck - Vec2::new(0.0, 16.0),
             RING,
-            Color32::from_rgba_unmultiplied(0x10, 0x1E, 0x23, 87),
-            Stroke::new(
-                1.0_f32,
-                Color32::from_rgba_unmultiplied(0xCF, 0xD8, 0xC5, edge),
-            ),
+            alpha(roles().lock_ring, 87),
+            Stroke::new(1.0_f32, alpha(roles().lock_ring_edge, edge)),
         );
     }
     let puck = places.puck - Vec2::new(0.0, cover.up.clamp(0.0, cover.travel));
     let edge = if open {
         Stroke::new(2.0_f32, ivory)
     } else {
-        Stroke::new(1.2_f32, Color32::from_rgb(0xC3, 0xCF, 0xC2))
+        Stroke::new(1.2_f32, roles().lock_puck_edge)
     };
     material::surface(
         painter,
         Rect::from_center_size(puck, Vec2::splat(RADIUS * 2.0)),
         RADIUS,
-        &material::DARK,
+        roles().lock_puck,
         edge,
     );
-    let mark = Color32::from_rgb(0xE4, 0xEA, 0xDB);
+    let mark = roles().lock_glyph;
     identity::padlock(painter, puck, 13.0 / 12.0, mark);
     text(
         painter,
         places.puck + Vec2::new(0.0, 57.0),
         "Drag up to unlock",
         FontId::proportional(16.0),
-        Color32::from_rgb(0xC5, 0xD2, 0xC1),
+        roles().lock_hint,
     );
 }
 

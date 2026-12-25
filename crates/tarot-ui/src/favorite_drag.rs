@@ -255,9 +255,9 @@ pub(crate) fn finish(
             rect,
             8.0,
             if preview.target == Some(Target::Remove) {
-                Color32::from_rgb(150, 45, 45)
+                crate::theme::roles().drop_remove
             } else {
-                Color32::from_rgba_unmultiplied(30, 35, 40, 240)
+                crate::theme::alpha(crate::theme::roles().drop_target, 240)
             },
         );
         painter.text(
@@ -265,7 +265,7 @@ pub(crate) fn finish(
             egui::Align2::CENTER_CENTER,
             "Remove from Quick Launch",
             egui::FontId::proportional(15.0),
-            Color32::WHITE,
+            crate::theme::roles().bright,
         );
     }
     let half = tarot_core::design::ICON * 0.56;
@@ -298,7 +298,7 @@ pub(crate) fn finish(
     let galley = painter.layout_no_wrap(
         label.into(),
         egui::FontId::proportional(15.0),
-        Color32::WHITE,
+        crate::theme::roles().bright,
     );
     let label_size = galley.size() + Vec2::new(16.0, 12.0);
     if Rect::from_center_size(at, label_size).intersects(rect.expand(8.0)) {
@@ -310,8 +310,16 @@ pub(crate) fn finish(
         };
     }
     let label_rect = Rect::from_center_size(at, label_size);
-    painter.rect_filled(label_rect, 6.0, Color32::from_black_alpha(230));
-    painter.galley(label_rect.min + Vec2::new(8.0, 6.0), galley, Color32::WHITE);
+    painter.rect_filled(
+        label_rect,
+        6.0,
+        crate::theme::alpha(crate::theme::roles().scrim, 230),
+    );
+    painter.galley(
+        label_rect.min + Vec2::new(8.0, 6.0),
+        galley,
+        crate::theme::roles().bright,
+    );
 }
 
 fn quick_launch_top(layout: Layout) -> f32 {

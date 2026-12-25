@@ -13,6 +13,8 @@ mod player;
 mod podcasts;
 mod radio;
 mod remote;
+#[cfg(test)]
+mod screens;
 mod service;
 mod tags;
 mod tel;

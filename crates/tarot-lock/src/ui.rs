@@ -4,6 +4,7 @@ use tarot_ui::{
     identity,
     keyboard::{Action, KeyboardUi},
     lock_cover, lock_pad,
+    theme::{alpha, roles},
 };
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -65,17 +66,13 @@ impl View {
     fn call_panel(&mut self, ctx: &egui::Context, call: &crate::calls::Shown) {
         egui::TopBottomPanel::bottom("lock_call")
             .exact_height(CALL_HEIGHT.min(ctx.content_rect().height() * 0.5))
-            .frame(
-                egui::Frame::new()
-                    .fill(Color32::from_rgb(38, 44, 46))
-                    .inner_margin(16),
-            )
+            .frame(egui::Frame::new().fill(roles().call).inner_margin(16))
             .show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.label(
                         egui::RichText::new(&call.who)
                             .size(26.0)
-                            .color(Color32::WHITE),
+                            .color(roles().lock_text),
                     );
                     let state = match (call.ringing, call.since) {
                         (true, _) => "Incoming call".to_owned(),
@@ -88,21 +85,23 @@ impl View {
                     ui.label(
                         egui::RichText::new(state)
                             .size(17.0)
-                            .color(Color32::from_gray(200)),
+                            .color(roles().call_state),
                     );
                 });
                 ui.add_space(ui.available_height() - 62.0);
                 let width = ui.available_width();
                 let button = |ui: &mut egui::Ui, label: &str, fill: Color32, wide: f32| {
-                    let text = egui::RichText::new(label).size(20.0).color(Color32::WHITE);
+                    let text = egui::RichText::new(label)
+                        .size(20.0)
+                        .color(roles().action_text);
                     ui.add_sized(
                         [wide, 58.0],
                         egui::Button::new(text).fill(fill).corner_radius(10.0),
                     )
                     .clicked()
                 };
-                let red = Color32::from_rgb(185, 64, 52);
-                let green = Color32::from_rgb(70, 140, 64);
+                let red = roles().call_decline;
+                let green = roles().call_answer;
                 if call.ringing {
                     ui.horizontal(|ui| {
                         let half = (width - 12.0) / 2.0;
@@ -147,11 +146,7 @@ impl View {
         if self.typing() && !pad {
             egui::TopBottomPanel::bottom("private_lock_keyboard")
                 .exact_height(240.0_f32.min(ctx.content_rect().height() * 0.5))
-                .frame(
-                    egui::Frame::new()
-                        .fill(tarot_ui::keyboard::PANEL)
-                        .inner_margin(5.0),
-                )
+                .frame(egui::Frame::new().fill(roles().keys).inner_margin(5.0))
                 .show(ctx, |ui| {
                     ui.add_enabled_ui(ready, |ui| {
                         actions = self.keys.show_in_ui(ui, false, true);
@@ -159,11 +154,11 @@ impl View {
                 });
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::new())
+            .frame(egui::Frame::new().fill(roles().lock))
             .show(ctx, |ui| {
                 let rect = ui.max_rect();
                 let painter = ui.painter().clone();
-                let shade = Color32::from_rgba_unmultiplied(0x01, 0x0B, 0x10, 46);
+                let shade = alpha(roles().lock_shade, 46);
                 identity::backdrop(ctx, &painter, ctx.content_rect().size(), shade);
                 let center = rect.center().x;
                 let compact = self.editing && rect.height() < 430.0;
@@ -174,7 +169,7 @@ impl View {
                         Align2::CENTER_CENTER,
                         frame.clock,
                         FontId::proportional(if compact { 22.0 } else { 58.0 }),
-                        Color32::WHITE,
+                        roles().lock_text,
                     );
                 }
                 if self.editing && !pad && !compact {
@@ -183,7 +178,7 @@ impl View {
                         Align2::CENTER_CENTER,
                         frame.date,
                         FontId::proportional(17.0),
-                        Color32::from_gray(195),
+                        roles().lock_date,
                     );
                 }
                 if pad {
@@ -217,11 +212,11 @@ impl View {
                         ),
                     );
                     let response = ui.allocate_rect(field, Sense::click());
-                    painter.rect_filled(field, 12.0, Color32::from_rgb(45, 56, 62));
+                    painter.rect_filled(field, 12.0, roles().lock_field);
                     painter.rect_stroke(
                         field,
                         12.0,
-                        Stroke::new(1.0_f32, Color32::from_rgb(132, 166, 177)),
+                        Stroke::new(1.0_f32, roles().lock_field_edge),
                         egui::StrokeKind::Inside,
                     );
                     let bullets = "•".repeat(frame.count.min(24));
@@ -234,7 +229,7 @@ impl View {
                             &bullets
                         },
                         FontId::proportional(20.0),
-                        Color32::WHITE,
+                        roles().lock_text,
                     );
                     if response.clicked() && ready {
                         self.keyboard = true;
@@ -252,7 +247,7 @@ impl View {
                         Align2::CENTER_CENTER,
                         message(&frame, "Password"),
                         FontId::proportional(if compact { 12.0 } else { 14.0 }),
-                        Color32::from_gray(210),
+                        roles().lock_message,
                     );
                     let (unlock, cancel) = if compact {
                         button_row(rect)
@@ -546,5 +541,102 @@ mod tests {
             !swipe(lock, -120.0, false),
             "not before presentation is acknowledged"
         );
+    }
+
+    fn screens() -> Vec<(&'static str, View, Status, u64, Option<crate::calls::Shown>)> {
+        let open = |keyboard| View {
+            editing: true,
+            keyboard,
+            ..Default::default()
+        };
+        let pad = || View {
+            pad: true,
+            ..open(true)
+        };
+        let call = |ringing| {
+            Some(crate::calls::Shown {
+                path: "/call".into(),
+                who: "Mara Ellis".into(),
+                ringing,
+                since: None,
+            })
+        };
+        vec![
+            ("lock", View::default(), Status::Ready, 0, None),
+            ("lock-call", View::default(), Status::Ready, 0, call(true)),
+            (
+                "lock-calling",
+                View::default(),
+                Status::Ready,
+                0,
+                call(false),
+            ),
+            ("lock-entry", open(true), Status::Ready, 0, None),
+            ("lock-closed", open(false), Status::Ready, 0, None),
+            ("lock-rejected", open(true), Status::Rejected, 4, None),
+            ("lock-checking", open(true), Status::Checking, 0, None),
+            ("lock-unavailable", open(true), Status::Unavailable, 0, None),
+            ("lock-pad", pad(), Status::Ready, 0, None),
+            ("lock-pad-rejected", pad(), Status::Rejected, 4, None),
+        ]
+    }
+
+    fn draw(
+        stage: &mut tarot_ui::check::Stage,
+        mut screen: (&str, View, Status, u64, Option<crate::calls::Shown>),
+    ) {
+        stage.show(|ctx| {
+            screen.1.show(
+                ctx,
+                Frame {
+                    count: 5,
+                    status: screen.2,
+                    retry_seconds: screen.3,
+                    acknowledged: true,
+                    clock: "12:48",
+                    date: "Wednesday, September 30",
+                    notifications: 3,
+                    call: screen.4.as_ref(),
+                },
+            );
+        });
+    }
+
+    #[test]
+    fn nothing_is_cut_off_faint_or_over_other_text() {
+        for (width, height, scale) in [(320, 570, 1.0), (360, 720, 1.0), (720, 360, 1.0)] {
+            for screen in screens() {
+                let name = screen.0;
+                let waiting = screen.2 == Status::Checking || screen.3 > 0;
+                let mut stage = tarot_ui::check::Stage::new(width, height, scale);
+                draw(&mut stage, screen);
+                let mut faults = stage.faults(4.0);
+                if waiting {
+                    // The keys are switched off, and look like it.
+                    faults.retain(|fault| !matches!(fault, tarot_ui::check::Fault::Faint(..)));
+                }
+                assert_eq!(faults, [], "{name} at {width}x{height}");
+            }
+        }
+    }
+
+    /// Kept to be looked at where `TAROT_SCREENS` says.
+    #[test]
+    fn pictures() {
+        let Some(folder) = std::env::var_os("TAROT_SCREENS").map(std::path::PathBuf::from) else {
+            return;
+        };
+        for (device, width, height, scale) in
+            [("jelly", 480, 854, 1.5), ("pinephone", 720, 1440, 2.0)]
+        {
+            let folder = folder.join(device);
+            std::fs::create_dir_all(&folder).unwrap();
+            for screen in screens() {
+                let path = folder.join(format!("{}.png", screen.0));
+                let mut stage = tarot_ui::check::Stage::new(width, height, scale);
+                draw(&mut stage, screen);
+                stage.save(&path);
+            }
+        }
     }
 }

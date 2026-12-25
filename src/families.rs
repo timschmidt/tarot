@@ -267,7 +267,7 @@ impl crate::Compositor {
             if let Some(window) = self.native_window(*id)
                 && let Some(top) = window.toplevel()
             {
-                let (title, app_id) = crate::handlers::xdg_shell::metadata(top);
+                let (title, app_id) = self.window_metadata(top);
                 behind |= new_mapping == Some(*id) && self.shell.launched_behind(&app_id);
                 if !self.shell.cards.iter().any(|c| c.id == *id) {
                     self.shell.add_window_in_background(*id, title, app_id);

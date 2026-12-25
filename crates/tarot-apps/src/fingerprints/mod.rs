@@ -224,9 +224,9 @@ impl Fingerprints {
                 ui.label(egui::RichText::new(fprint::shown(&finger)).size(22.0));
                 ui.add_space(16.0);
                 let (glyph, colour) = match &finished {
-                    Some(Ok(())) => (Glyph::Check, tarot_ui::theme::ACCENT),
-                    Some(Err(_)) => (Glyph::Warning, tarot_ui::theme::DESTRUCTIVE),
-                    None => (Glyph::Fingerprint, kit::MUTED),
+                    Some(Ok(())) => (Glyph::Check, kit::roles().accent),
+                    Some(Err(_)) => (Glyph::Warning, kit::roles().destructive),
+                    None => (Glyph::Fingerprint, kit::roles().page_muted),
                 };
                 let (rect, _) =
                     ui.allocate_exact_size(egui::vec2(96.0, 96.0), egui::Sense::hover());
@@ -246,7 +246,11 @@ impl Fingerprints {
                         None if taken > 0 => format!("{taken} touches so far"),
                         None => "Touch, lift, and touch again until this says it is done.".into(),
                     };
-                    ui.label(egui::RichText::new(line).size(15.0).color(kit::MUTED));
+                    ui.label(
+                        egui::RichText::new(line)
+                            .size(15.0)
+                            .color(kit::roles().page_muted),
+                    );
                     if let Some(of) = of.filter(|of| *of > 0) {
                         ui.add_space(8.0);
                         ui.add(

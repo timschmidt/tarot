@@ -1,7 +1,10 @@
 //! The packet's number pad (screen 12), for a device password of digits. Its length is not
 //! known, so there is one dot for each digit typed, no empty ones, and a button to finish.
-use crate::{material, theme};
-use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
+use crate::{
+    material,
+    theme::{alpha, roles},
+};
+use egui::{Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use tarot_core::KeyboardAction as Action;
 
 /// Below this the keys get too small, and the keyboard is used.
@@ -59,7 +62,7 @@ pub struct Pad<'a> {
 pub fn show(ui: &mut egui::Ui, rect: Rect, pad: &Pad<'_>, actions: &mut Vec<Action>) -> bool {
     let places = Places::new(rect);
     let painter = ui.painter().clone();
-    let light = Color32::from_rgb(0xED, 0xF1, 0xE4);
+    let light = roles().lock_text;
     painter.text(
         Pos2::new(places.middle, places.title - 11.0),
         Align2::CENTER_CENTER,
@@ -70,7 +73,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, pad: &Pad<'_>, actions: &mut Vec<Acti
     let dots = pad.count.min(12);
     for dot in 0..dots {
         let x = places.middle + (dot as f32 - (dots as f32 - 1.0) * 0.5) * 22.0;
-        let dot = Color32::from_rgb(0xD8, 0xE1, 0xD0);
+        let dot = roles().lock_text;
         painter.circle_filled(Pos2::new(x, places.title + 34.0), 4.5, dot);
     }
     painter.text(
@@ -96,21 +99,21 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, pad: &Pad<'_>, actions: &mut Vec<Acti
             let digit = label.len() == 1;
             let held = response.is_pointer_button_down_on() && pad.ready;
             if digit {
-                let glass = |r, g, b, alpha| Color32::from_rgba_unmultiplied(r, g, b, alpha);
+                let [top, bottom] = roles().pad_key;
                 let lift = if held { 70 } else { 0 };
                 material::surface(
                     &painter,
                     key,
                     10.0,
-                    &[
-                        (0.0, glass(0xFF, 0xFF, 0xFF, 82 + lift)),
-                        (0.48, glass(0x99, 0x9E, 0x99, 54 + lift)),
-                        (1.0, glass(0x17, 0x1D, 0x20, 153 - lift)),
-                    ],
-                    Stroke::new(1.0_f32, Color32::from_rgb(0xAA, 0xBB, 0xA8)),
+                    [alpha(top, 82 + lift), alpha(bottom, 153 - lift)],
+                    Stroke::new(1.0_f32, roles().pad_key_edge),
                 );
             }
-            let color = if held && !digit { theme::TEXT } else { light };
+            let color = if held && !digit {
+                roles().bright
+            } else {
+                light
+            };
             let size = if digit { 29.0 } else { 17.0 };
             painter.text(
                 key.center(),
@@ -143,9 +146,9 @@ pub fn text_button(ui: &mut egui::Ui, rect: Rect, label: &str) -> bool {
     let response = ui.interact(rect, ui.id().with(label), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     let color = if response.is_pointer_button_down_on() {
-        Color32::WHITE
+        roles().bright
     } else {
-        Color32::from_rgb(0xD4, 0xDE, 0xD0)
+        roles().lock_date
     };
     ui.painter().text(
         rect.center(),
