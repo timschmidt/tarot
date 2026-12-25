@@ -2,44 +2,18 @@
 use egui::{Color32, FontData, FontDefinitions, FontFamily, FontId, TextureHandle, Vec2};
 use std::{collections::BTreeMap, io::Cursor};
 
-use tarot_core::design as token;
+mod roles;
+pub use roles::{Roles, Shade};
 
-const fn rgb(c: [u8; 3]) -> Color32 {
-    Color32::from_rgb(c[0], c[1], c[2])
+/// The colours to draw with. Look them up each time: the theme can change.
+pub fn roles() -> &'static Roles {
+    &roles::NOCTURNE
 }
 
-// Packet tokens (tokens/tarot.tokens.json), compiled by tarot-core.
-pub const STATUS: Color32 = rgb(token::STATUS_COLOR);
-pub const GESTURE: Color32 = rgb(token::GESTURE_COLOR);
-pub const TEXT: Color32 = rgb(token::DASHBOARD_TEXT_COLOR);
-pub const FOCUS: Color32 = rgb(token::NOCTURNE_FOCUS_COLOR);
-pub const DASHBOARD_BG: Color32 = rgb(token::DASHBOARD_BG_COLOR);
-pub const APP_SURFACE: Color32 = rgb(token::APP_SURFACE_COLOR);
-pub const APP_TEXT: Color32 = rgb(token::APP_TEXT_COLOR);
-pub const MUTED_TEXT: Color32 = rgb(token::MUTED_TEXT_COLOR);
-pub const DIVIDER: Color32 = rgb(token::DIVIDER_COLOR);
-pub const SUCCESS: Color32 = rgb(token::SUCCESS_COLOR);
-pub const DESTRUCTIVE: Color32 = rgb(token::DESTRUCTIVE_COLOR);
-pub const ACCENT: Color32 = rgb(token::NOCTURNE_ACCENT_COLOR);
-pub const GLOW: Color32 = rgb(token::NOCTURNE_GLOW_COLOR);
-pub const LINE: Color32 = rgb(token::NOCTURNE_LINE_COLOR);
-pub const DEEP: Color32 = rgb(token::NOCTURNE_BOTTOM_COLOR);
-
-// Dark-surface controls, from the packet's device menu and control states.
-/// Secondary text on dark rows (the device menu's values).
-pub const SECONDARY: Color32 = Color32::from_rgb(178, 189, 176);
-pub const CONTROL: Color32 = Color32::from_rgb(58, 66, 61);
-pub const CONTROL_HOVER: Color32 = Color32::from_rgb(76, 88, 78);
-/// The packet's pressed "Connect" button.
-pub const CONTROL_PRESSED: Color32 = Color32::from_rgb(49, 83, 77);
-pub const CONTROL_EDGE: Color32 = Color32::from_rgb(92, 104, 95);
-/// An error on dark surfaces. The token's destructive red is for light
-/// surfaces and reads at only 2:1 on dark rows.
-pub const ERROR_ON_DARK: Color32 = Color32::from_rgb(229, 129, 109);
-/// Dimmed text and glyphs for disabled or unavailable items on dark surfaces.
-pub const DISABLED: Color32 = Color32::from_rgb(124, 132, 126);
-/// Dark tracks (sliders, levels) and fills for unavailable artwork.
-pub const TRACK: Color32 = Color32::from_rgb(72, 80, 76);
+/// A role's colour as a translucent layer.
+pub fn alpha(color: Color32, alpha: u8) -> Color32 {
+    Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
+}
 
 pub fn bold(ctx: &egui::Context, size: f32) -> FontId {
     let family = FontFamily::Name("tarot-bold".into());
@@ -91,6 +65,7 @@ pub fn install(ctx: &egui::Context) {
         .unwrap()
         .insert(0, "tarot-lato".into());
     ctx.set_fonts(fonts);
+    let roles = roles();
     ctx.style_mut(|s| {
         s.text_styles
             .insert(egui::TextStyle::Heading, FontId::proportional(24.0));
@@ -100,30 +75,34 @@ pub fn install(ctx: &egui::Context) {
             .insert(egui::TextStyle::Button, FontId::proportional(17.0));
         s.text_styles
             .insert(egui::TextStyle::Small, FontId::proportional(13.0));
-        s.visuals.selection.bg_fill = FOCUS.gamma_multiply(0.3);
-        s.visuals.selection.stroke.color = FOCUS;
+        s.visuals.selection.bg_fill = roles.focus.gamma_multiply(0.3);
+        s.visuals.selection.stroke.color = roles.focus;
         // egui buttons paint `weak_bg_fill`; set both fills so every
         // button, including service pages and the dashboard, gets the
         // packet's dark control material and pressed teal.
         let widgets = &mut s.visuals.widgets;
         for (state, fill) in [
-            (&mut widgets.inactive, CONTROL),
-            (&mut widgets.hovered, CONTROL_HOVER),
-            (&mut widgets.active, CONTROL_PRESSED),
-            (&mut widgets.open, CONTROL_HOVER),
+            (&mut widgets.inactive, roles.control),
+            (&mut widgets.hovered, roles.control_hover),
+            (&mut widgets.active, roles.control_pressed),
+            (&mut widgets.open, roles.control_hover),
         ] {
             state.bg_fill = fill;
             state.weak_bg_fill = fill;
             state.corner_radius = egui::CornerRadius::same(10);
-            state.bg_stroke = egui::Stroke::new(1.0_f32, CONTROL_EDGE);
-            state.fg_stroke.color = TEXT;
+            state.bg_stroke = egui::Stroke::new(1.0_f32, roles.control_edge);
+            state.fg_stroke.color = roles.text;
         }
         // Pressed and keyboard-focused controls share egui's active state;
         // a light edge keeps keyboard focus visible on the dark material.
-        widgets.active.bg_stroke = egui::Stroke::new(1.5_f32, TEXT);
-        widgets.noninteractive.bg_stroke.color = CONTROL_EDGE;
-        s.visuals.error_fg_color = ERROR_ON_DARK;
-        s.visuals.weak_text_color = Some(SECONDARY);
+        widgets.active.bg_stroke = egui::Stroke::new(1.5_f32, roles.text);
+        widgets.noninteractive.bg_stroke.color = roles.control_edge;
+        s.visuals.error_fg_color = roles.error;
+        s.visuals.weak_text_color = Some(roles.secondary);
+        s.visuals.window_fill = roles.popup;
+        s.visuals.panel_fill = roles.popup;
+        s.visuals.extreme_bg_color = roles.popup_well;
+        s.visuals.window_stroke.color = roles.popup_edge;
     });
     // egui's own 6 units are less than a fingertip rolls on a dense panel.
     ctx.options_mut(|o| o.input_options.max_click_dist = tarot_core::design::TAP_SLOP);
@@ -333,4 +312,21 @@ pub fn paint_icon(
         );
     }
     true
+}
+
+/// WCAG's contrast ratio of two opaque colours, from 1 to 21.
+pub fn contrast(a: Color32, b: Color32) -> f32 {
+    let light = |color: Color32| {
+        let [red, green, blue] = [color.r(), color.g(), color.b()].map(|channel| {
+            let value = f32::from(channel) / 255.0;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * red + 0.7152 * green + 0.0722 * blue
+    };
+    let (a, b) = (light(a), light(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }

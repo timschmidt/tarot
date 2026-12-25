@@ -8,7 +8,7 @@ use crate::{
         readable,
     },
 };
-use eframe::egui::{self, Color32, FontId, Sense, Vec2, vec2};
+use eframe::egui::{self, FontId, Sense, Vec2, vec2};
 use std::time::Instant;
 
 #[derive(Default)]
@@ -52,38 +52,39 @@ impl Screen {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
-                    .fill(kit::DARK_PAGE)
+                    .fill(kit::roles().dark_page)
                     .inner_margin(egui::Margin::symmetric(16, 18)),
             )
             .show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
-                    ui.label(egui::RichText::new(&name).size(28.0).color(kit::ON_DARK));
+                    ui.label(
+                        egui::RichText::new(&name)
+                            .size(28.0)
+                            .color(kit::roles().text),
+                    );
                     ui.label(
                         egui::RichText::new(&kind)
                             .size(16.0)
-                            .color(tarot_ui::theme::SECONDARY),
+                            .color(kit::roles().secondary),
                     );
                     ui.add_space(10.0);
                     let side = (ui.available_height() - 260.0).clamp(0.0, 150.0);
                     if side > 60.0 {
                         let (area, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
-                        ui.painter().circle_filled(
-                            area.center(),
-                            side / 2.0,
-                            Color32::from_rgb(98, 124, 108),
-                        );
+                        ui.painter()
+                            .circle_filled(area.center(), side / 2.0, kit::roles().picture);
                         Glyph::Person.paint(
                             ui.painter(),
                             area.center(),
                             side * 0.7,
-                            Color32::from_rgb(190, 203, 178),
+                            kit::roles().picture_glyph,
                         );
                         ui.add_space(8.0);
                     }
                     ui.label(
                         egui::RichText::new(&state)
                             .font(FontId::proportional(22.0))
-                            .color(kit::ON_DARK),
+                            .color(kit::roles().text),
                     );
                 });
                 ui.add_space(
@@ -107,7 +108,7 @@ impl Screen {
                     ui.label(
                         egui::RichText::new(tones.as_str())
                             .size(20.0)
-                            .color(kit::ON_DARK),
+                            .color(kit::roles().text),
                     );
                     ui.horizontal_wrapped(|ui| {
                         for digit in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"] {

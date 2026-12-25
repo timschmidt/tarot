@@ -1,16 +1,10 @@
 //! The packet's local-first search sheet. Providers run only after selection.
 use crate::{favorite_drag, launcher, theme};
-use egui::{Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, Vec2};
+use egui::{Align2, FontId, Id, Pos2, Rect, Sense, Stroke, Vec2};
 use tarot_core::{
     Command, Layout, ShellModel,
     search::{self, Action, Setting, Target},
 };
-
-// Packet tokens for light app surfaces; muted text is 4.9:1 on the paper.
-const PAPER: Color32 = theme::APP_SURFACE;
-const TEXT: Color32 = theme::APP_TEXT;
-const SECONDARY: Color32 = theme::MUTED_TEXT;
-const BAND: Color32 = theme::DIVIDER;
 
 fn action(commands: &mut Vec<Command>, value: Action) {
     commands.push(Command::JustType(value));
@@ -27,10 +21,13 @@ pub(crate) fn affordance(ui: &mut egui::Ui, layout: Layout, commands: &mut Vec<C
     painter.rect(
         rect,
         20.0,
-        Color32::from_black_alpha(if pressed { 110 } else { 70 }),
+        theme::alpha(theme::roles().search_pill, if pressed { 110 } else { 70 }),
         Stroke::new(
             1.0_f32,
-            Color32::from_white_alpha(if pressed { 150 } else { 90 }),
+            theme::alpha(
+                theme::roles().search_pill_edge,
+                if pressed { 150 } else { 90 },
+            ),
         ),
         egui::StrokeKind::Inside,
     );
@@ -39,13 +36,13 @@ pub(crate) fn affordance(ui: &mut egui::Ui, layout: Layout, commands: &mut Vec<C
         Align2::LEFT_CENTER,
         "Just type…",
         italic(ui.ctx(), 20.0),
-        crate::theme::TEXT,
+        crate::theme::roles().text,
     );
     crate::menu::glyph::paint_scaled(
         painter,
         Pos2::new(rect.right() - 24.0, rect.center().y),
         crate::menu::glyph::Glyph::Search,
-        crate::theme::TEXT,
+        crate::theme::roles().text,
         0.75,
     );
     if response.clicked() {
@@ -76,22 +73,22 @@ pub(crate) fn show(
         Pos2::new(0.0, Layout::STATUS),
         Pos2::new(layout.width, bottom),
     );
-    ui.painter().rect_filled(body, 0.0, PAPER);
+    ui.painter().rect_filled(body, 0.0, theme::roles().page);
     let y = if compact { 36.0 } else { 43.0 };
     let field = Rect::from_min_size(Pos2::new(9.0, y), Vec2::new(layout.width - 18.0, 42.0));
     ui.painter().rect(
         field,
         21.0,
-        Color32::from_rgb(247, 249, 238),
-        Stroke::new(1.0_f32, Color32::from_rgb(164, 180, 157)),
+        theme::roles().search_field,
+        Stroke::new(1.0_f32, theme::roles().search_field_edge),
         egui::StrokeKind::Inside,
     );
     let glass = Pos2::new(30.0, y + 19.0);
     ui.painter()
-        .circle_stroke(glass, 5.0, Stroke::new(1.5_f32, SECONDARY));
+        .circle_stroke(glass, 5.0, Stroke::new(1.5_f32, theme::roles().page_muted));
     ui.painter().line_segment(
         [glass + Vec2::splat(4.0), glass + Vec2::splat(10.0)],
-        Stroke::new(1.5_f32, SECONDARY),
+        Stroke::new(1.5_f32, theme::roles().page_muted),
     );
     let id = launcher::text_id(model);
     ui.ctx().memory_mut(|m| {
@@ -110,7 +107,7 @@ pub(crate) fn show(
         egui::TextEdit::singleline(&mut query)
             .id(id)
             .frame(false)
-            .text_color(TEXT)
+            .text_color(theme::roles().page_text)
             .font(FontId::proportional(22.0))
             .hint_text(egui::RichText::new("Just type…").font(italic(ui.ctx(), 22.0)))
             .char_limit(search::QUERY_CHARS),
@@ -123,7 +120,7 @@ pub(crate) fn show(
             Rect::from_min_size(Pos2::new(layout.width - 54.0, y - 1.0), Vec2::splat(44.0)),
             crate::menu::glyph::GlyphButton::new(crate::menu::glyph::Glyph::Close, "Clear search")
                 .frame(false)
-                .color(SECONDARY),
+                .color(theme::roles().page_muted),
         )
         .on_hover_text("Clear search")
         .clicked();
@@ -164,9 +161,9 @@ pub(crate) fn show(
             .id_salt("just_type_results"),
     );
     child.set_clip_rect(bounds.intersect(ui.clip_rect()));
-    child.visuals_mut().override_text_color = Some(TEXT);
-    child.visuals_mut().selection.bg_fill = BAND;
-    child.visuals_mut().selection.stroke.color = TEXT;
+    child.visuals_mut().override_text_color = Some(theme::roles().page_text);
+    child.visuals_mut().selection.bg_fill = theme::roles().divider;
+    child.visuals_mut().selection.stroke.color = theme::roles().page_text;
     egui::ScrollArea::vertical()
         .id_salt(("just_type_scroll", model.search.revision))
         .auto_shrink([false, false])
@@ -178,13 +175,13 @@ pub(crate) fn show(
             let mut y = 0.0;
             if let Some(feedback) = &model.launch_feedback {
                 let r = Rect::from_min_size(origin, Vec2::new(layout.width, 58.0));
-                ui.painter().rect_filled(r, 0.0, BAND);
+                ui.painter().rect_filled(r, 0.0, theme::roles().divider);
                 ui.put(
                     Rect::from_min_max(r.min + Vec2::new(12.0, 4.0), r.max - Vec2::new(48.0, 4.0)),
                     egui::Label::new(
                         egui::RichText::new(&feedback.message)
                             .size(15.0)
-                            .color(TEXT),
+                            .color(theme::roles().page_text),
                     )
                     .wrap(),
                 );
@@ -199,7 +196,7 @@ pub(crate) fn show(
                             "Dismiss",
                         )
                         .frame(false)
-                        .color(SECONDARY),
+                        .color(theme::roles().page_muted),
                     )
                     .clicked()
                 {
@@ -276,7 +273,7 @@ pub(crate) fn show(
                             launcher::AppStyle {
                                 compact,
                                 dragged: false,
-                                label: TEXT,
+                                label: theme::roles().page_text,
                             },
                             commands,
                         );
@@ -413,13 +410,13 @@ fn header(ui: &egui::Ui, origin: Pos2, y: f32, title: &str, width: f32) {
     if !ui.is_rect_visible(rect) {
         return;
     }
-    ui.painter().rect_filled(rect, 0.0, BAND);
+    ui.painter().rect_filled(rect, 0.0, theme::roles().divider);
     ui.painter().text(
         rect.left_center() + Vec2::new(14.0, 0.0),
         Align2::LEFT_CENTER,
         title,
         theme::bold(ui.ctx(), 13.0),
-        SECONDARY,
+        theme::roles().page_muted,
     );
 }
 fn selected(ui: &egui::Ui, model: &ShellModel, target: &Target, rect: Rect) {
@@ -435,7 +432,8 @@ fn selected(ui: &egui::Ui, model: &ShellModel, target: &Target, rect: Rect) {
             ui.scroll_to_rect(rect, Some(egui::Align::Center));
             ui.ctx().data_mut(|d| d.insert_temp(id, token));
         }
-        ui.painter().rect_filled(rect.shrink(2.0), 4.0, BAND);
+        ui.painter()
+            .rect_filled(rect.shrink(2.0), 4.0, theme::roles().divider);
     }
 }
 fn row(
@@ -476,18 +474,22 @@ fn row(
         Align2::LEFT_CENTER,
         title,
         FontId::proportional(20.0),
-        TEXT,
+        theme::roles().page_text,
     );
     let mut job = egui::text::LayoutJob::simple(
         detail.into(),
         FontId::proportional(14.0),
-        SECONDARY,
+        theme::roles().page_muted,
         rect.width() - 36.0,
     );
     job.wrap.max_rows = 1;
     job.wrap.overflow_character = Some('…');
     let galley = painter.layout_job(job);
-    painter.galley(rect.min + Vec2::new(18.0, 34.0), galley, SECONDARY);
+    painter.galley(
+        rect.min + Vec2::new(18.0, 34.0),
+        galley,
+        theme::roles().page_muted,
+    );
     if response.clicked() {
         choose(commands, model, target);
     }
