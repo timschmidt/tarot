@@ -7,9 +7,55 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**X11 programs** open as ordinary cards when the package `tarot-x11` is installed. Nothing
+runs until the first one connects, and the server stops half a minute after the last one
+closes. Titles, menus, dialogs, the clipboard and closing work as for other programs, at the
+panel's own pixels. A crash of Xwayland closes only the X11 programs. Under the lock they get
+no input and no clipboard, and are not shown. On the Jelly Star xterm is there after
+0.6 seconds. See [X11 programs](X11_APPS.md).
+
+**Flatpak and other sandboxed apps** can ask for files, screenshots, permissions,
+notifications, another app to open a link, and a lit screen, through
+[xdg-desktop-portal](PORTALS.md) and the package `tarot-portal`. The shell draws each question
+and names the app; files are chosen in a dialog made for touch. Power and volume down
+together save a screenshot. No picture is taken while the phone is locked or a password field
+that Tarot recognizes is in use. Screen sharing is left out; the page says what it would take.
+
+**Accessibility.** The shell, the lock screen, the keyboard and Tarot's apps describe
+themselves to screen readers over AT-SPI, and a press or a slider change goes through the same
+commands as a touch. Nothing is described until an assistive program runs. A locked session
+says only that it is locked, and a password field only how many characters it holds. Orca read
+the shell and the calculator in a container; a phone with speech is still to be tried. See
+[accessibility](ACCESSIBILITY.md).
+
+**Four themes and three text sizes** ([themes](THEMES.md)): Nocturne, Gold, Heritage and
+Vellum, chosen under Appearance in the device menu. The shell, keyboard, locker, Tarot's apps
+and apps that use the portal change at once. Tests measure the contrast of all text in every
+theme and look for cut or overlapping text on seven panel sizes.
+
+**What a phone really has.** A [profile](DEVICES.md) says what was seen working on that model,
+and the session looks for the programmable key, flashlight and lights at every start: what is
+missing is named instead of offered. Made-up profiles for the Fx0, the Pre3 and an odd panel
+pass the nested layout checks. ARMv7 has never been compiled.
+
+**Apps work together, and a lost key is found.** Things can be
+[dragged](DRAG_AND_DROP.md) within a window and to another card, by touch or pointer. Apps can
+ask to be told when the phone is idle, come forward only with a token from a recent touch, own
+each other's dialogs, share the primary selection, and leave out their title bar. A window that
+cannot be as small as a card is scaled to fit. The key press that Firefox sometimes lost was
+Tarot's fault: its keyboard took a repeated activation of the same field for a new one. On a
+computer, 9 of 160 keys were lost before the correction and none of 120 after it.
+
+**Less work at rest.** Measured for ten minutes on the locked Jelly Star with its panel off,
+revision 108 against 107: `tarot` uses 0.15% of one core instead of 0.25% and wakes 16 times a
+second instead of 30, `tarot-apps` 0.015% instead of 0.09%, `tarot-lock` 0.002% instead of
+0.07%. The bus now filters the modem's signals, and version 1.7.0 of the crate `blocking`, whose
+idle threads wake twice a second for ever, is avoided. Signals that woke the power and Wi-Fi
+threads for nothing are gone since.
+
 **Calls and radios** (revisions 107 and 108). The screen is black and takes no touches
 while the phone is at an ear, and only then; its first version gave up on the sensor
-after 2 seconds, and the Jelly Star's needs 3.2, which also explains why rotation
+after 2 seconds, and the Jelly Star's needs 3 to 6, which also explains why rotation
 there sometimes did not work. Airplane mode is in the device menu. Phone asks for a
 SIM's PIN or PUK and no longer polls the modem: with the port's modem service that was
 most of Tarot's work at rest. A message is written down before it is sent and can be sent

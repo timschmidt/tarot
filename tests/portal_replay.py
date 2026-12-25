@@ -5,7 +5,7 @@ Tarot's own file chooser, on private D-Bus daemons and in a home folder of the t
     cargo build --workspace --bins && cargo build --example lock-probe
     python3 tests/with_xvfb.py --xvfb PATH --log FILE -- python3 tests/portal_replay.py --output DIR
 
-Checked: settings are read; pictures of the screen are allowed, denied, withdrawn and refused
+Checked: settings are read and follow the chosen theme and text size; pictures of the screen are allowed, denied, withdrawn and refused
 while locked or while a password is asked for; the two keys take one; files are opened and
 saved; an app is chosen; the screen and sleep are held off only as long as asked; notifications
 arrive; only xdg-desktop-portal is served; and nothing runs once all is settled.
@@ -583,6 +583,24 @@ def crash(replay):
     await_value(served, bool)
 
 
+def look(replay):
+    """Another theme and text size reach the apps, and those that listen are told."""
+    def read(namespace, key):
+        value = replay.client.call(PORTAL+'Settings', 'ReadOne', GLib.Variant('(ss)', (namespace, key)))
+        return value.unpack()[0]
+    heard = []
+    replay.client.subscribe(PORTAL+'Settings', 'SettingChanged', None, lambda signal: heard.append(signal[:2]))
+    size, accent = ('org.gnome.desktop.interface', 'text-scaling-factor'), ('org.freedesktop.appearance', 'accent-color')
+    before = read(*accent)
+    assert read(*size) == 1
+    replay.tell('appearance', settings=dict(theme='gold', text_scale=1.15))
+    await_value(lambda: read(*size), lambda now: now == 1.15)
+    assert read(*accent) != before
+    await_value(lambda: (replay.client.turn(), set(heard))[1], lambda now: now == {size, accent})
+    replay.tell('appearance', settings=dict(theme='nocturne', text_scale=1))
+    await_value(lambda: read(*accent), lambda now: now == before)
+
+
 def settled(replay):
     replay.tell('home')
     replay.until(lambda s: not s['notifications']['banner'], seconds=30)
@@ -618,7 +636,7 @@ def main():
         replay.app = replay.desk.start('app', 'python3', Path(__file__).with_name('portal_app.py'), APP,
                                        env=dict(os.environ, WAYLAND_DISPLAY=wayland, GDK_BACKEND='wayland', GSK_RENDERER='cairo', GTK_IM_MODULE='wayland'))
         replay.card = replay.until(lambda s: s['cards'], seconds=30)['cards'][0]['id']
-        for step in (strangers, pictures, keys, passwords, files, apps, holding, notifications, access, crash, settled):
+        for step in (strangers, pictures, keys, passwords, files, apps, holding, notifications, access, look, crash, settled):
             if arguments.only and step.__name__ not in arguments.only:
                 continue
             step(replay)

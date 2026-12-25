@@ -30,7 +30,7 @@ const FAILED: u32 = 2;
 
 async fn serve(desk: Arc<Desk>) -> Result<zbus::Connection> {
     let connection = zbus::connection::Builder::session()?
-        .serve_at(PATH, settings::Settings)?
+        .serve_at(PATH, settings::Settings(desk.clone()))?
         .serve_at(PATH, ask::Screenshot(desk.clone()))?
         .serve_at(PATH, ask::Access(desk.clone()))?
         .serve_at(PATH, ask::AppChooser(desk.clone()))?
@@ -55,6 +55,12 @@ async fn serve(desk: Arc<Desk>) -> Result<zbus::Connection> {
         std::process::exit(1);
     };
     executor.spawn(gone, "frontend").detach();
+    executor
+        .spawn(
+            settings::follow_look(connection.clone(), desk.clone()),
+            "look",
+        )
+        .detach();
     executor
         .spawn(inhibit::follow_lock(connection.clone(), desk), "lock")
         .detach();
