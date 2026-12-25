@@ -7,6 +7,11 @@ defines the complete scope. Newer entries come first.
 
 ## Revision history
 
+**A fresh Jelly Star.** The port's corrections are now in its packages, and on December 25 the phone
+was erased and installed anew from an image with them. It passes the acceptance test, the moving
+cards test and the Android test with nothing placed by hand. The camera and the mobile network need
+the phone's own factory files, a step the port's instructions had left out.
+
 **Cards that follow the finger** (revisions 113 and 114, and the Jelly Star's kernel). Moving cards
 was measured on the Jelly Star for the first time: 15 to 20% of the frames missed a refresh, where
 the plan allows 1%. The phone switched off its processors while the graphics chip was still

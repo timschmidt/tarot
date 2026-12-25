@@ -31,9 +31,6 @@ What is left needs one of these:
 - **The USB cable out:** the kernel does not suspend while it is attached, so no suspend test
   can be started and watched over it.
 - **Other hardware:** the PinePhone Pro switched on and in reach, an Fx0, a Pre3.
-- **A new image for the Jelly Star:** the port now holds the corrections of the GPU power driver,
-  the sound module and the telephony service. They run on the phone, placed there by hand; an
-  image with them has not been built or flashed.
 - **A decision by the owner:** what the lock screen offers for emergency calls, a key for
   signing releases, and publishing, which also starts the checks on GitHub.
 
